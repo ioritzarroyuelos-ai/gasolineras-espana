@@ -1,6 +1,10 @@
 import { fechaArchivoMinisterio, fechaSnapshot } from './historico-estatico.mjs'
 
-const BASE = 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestresHist/'
+// La dirección documentada por el Ministerio va primero; la anterior sirve de respaldo.
+const BASES = [
+  'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestresHist/',
+  'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestresHist/',
+]
 // En GitHub una captura válida tardó 25,6 s: casi todo fue la descarga del
 // cuerpo. Este plazo cubre cabecera y JSON, y siempre termina con la petición.
 export const HISTORICO_TIMEOUT_MS = 45000
@@ -19,10 +23,11 @@ function temporal(error, profundidad=0) {
 
 export async function descargaSnapshotHistorico(iso, {intentos=4, fetcher=fetch,
   esperar=ms=>new Promise(resolve=>setTimeout(resolve,ms)), anotar=()=>{}}={}) {
-  const url = new URL(BASE + fechaArchivoMinisterio(iso))
+  const fecha = fechaArchivoMinisterio(iso)
   if (!Number.isInteger(intentos) || intentos < 1 || intentos > 4) throw Error('Número de intentos histórico inválido')
   let ultimo
   for (let i=1; i<=intentos; i++) {
+    const url = new URL(BASES[(i-1)%BASES.length] + fecha)
     const controller = new AbortController()
     const timer = setTimeout(()=>controller.abort(new DOMException('Tiempo de descarga agotado','TimeoutError')),HISTORICO_TIMEOUT_MS)
     try {
@@ -34,7 +39,7 @@ export async function descargaSnapshotHistorico(iso, {intentos=4, fetcher=fetch,
       return json
     } catch (e) {
       ultimo = e
-      anotar(`  ${iso}: intento ${i}/${intentos} fallo (${e.message})`)
+      anotar(`  ${iso}: intento ${i}/${intentos} (${url.hostname}) fallo (${e.message})`)
       // Un 429 espera a la siguiente ejecución programada. Repetir de inmediato
       // no arregla restricciones HTTP, certificados ni contenido incorrecto.
       if (!temporal(e)) throw e

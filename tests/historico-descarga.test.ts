@@ -21,6 +21,7 @@ describe('descarga completa del archivo oficial',()=>{
     await vi.advanceTimersByTimeAsync(31000)
     expect(await descarga).toEqual(captura)
     expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(new URL(String(fetcher.mock.calls[0][0])).hostname).toBe('energia.serviciosmin.gob.es')
     expect(String(fetcher.mock.calls[0][0])).toMatch(/\/EstacionesTerrestresHist\/19-11-2026$/)
     expect(vi.getTimerCount()).toBe(0)
   })
@@ -72,6 +73,9 @@ describe('descarga completa del archivo oficial',()=>{
       fetcher.mockResolvedValueOnce(Response.json(captura))
       expect(await descargaSnapshotHistorico('2026-11-19',{intentos:2,fetcher,esperar})).toEqual(captura)
       expect(fetcher).toHaveBeenCalledTimes(2)
+      expect(fetcher.mock.calls.map(([url]) => new URL(String(url)).hostname)).toEqual([
+        'energia.serviciosmin.gob.es', 'sedeaplicaciones.minetur.gob.es',
+      ])
     }
     expect(esperar.mock.calls).toEqual([[3000],[3000]])
   })

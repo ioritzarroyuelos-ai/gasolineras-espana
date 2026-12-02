@@ -14,18 +14,27 @@ import { preparaComparacionPrecios, guardaComparacionPrecios } from './lib/preci
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(__dirname, '..')
 const DATA_DIR = process.env.PRICES_DATA_DIR ? resolve(process.env.PRICES_DATA_DIR) : resolve(ROOT, 'public', 'data')
-const BASE = 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes'
+const STATION_URLS = [
+  'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/',
+  'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/',
+]
 
-async function fetchJsonWithRetry(url, attempts = 5) {
+async function fetchStationsWithRetry(attempts = 5) {
   let lastErr
   for (let i = 1; i <= attempts; i++) {
+    const url = STATION_URLS[(i - 1) % STATION_URLS.length]
     try {
       const res = await fetch(url, { headers: { 'Accept': 'application/json' } })
       if (!res.ok) throw new Error('HTTP ' + res.status)
-      return await res.json()
+      const data = await res.json()
+      const stations = data?.ListaEESSPrecio
+      if (!Array.isArray(stations) || stations.length < 1000) {
+        throw new Error(`Respuesta sospechosa: solo ${stations?.length ?? 0} estaciones`)
+      }
+      return data
     } catch (e) {
       lastErr = e
-      console.error(`  intento ${i}/${attempts} fallo: ${e.message}`)
+      console.error(`  intento ${i}/${attempts} (${new URL(url).hostname}) fallo: ${e.message}`)
       if (i < attempts) await new Promise(r => setTimeout(r, i * 4000))
     }
   }
@@ -34,11 +43,8 @@ async function fetchJsonWithRetry(url, attempts = 5) {
 
 async function main() {
   console.log('Descargando estaciones del Ministerio...')
-  const all = await fetchJsonWithRetry(BASE + '/EstacionesTerrestres/')
-  const stations = all?.ListaEESSPrecio || []
-  if (!Array.isArray(stations) || stations.length < 1000) {
-    throw new Error(`Respuesta sospechosa: solo ${stations.length} estaciones`)
-  }
+  const all = await fetchStationsWithRetry()
+  const stations = all.ListaEESSPrecio
   console.log(`  ${stations.length} estaciones recibidas (fecha: ${all.Fecha})`)
 
   // Leer las dos fotos antes de reemplazar ningún archivo. Una referencia de

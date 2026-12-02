@@ -5,7 +5,7 @@ import {resolve} from 'node:path'
 import {fechaArchivoMinisterio,fechaSnapshot,filasSnapshot} from './lib/historico-estatico.mjs'
 import {HISTORICO_TIMEOUT_MS} from './lib/historico-descarga.mjs'
 const day=process.env.HISTORY_CHECK_DAY || new Date(Date.now()-86400000).toISOString().slice(0,10)
-const url=new URL('https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestresHist/'+fechaArchivoMinisterio(day))
+const url=new URL('https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestresHist/'+fechaArchivoMinisterio(day))
 const started=performance.now()
 const result={checkedAt:new Date().toISOString(),day,timeoutMs:HISTORICO_TIMEOUT_MS,estado:'pendiente'}
 let phase='conexion'

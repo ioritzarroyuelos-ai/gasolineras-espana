@@ -46,10 +46,13 @@
   "overrides": {
     "@hono/node-server": "^2.1.6",
     "@hono/vite-dev-server": {
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.8"
     },
     "chrome-launcher": "^1.2.2",
     "glob": "^14.0.3",
-    "basic-ftp": "^6.2.1"
+    "basic-ftp": "^6.2.1",
+    "miniflare": {
+      "ws": "8.23.0"
+    }
   }
 }

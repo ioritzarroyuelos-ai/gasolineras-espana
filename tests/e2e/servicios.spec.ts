@@ -9,8 +9,10 @@ const pois = [
   { ...base, id: 'osm-node-2', nombre: 'Baño de prueba sin horario', lat: 43.1694, accesible: 'desconocido', gratis: null, fuenteUrl: 'https://www.openstreetmap.org/node/2' },
   { ...base, id: 'osm-node-3', nombre: '<img src=x onerror=alert(1)>', lat: 43.1698, horario: 'Mo-Fr 09:00-20:00; PH off', fuenteUrl: 'https://www.openstreetmap.org/node/3', web: 'javascript:alert(1)' },
 ]
-async function fixture(page: Page, stale = false) {
-  const meta = { consultado: new Date().toISOString(), fechaDatos: '2026-11-19T00:00:00Z', desactualizado: stale, atribucion: '© OpenStreetMap', licencia: 'ODbL-1.0' }
+const HORA_PRUEBA = '2026-11-19T22:00:00Z' // 23:00 peninsular; el tercer lugar ya ha cerrado.
+async function fixture(page: Page, stale = false, now = new Date()) {
+  const fechaDatos = stale ? new Date(now.getTime() - 73 * 3600000) : now
+  const meta = { consultado: now.toISOString(), fechaDatos: fechaDatos.toISOString(), desactualizado: false, atribucion: '© OpenStreetMap', licencia: 'ODbL-1.0' }
   await page.route('**/api/servicios/categorias', route => route.fulfill({ json: { ...meta, categorias: [{ id: 'banos', nombre: 'Baños', grupo: 'cotidiano', grupoNombre: 'Día a día', total: 3 }], total: 3 } }))
   await page.route('**/api/servicios?*', route => route.fulfill({ json: { ...meta, items: pois, total: 3, siguientePagina: null, warnings: [] } }))
   await page.route('**/api/servicios/lugar/*?*', route => route.fulfill({ json: { ...meta, item: pois[0] } }))
@@ -22,7 +24,9 @@ async function openPanel(page: Page) {
 }
 for (const width of [1280, 390, 320]) test('mapa servicios accesible y utilizable a ' + width, async ({ page }, info) => {
   test.skip(info.config.metadata.live === true, 'Prueba de estados con datos artificiales.')
-  await page.setViewportSize({ width, height: 900 }); await fixture(page)
+  const now = new Date(HORA_PRUEBA)
+  await page.clock.setFixedTime(now)
+  await page.setViewportSize({ width, height: 900 }); await fixture(page, false, now)
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message))
   await page.goto('/cerca?municipio=48027&categorias=banos'); await openPanel(page)
   await expect(page.locator('.sv-card')).toHaveCount(3)
@@ -49,7 +53,9 @@ for (const width of [1280, 390, 320]) test('mapa servicios accesible y utilizabl
 
 test('no califica un horario antiguo como abierto y permite seguir con gasolineras', async ({ page }, info) => {
   test.skip(info.config.metadata.live === true, 'Prueba de obsolescencia controlada.')
-  await fixture(page, true); await page.goto('/cerca?municipio=48027&categorias=banos')
+  const now = new Date(HORA_PRUEBA)
+  await page.clock.setFixedTime(now)
+  await fixture(page, true, now); await page.goto('/cerca?municipio=48027&categorias=banos')
   await expect(page.locator('.sv-card')).toHaveCount(3)
   await page.locator('#sv-open').check(); await expect(page.locator('.sv-card')).toHaveCount(0)
   await expect(page.locator('#sv-source')).toContainText('actualización está pendiente')

@@ -276,6 +276,17 @@ describe('descargas públicas acotadas',()=>{
     await expect(peticionExtracto(source,'HEAD',{fetch:oversized})).rejects.toThrow('Tamaño')
     await expect(peticionExtracto(source,'HEAD',{fetch:vi.fn().mockResolvedValue(new Response(null))})).rejects.toThrow('Tamaño')
   })
+  it('permite más tiempo para el cuerpo peninsular, sin alargar HEAD ni Canarias',async()=>{
+    const plazo=vi.spyOn(AbortSignal,'timeout')
+    const get=vi.fn().mockImplementation(async()=>new Response(null,{headers:{'content-length':'1500'}}))
+    try {
+      await peticionExtracto(source,'HEAD',{fetch:get})
+      await peticionExtracto(source,'GET',{fetch:get})
+      const canarias=SERVICIOS_FUENTES.find(s=>s.id==='canarias')!
+      await peticionExtracto(canarias,'GET',{fetch:get})
+      expect(plazo.mock.calls).toEqual([[30000],[30*60000],[12*60000]])
+    } finally { plazo.mockRestore() }
+  })
   it('detecta una descarga cortada aunque devuelva HTTP200',async()=>{
     const path=join(await temporary(),'extract.osm.pbf')
     const get=vi.fn().mockResolvedValue(new Response(new Uint8Array(1000),{headers:{'content-length':'1500'}}))

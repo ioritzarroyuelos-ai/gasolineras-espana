@@ -39,3 +39,39 @@ describe('PDF oficial de Granada capital', () => {
     expect(parseTurnosGranada(texto, '2026-11-07').map(f => f.telefono)).toEqual(['958262664'])
   })
 })
+
+describe('excepciones de la hoja mensual de Granada', () => {
+  const semanal = [
+    diurna,
+    'DE LUNES A VIERNES MES DE DICIEMBRE 2026',
+    '(LUNES 7, MARTES 8 Y VIERNES 25 DE DICIEMBRE EN HOJA APARTE)',
+    'CALLE UNO, 1 (EXCEPTO 24 DE DICIEMBRE)',
+    '(Junto a la plaza) TLF.: 958 100001',
+    'CALLE DOS, 2 TLF.: 958 100002',
+    '(EXCEPTO 24 Y 31 DE DICIEMBRE)',
+    'CALLE TRES, 3 TLF.: 958 100003',
+    nocturna,
+    'CALLE TRES, 3 TLF.: 958 100003',
+  ].join('\n')
+
+  it('conserva los turnos ordinarios y no publica los festivos de la hoja separada', () => {
+    expect(parseTurnosGranada(semanal, '2026-12-03').map(f => f.telefono)).toEqual(['958100001', '958100002', '958100003'])
+    for (const dia of ['07', '08', '25']) expect(parseTurnosGranada(semanal, '2026-12-' + dia)).toEqual([])
+    expect(parseTurnosGranada(semanal, '2026-12-05')).toEqual([])
+    expect(parseTurnosGranada(semanal, '2025-12-03')).toEqual([])
+  })
+
+  it('aplica las excepciones sólo a su fila, antes o después del teléfono', () => {
+    expect(parseTurnosGranada(semanal, '2026-12-24')).toEqual([
+      { direccion: 'CALLE TRES, 3', telefono: '958100003', horario: '09:30-22:00, 22:00-09:30' },
+    ])
+    expect(parseTurnosGranada(semanal, '2026-12-31').map(f => f.telefono)).toEqual(['958100001', '958100003'])
+    const avisoEnLinea = semanal.replace('958 100002\n(EXCEPTO 24 Y 31 DE DICIEMBRE)', '958 100002 (EXCEPTO 24 Y 31 DE DICIEMBRE)')
+    expect(parseTurnosGranada(avisoEnLinea, '2026-12-31').map(f => f.telefono)).toEqual(['958100001', '958100003'])
+  })
+
+  it('no publica una fila o una hoja con excepciones que no puede interpretar', () => {
+    expect(parseTurnosGranada(semanal.replace('EXCEPTO 24 DE DICIEMBRE', 'EXCEPTO ALGUNOS DIAS'), '2026-12-03').map(f => f.telefono)).toEqual(['958100002', '958100003'])
+    expect(parseTurnosGranada(semanal.replace('LUNES 7, MARTES 8 Y VIERNES 25', 'VARIOS FESTIVOS'), '2026-12-03')).toEqual([])
+  })
+})

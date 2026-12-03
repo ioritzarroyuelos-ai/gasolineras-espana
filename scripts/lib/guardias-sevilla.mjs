@@ -39,7 +39,12 @@ export function guardiasCapitalSevilla(paginas, fecha) {
         if (nocturna) return !columnaDominical
         return columnaDominical === esDomingo && (esDomingo || p.y < noche.y - .007)
       })
-      const inicios = [...new Set(parte.filter(p => p.texto === '»').map(p => Math.round(p.x * 100) / 100))].sort((a,b) => a-b)
+      // Distintas zonas de la misma columna desplazan la viñeta unos puntos.
+      // Agrupar por distancia real evita que el redondeo cree columnas ficticias.
+      const inicios = []
+      for (const x of parte.filter(p => p.texto === '»').map(p => p.x).sort((a,b) => a-b)) {
+        if (!inicios.length || x - inicios.at(-1) > .008) inicios.push(x)
+      }
       if (inicios.length !== (nocturna ? 2 : esDomingo ? 1 : 3)) continue
       for (let i = 0; i < inicios.length; i++) {
         const columna = parte.filter(p => p.x >= inicios[i]-.009 && p.x < (inicios[i+1] || 2)-.009)
@@ -48,6 +53,8 @@ export function guardiasCapitalSevilla(paginas, fecha) {
         const listado = columna.map(p => /^ZONA\b/.test(p.texto) ? ' § ' : p.texto).join(' ')
         for (let dir of listado.split('»').slice(1)) {
           dir = dir.split('§')[0].trim()
+          // La maquetación puede extraer «Sólo» en dos fragmentos.
+          dir = dir.replace(/\bS\s*[oó]\s*l\s*o\b/gi, 'Sólo')
           const r = dir.match(/\b(S[oó]lo|Excepto)\s+((?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+y\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo))*)\b/i)
           if (r && ((normal(r[1]) === 'solo') !== normal(r[2]).split(/\s+y\s+/).includes(normal(semana)))) continue
           if (r) dir = dir.replace(r[0],'').replace(/^[ .]+/,'').replace(/\.\s+\./g,'.').trim()

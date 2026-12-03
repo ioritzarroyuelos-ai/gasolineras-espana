@@ -45,6 +45,12 @@ export function avisosDelMunicipio(provincia: string, slug: string, datos?: Guar
   return avisos.map(aviso => '<p class="aviso">' + esc(aviso) + '</p>').join('')
 }
 
+export function avisoZonaOtxandio(provincia: string, municipio: string): string {
+  if (provincia !== 'bizkaia' || municipio !== 'otxandio') return ''
+  return '<p class="aviso">Otxandio comparte turnos con la zona de Álava Norte. La farmacia de guardia puede estar en otro municipio. '
+    + '<a href="https://cofalava.org/farmacias-de-guardia/">Consultar el turno en el Colegio de Farmacéuticos de Álava</a>.</p>'
+}
+
 export function avisoZonaAlustanteCheca(provincia: string, municipio: string, conTurnoPropio: boolean, ahora = new Date()): string {
   const esOrigen = provincia === 'guadalajara' && (municipio === 'alustante' || municipio === 'checa')
   const esBronchales = provincia === 'teruel' && municipio === 'bronchales'
@@ -291,6 +297,7 @@ export function buildGuardiaMunicipioPage(nonce: string, d: GuardiaPageData): st
     + (d.provinciaName === d.municipioName ? '' : '<p class="g-provincia">' + esc(d.provinciaName) + '</p>')
     + avisosDelMunicipio(d.provinciaSlug, d.municipioSlug, d.metadatos, ahora)
     + avisoZonaAlustanteCheca(d.provinciaSlug, d.municipioSlug, true, ahora)
+    + avisoZonaOtxandio(d.provinciaSlug, d.municipioSlug)
     + lista.html
     + '<p class="aviso">Algunas farmacias atienden a puerta cerrada. Llama antes de desplazarte o toca el timbre al llegar.</p>'
     + '<p><a class="g-btn" href="/farmacias/">Buscar en otro municipio</a></p>' + otros

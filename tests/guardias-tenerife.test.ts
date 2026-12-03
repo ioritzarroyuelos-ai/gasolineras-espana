@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leerListadoTenerife } from '../scripts/lib/guardias-tenerife.mjs'
+import { leerListadoTenerife, telefonoColegioTenerife, ubicacionGuardiaTenerife } from '../scripts/lib/guardias-tenerife.mjs'
 import { turnosDeUnaColumna } from '../scripts/lib/guardias-tenerife-calendario.mjs'
 
 describe('respuestas oficiales de Tenerife', () => {
@@ -15,6 +15,16 @@ describe('respuestas oficiales de Tenerife', () => {
     expect(() => turnosDeUnaColumna(cartel,'CANDELARIA','2026-11-06')).toThrow()
     expect(() => turnosDeUnaColumna(cartel,'ADEJE Y ARONA','2026-12-06')).toThrow()
     expect(() => turnosDeUnaColumna(cartel.filter(p => p.texto!=='7 sáb'),'ADEJE Y ARONA','2026-11-06')).toThrow()
+  })
+  it('cruza el teléfono de Tejina sin el prefijo y no geolocaliza un portal contradictorio', () => {
+    const turno = { zona: 'VALLE GUERRA-BAJAMAR-TEJINA-TEGUESTE', direccion: 'C/. Arriba, 9 (Tejina)', telefono: '922540102' }
+    const oficina = { direccion: 'Calle Arriba. 20. Tejina', telefono: '+34922540102', latitud: '28.53344', longitud: '-16.36192' }
+    expect(telefonoColegioTenerife(oficina.telefono)).toBe(turno.telefono)
+    expect(telefonoColegioTenerife('0034 922 540 102')).toBe(turno.telefono)
+    expect(telefonoColegioTenerife('922540102 / 922541361')).toBe('')
+    expect(ubicacionGuardiaTenerife(turno, oficina)).toEqual({ direccion: 'Calle Arriba (Tejina)', lat: 0, lng: 0,
+      nota: 'Confirma la dirección por teléfono antes de acudir' })
+    expect(ubicacionGuardiaTenerife({ ...turno, direccion: 'Calle Arriba, 20 (Tejina)' }, oficina).lat).toBe(28.53344)
   })
   it('acepta HTTP 204 sin contenido como municipio sin resultados', async () => {
     await expect(leerListadoTenerife(new Response(null, { status: 204 }), true)).resolves.toEqual([])

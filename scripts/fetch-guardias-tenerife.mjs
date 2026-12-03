@@ -24,7 +24,7 @@
 //   [lat, lng, direccion, poblacion, telefono, cp, horarioGuardia, horarioGuardiaDesc]
 
 import { guardarGuardias } from './lib/guardias-fetch.mjs'
-import { leerListadoTenerife } from './lib/guardias-tenerife.mjs'
+import { leerListadoTenerife, telefonoColegioTenerife, ubicacionGuardiaTenerife } from './lib/guardias-tenerife.mjs'
 import { calendarioTenerife, consultarCalendarios } from './lib/guardias-tenerife-calendario.mjs'
 
 const API_BASE = 'https://www.coftenerife.es/farmacias/controller/server.php/api'
@@ -88,7 +88,7 @@ async function main() {
   for (const m of municipios) {
     try {
       for (const farmacia of await fetchJson(`${API_BASE}/municipios/${m.IdTermino}`, true)) {
-        const tel = String(farmacia.telefono || '').replace(/\D/g,'')
+        const tel = telefonoColegioTenerife(farmacia.telefono)
         if (tel && farmacia.idFarmacia && farmacia.municipio) {
           if (!directorio.has(tel)) directorio.set(tel,new Map())
           directorio.get(tel).set(farmacia.idFarmacia,farmacia)
@@ -141,7 +141,7 @@ async function main() {
   const avisosMunicipales = {}
   const slug = s => String(s).toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
   for (const turno of calendario.turnos) {
-    let farmacias = directorio.get(turno.telefono)
+    let farmacias = directorio.get(telefonoColegioTenerife(turno.telefono))
     if (farmacias?.size !== 1) {
       const nombre=claveNombre(turno.nombre)
       farmacias=porTitular.get(nombre)
@@ -168,6 +168,8 @@ async function main() {
     const lugarExplicito = municipios.filter(m => localidadEntreParentesis && slug(m.Termino)===slug(localidadEntreParentesis) && ('-'+slug(turno.zona)+'-').includes('-'+slug(m.Termino)+'-'))
     const f = farmacias?.size===1 ? [...farmacias.values()][0] : lugarExplicito.length===1 ? {municipio:lugarExplicito[0].Termino} : null
     if (!f) { pendientes.add(turno.zona); continue }
+    const ubicacion = ubicacionGuardiaTenerife(turno, f)
+    const nota = [turno.nota, ubicacion.nota].filter(Boolean).join(' · ')
     if (turno.dia === fecha && /^\d{4}-\d\d-\d\d /.test(turno.horario)) {
       const hora = instante => instante.slice(8,10)+'/'+instante.slice(5,7)+' a las '+instante.slice(-5)
       const desde = turno.horario.slice(0,16), hasta = turno.horario.slice(17)
@@ -175,17 +177,17 @@ async function main() {
       for (const municipio of municipios) {
         const lugar = slug(municipio.Termino)
         if (!lugar || !zona.includes('-'+lugar+'-') || lugar===slug(f.municipio)) continue
-        const aviso = 'El turno de la zona se atiende en '+titleCase(f.municipio)+', en '+turno.direccion+'. Del '+hora(desde)+' al '+hora(hasta)+'. '+(turno.nota ? turno.nota+'. ' : '')+'Teléfono '+turno.telefono+'.'
+        const aviso = 'El turno de la zona se atiende en '+titleCase(f.municipio)+', en '+ubicacion.direccion+'. Del '+hora(desde)+' al '+hora(hasta)+'. '+(nota ? nota+'. ' : '')+'Teléfono '+turno.telefono+'.'
         const avisos = avisosMunicipales[lugar] ??= []
         if (!avisos.includes(aviso)) avisos.push(aviso)
       }
     }
-    const etiqueta = ['Calendario de guardias del colegio',turno.nota].filter(Boolean).join(' · ')
+    const etiqueta = ['Calendario de guardias del colegio',nota].filter(Boolean).join(' · ')
     const clave = JSON.stringify([turno.telefono,turno.horario,etiqueta])
     if (vistos.has(clave)) continue
     vistos.add(clave)
-    guardias.push([Number(f.latitud) || 0, Number(f.longitud) || 0,
-      turno.nombre+' · '+turno.direccion, titleCase(f.municipio), turno.telefono, '', turno.horario, etiqueta])
+    guardias.push([ubicacion.lat, ubicacion.lng,
+      turno.nombre+' · '+ubicacion.direccion, titleCase(f.municipio), turno.telefono, '', turno.horario, etiqueta])
     if (turno.dia === fecha && f.idFarmacia) conGuardiaHoy.add(f.idFarmacia)
   }
   for (const f of dedupe.values()) {

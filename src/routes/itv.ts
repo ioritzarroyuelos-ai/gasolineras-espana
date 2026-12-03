@@ -9,7 +9,7 @@ import {
   type ItvFile,
 } from '../lib/itv'
 import {
-  buildItvIndexPage, buildItvProvinciaPage, buildItvMunicipioPage, buildItvPreciosPage, buildItvBusquedaPage, itvHeaders,
+  buildItvIndexPage, buildItvProvinciaPage, buildItvMunicipioPage, buildItvPreciosPage, buildItvBusquedaPage, itvHeaders, CITA_ITVASA, type ConsultaCitaItvasa,
 } from '../html/itv'
 import { tarifaPorProvincia } from '../lib/itv-tarifas'
 import type { EstadoTarifasItv } from '../lib/itv-tarifas-estado'
@@ -166,6 +166,9 @@ export function registerItvRoutes(app: Hono<{ Bindings: Env }>): void {
       : estacionesDeMunicipio(deProvincia, munSlug)
     const origen = origenDelMunicipio(lugar?.municipio)
     const cercanas = !directas.length && origen ? estacionesCercanas(estaciones, origen) : []
+    const incluyeItvasa = directas.some(e => e.citaUrl === CITA_ITVASA) || cercanas.some(x => x.estacion.citaUrl === CITA_ITVASA)
+    const operadores = incluyeItvasa
+      ? await loadSnapshot<{ itvasa?: ConsultaCitaItvasa }>(c.req.url, 'itv-fuentes/operadores.json', c.env.ASSETS) : null
 
     const nonce = genNonce()
     const canonical = canonicalBase(c) + '/itv/' + provSlug + '/' + munSlug
@@ -178,6 +181,7 @@ export function registerItvRoutes(app: Hono<{ Bindings: Env }>): void {
       provinciaName: prov.name,
       municipioName: lugar?.municipio.nombre || munEntry!.name,
       estaciones: directas,
+      consultaItvasa: operadores?.itvasa,
       cercanas,
       origenCercanas: origen,
       tarifa: tarifaPorProvincia(provSlug),

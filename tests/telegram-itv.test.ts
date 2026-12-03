@@ -57,13 +57,26 @@ describe('ITV: fechas aportadas, permiso y sesión Telegram independiente', () =
     expect(itvFechaAdmitida('2026-11-21')).toBe(false); expect(itvFechaAdmitida('2099-01-01')).toBe(false)
   })
   it('guarda sin Google, sólo fecha y consentimiento, no expone identificadores ni secretos', async () => {
+    // Un UUID puede contener el mismo texto que el chat sin revelar el chat.
+    const id = '10100000-0000-4000-8000-000000000000'
+    vi.spyOn(crypto, 'randomUUID').mockReturnValueOnce(id)
     const f = fixture(), res = await f.save()
     expect(res.status).toBe(200); expect(res.headers.get('Cache-Control')).toBe('no-store')
     const body = await res.json()
     expect(body).toMatchObject({ ok: true, recordatorio: { fecha: DATE, consentimiento: ITV_CONSENTIMIENTO, dias: [7, 1] } })
     expect(JSON.stringify(body)).not.toMatch(/chat|secret|only-test|usuario/)
     expect(f.kv.values.size).toBe(3); expect(f.send).not.toHaveBeenCalled(); expect(f.run).not.toHaveBeenCalled()
-    expect([...f.kv.values.keys()].every(key => !key.includes('101'))).toBe(true)
+    const usuario = await itvUsuario(101)
+    expect(usuario).toMatch(/^[a-f0-9]{64}$/)
+    expect(usuario).not.toBe('101')
+    const clavePrivada = ITV_PREFIX + 'usuario:' + usuario
+    const eventos = [{ dias: 7, fecha: '2026-11-21' }, { dias: 1, fecha: '2026-11-27' }]
+    const claves = eventos.map(e => ITV_PREFIX + 'dia:' + e.fecha + ':' + usuario + ':' + id + ':' + e.dias)
+    expect([...f.kv.values.keys()].sort()).toEqual([clavePrivada, ...claves].sort())
+    for (const [i, clave] of claves.entries()) {
+      // Los índices no contienen el identificador de Telegram ni otros datos privados.
+      expect(JSON.parse(f.kv.values.get(clave)!)).toEqual({ usuario, id, fecha: DATE, dias: eventos[i].dias })
+    }
     expect(await (await f.request('GET')).json()).toMatchObject({ avisos: [{ dias: 7, fecha: '2026-11-21', estado: 'programado' }, { dias: 1, fecha: '2026-11-27', estado: 'programado' }] })
   })
   it.each([

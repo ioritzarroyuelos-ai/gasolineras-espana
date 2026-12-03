@@ -89,13 +89,22 @@ function envoltorio(m: Meta, cuerpo: string): string {
     + recordatorioItvHtml() + '</main><footer>Directorio elaborado con fuentes oficiales. <a href="/">España Útil</a> · <a href="/privacidad">Privacidad</a></footer></body></html>'
 }
 
-export function tarjetaItv(e: EstacionITV, municipio: string, distanciaKm?: number): string {
+export const CITA_ITVASA = 'https://www.itvasa.es/citas/'
+export type ConsultaCitaItvasa = { url: string; ultimoExito?: string; via?: 'directa' | 'respaldo' }
+
+export function tarjetaItv(e: EstacionITV, municipio: string, distanciaKm?: number, itvasa?: ConsultaCitaItvasa): string {
   const telefonos = telefonosItv(e.tel)
   const cita = enlaceOficialItv(e.citaUrl)
   const web = enlaceOficialItv(e.webUrl)
   const contacto = fecha(e.contactoVerificadoEn)
   const consulta = fecha(e.verificadoEn)
   const publicacion = fecha(e.publicadoEn)
+  const citaConsultada = fecha(e.citaVerificadoEn)
+  const viaItvasa = itvasa?.url === cita && itvasa?.ultimoExito === e.citaVerificadoEn ? itvasa?.via : undefined
+  const textoCita = cita === CITA_ITVASA && viaItvasa !== 'directa'
+    ? (citaConsultada ? ' Formulario consultado' + (viaItvasa === 'respaldo' ? ' por una vía de respaldo' : '') + ' el ' + esc(citaConsultada) + '.' : '')
+      + ' No está confirmado el acceso directo.' + (telefonos.length ? ' Si la web no abre, llama a la estación.' : '')
+    : (citaConsultada ? ' Enlace comprobado el ' + esc(citaConsultada) + '.' : '')
   return '<article class="card">'
     + (distanciaKm != null ? '<p class="distancia">A ' + esc(distanciaKm.toLocaleString('es-ES', { maximumFractionDigits: 1 })) + ' km en línea recta</p>' : '')
     + '<h3>' + esc(e.nombre || 'ITV de ' + municipio) + '</h3>'
@@ -112,7 +121,7 @@ export function tarjetaItv(e: EstacionITV, municipio: string, distanciaKm?: numb
       ? '<details class="horario"><summary>Ver horario y excepciones</summary><p>' + esc(e.horario) + '</p></details>'
       : '<p><strong>Horario:</strong> ' + (e.horario ? esc(e.horario) : 'confírmalo con la estación') + '</p>')
     + (!cita ? '<p class="meta">Cita por internet pendiente de verificar' + (telefonos.length ? '; puedes llamar a la estación.' : '.') + '</p>'
-      : '<p class="meta">La reserva se realiza en la web del operador.' + (fecha(e.citaVerificadoEn) ? ' Enlace comprobado el ' + esc(fecha(e.citaVerificadoEn)) + '.' : '')
+      : '<p class="meta">La reserva se realiza en la web del operador.' + textoCita
         + (!comprobacionItvReciente(e.citaVerificadoEn) ? ' Comprobación diaria del enlace pendiente.' : '') + '</p>')
     + (e.municipioFuenteUrl && fecha(e.municipioVerificadoEn) ? '<p class="meta">Municipio confirmado el ' + esc(fecha(e.municipioVerificadoEn))
       + ' · ' + enlace(e.municipioFuenteUrl, 'Fuente del municipio') + '.</p>' : '')
@@ -179,6 +188,7 @@ export function buildItvProvinciaPage(nonce: string, d: ItvProvinciaData): strin
 export interface ItvMunicipioData {
   tarifasEstado?: EstadoTarifasItv | null;
   directorioDisponible?: boolean;
+  consultaItvasa?: ConsultaCitaItvasa;
   updatedAt?: string; fuentesEstado?: FuenteItvEstado[]; provinciaSlug: string; provinciaName: string; municipioName: string;
   estaciones: EstacionITV[]; otrosMunicipios: MunicipioITV[]; canonical: string; tarifa?: Tarifa | null;
   cercanas?: Array<{ estacion: EstacionITV; distanciaKm: number }>;
@@ -201,11 +211,11 @@ export function buildItvMunicipioPage(nonce: string, d: ItvMunicipioData): strin
     '<p class="volver"><a href="/itv/' + esc(d.provinciaSlug) + '">← ITV en ' + esc(d.provinciaName) + '</a></p>'
     + '<h1>' + esc(titulo) + '</h1><p class="sub">' + esc(d.provinciaName)
     + (n ? ' · ' + n + (n === 1 ? ' estación' : ' estaciones') : '') + '</p>'
-    + (n ? '<div class="cards">' + d.estaciones.map(e => tarjetaItv(e, d.municipioName)).join('') + '</div>'
+    + (n ? '<div class="cards">' + d.estaciones.map(e => tarjetaItv(e, d.municipioName, undefined, d.consultaItvasa)).join('') + '</div>'
       : '<p>No tenemos una estación registrada en este municipio.</p>')
     + (d.cercanas?.length ? '<h2>Estaciones cercanas</h2><p class="hint">Distancias en línea recta desde el centro de ' + esc(d.origenCercanas?.nombre || d.municipioName)
       + ', hasta ' + DISTANCIA_MAX_ITV_KM + ' km. El recorrido por carretera puede ser mayor. Solo comparamos estaciones con ubicación conocida.</p><div class="cards">'
-      + d.cercanas.map(x => tarjetaItv(x.estacion, normalizaNombreMunicipio(x.estacion.mun), x.distanciaKm)).join('') + '</div>' : '')
+      + d.cercanas.map(x => tarjetaItv(x.estacion, normalizaNombreMunicipio(x.estacion.mun), x.distanciaKm, d.consultaItvasa)).join('') + '</div>' : '')
     + (!n && !d.cercanas?.length ? '<p>' + (d.origenCercanas
       ? 'No hemos localizado estaciones con ubicación conocida a menos de ' + DISTANCIA_MAX_ITV_KM + ' km.'
       : 'No disponemos de ubicaciones suficientes para calcular las más cercanas.')

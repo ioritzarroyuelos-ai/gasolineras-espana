@@ -32,6 +32,19 @@ describe('fichas ITV con datos fiables', () => {
     expect(root.textContent).toContain('confírmalo con la estación')
     expect(root.textContent).not.toContain('Abierta')
   })
+  it('distingue el respaldo de ITVASA del acceso directo y mantiene el teléfono', () => {
+    const url = 'https://www.itvasa.es/citas/'
+    const instante = '2026-11-07T10:00:00Z'
+    const asturias = { ...estacion, prov: '33', citaUrl: url, citaVerificadoEn: instante }
+    const estado = { url, ultimoExito: instante }
+    const respaldo = parse(tarjetaItv(asturias, 'Avilés', undefined, { ...estado, via: 'respaldo' }))
+    expect(respaldo.textContent).toContain('Formulario consultado por una vía de respaldo')
+    expect(respaldo.textContent).toContain('No está confirmado el acceso directo')
+    expect(respaldo.textContent).not.toContain('Enlace comprobado')
+    expect(respaldo.querySelectorAll('a[href^="tel:"]')).toHaveLength(2)
+    expect(parse(tarjetaItv(asturias, 'Avilés', undefined, { ...estado, via: 'directa' })).textContent).toContain('Enlace comprobado')
+    expect(parse(tarjetaItv(asturias, 'Avilés', undefined, { ...estado, ultimoExito: '2026-11-06T10:00:00Z', via: 'directa' })).textContent).toContain('No está confirmado el acceso directo')
+  })
   it('las coordenadas imposibles no generan un destino equivocado', () => {
     for (const coords of [{ lat: NaN, lng: -1 }, { lat: 40, lng: Infinity }, { lat: 0, lng: 0 }, { lat: 55, lng: 1 }]) {
       expect(mapsHref({ ...estacion, ...coords })).toContain('/maps/search/')

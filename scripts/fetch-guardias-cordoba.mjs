@@ -3,6 +3,7 @@ import { parse } from 'node-html-parser'
 import { descargar, fechaMadrid, guardarGuardias, texto } from './lib/guardias-fetch.mjs'
 import { consultaCapitalCordoba } from './lib/guardias-cordoba-capital.mjs'
 import { paginasConPosicion } from './lib/guardias-pdf-posicion.mjs'
+import { omiteZonaDuplicadaCordoba } from './lib/guardias-cordoba-zonas.mjs'
 
 const fecha = fechaMadrid()
 const [ano, mes, dia] = fecha.split('-')
@@ -39,10 +40,14 @@ for (const ciudad of ciudades) {
   let descartadas = 0
   for (const bloque of listado.querySelectorAll('.fondodia, .fondonoche')) {
     const horario = texto(bloque.querySelector('.dia, .noche')?.text)
-    for (const celda of bloque.querySelectorAll('td.farmacia')) {
-      const direccion = texto(celda.text)
-      const zona = texto(celda.parentNode.querySelectorAll('td')[2]?.text)
-      const esCapital = texto(ciudad.text) === 'CORDOBA' && /^ZONA\s/.test(zona)
+    const filas = bloque.querySelectorAll('td.farmacia').map(celda => ({
+      direccion: texto(celda.text),
+      zona: texto(celda.parentNode.querySelectorAll('td')[2]?.text),
+    }))
+    const esConsultaCapital = texto(ciudad.text) === 'CORDOBA'
+    const sinDuplicados = esConsultaCapital ? filas : omiteZonaDuplicadaCordoba(filas, localidades, slug)
+    for (const { direccion, zona } of sinDuplicados) {
+      const esCapital = esConsultaCapital && /^ZONA\s/.test(zona)
       // El municipio solicitado puede estar cubierto por otra localidad.
       const municipio = esCapital ? 'Córdoba' : zona
       if (!direccion || !municipio || (!esCapital && /^ZONA\b/i.test(municipio))) { descartadas++; continue }

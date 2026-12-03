@@ -56,9 +56,11 @@ export function consultaSnapshotSinCambios(previous,fuentesActuales,productor,ts
 }
 export async function peticionExtracto(source,method='GET',io={}) {
   const fetcher=io.fetch||fetch;let url=source.url
+  // El PBF peninsular supera 1,5 GB: el plazo incluye el cuerpo completo.
+  const plazoMs=method==='HEAD'?30000:(source.id==='espana'?30:12)*60000
   for(let n=0;n<4;n++){
     if(!urlExtractoPermitida(url,source.id))throw Error('Destino de extracto no permitido')
-    const r=await fetcher(url,{method,redirect:'manual',headers:{'User-Agent':'EspanaUtil/servicios (+https://webapp-3ft.pages.dev)','Accept':'application/octet-stream'},signal:AbortSignal.timeout(method==='HEAD'?30000:12*60000)})
+    const r=await fetcher(url,{method,redirect:'manual',headers:{'User-Agent':'EspanaUtil/servicios (+https://webapp-3ft.pages.dev)','Accept':'application/octet-stream'},signal:AbortSignal.timeout(plazoMs)})
     if(r.status>=300&&r.status<400){
       const location=r.headers.get('location');await r.body?.cancel()
       if(!location)throw Error('Redirección del extracto sin destino')
@@ -130,7 +132,11 @@ export async function descargaExtracto(source,file,io={},checked) {
   if(!result.response.body)throw Error('Extracto vacío')
   let received=0
   const guard=new Transform({transform(chunk,_encoding,done){received+=chunk.length;done(received>source.maxBytes?Error('Extracto supera el límite'):null,chunk)}})
-  await pipeline(Readable.fromWeb(result.response.body),guard,createWriteStream(file,{flags:'wx'}))
+  try {
+    await pipeline(Readable.fromWeb(result.response.body),guard,createWriteStream(file,{flags:'wx'}))
+  } catch(error) {
+    throw Error(`Descarga del extracto ${source.id} interrumpida tras ${received}/${result.bytes} bytes: ${error.message}`,{cause:error})
+  }
   if(received!==result.bytes)throw Error('Descarga incompleta del extracto')
   return {url:result.url,bytes:received}
 }
@@ -312,6 +318,7 @@ export async function main() {
     const limiteTerritorial=await descargaLimiteTerritorial(boundary,ts)
     const provenance=[]
     for(const {source,checked,file,rows} of sources){
+      console.log('Descargando extracto '+source.id+' ('+checked.bytes+' bytes)…')
       const downloaded=await descargaExtracto({...source,url:checked.url},file,{},checked)
       const result=spawnSync(process.env.SERVICIOS_PYTHON||'python',['scripts/osm-servicios.py','--input',file,'--output',rows,'--filters',filters,'--boundary',boundary],{cwd:ROOT,encoding:'utf8',timeout:20*60000,maxBuffer:1024*1024})
       if(result.status!==0)throw Error('No se pudo procesar '+source.id+': '+String(result.stderr||result.error||'').slice(0,500))

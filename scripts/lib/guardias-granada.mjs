@@ -18,6 +18,26 @@ function diaAplicable(linea, fecha, mesDocumento) {
   return { coincide: anio === m[6] && mes === mesFila && ((DIAS[dia] === m[1] && numero === +m[2]) || (DIAS[dia] === m[3] && numero === +m[4])), mes: mesFila }
 }
 
+// Devuelve null si no se puede atribuir con seguridad el aviso a fechas.
+function excepcionGranada(linea, tipo, fecha) {
+  const meses = MESES.join('|')
+  const dias = DIAS.join('|')
+  const fechaFila = tipo === 'hoja' ? '(?:' + dias + ') (?:[1-9]|[12][0-9]|3[01])' : '(?:[1-9]|[12][0-9]|3[01])'
+  const resto = tipo === 'hoja' ? ' EN HOJA APARTE' : ''
+  const inicio = tipo === 'hoja' ? '' : 'EXCEPTO '
+  const patron = new RegExp('^\\(' + inicio + '(' + fechaFila + '(?:(?:, | Y )' + fechaFila + ')*) DE (' + meses + ')' + resto + '\\)$')
+  const m = patron.exec(linea)
+  if (!m) return null
+  return MESES[fecha.getUTCMonth()] === m[2] && m[1].match(/\d+/g).map(Number).includes(fecha.getUTCDate())
+}
+
+function filaExcluida(lineas, fecha, avisoPosterior) {
+  const texto = normaliza([...lineas, avisoPosterior || ''].join(' ')).replace(/\s+/g, ' ')
+  const avisos = texto.match(/\(EXCEPTO[^()]*\)/g) || []
+  if ((texto.match(/\bEXCEPTO\b/g) || []).length !== avisos.length) return true
+  return avisos.some(aviso => excepcionGranada(aviso, 'fila', fecha) !== false)
+}
+
 function direccionFila(lineas) {
   // Notas entre paréntesis pueden continuar del renglón anterior. Dos
   // direcciones candidatas antes de un teléfono vuelven ambigua la pareja.
@@ -34,13 +54,12 @@ export function parseTurnosGranada(texto, fecha) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !Number.isFinite(d.getTime()) || d.toISOString().slice(0, 10) !== fecha) return []
   const lineas = texto.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
   for (const l of lineas.map(normaliza).filter(l => l.includes('HOJA APARTE'))) {
-    const m = /^\(([A-Z]+) (\d{1,2}) DE ([A-Z]+) EN HOJA APARTE\)$/.exec(l)
-    if (!m || (+m[2] === d.getUTCDate() && m[3] === MESES[d.getUTCMonth()])) return []
+    if (excepcionGranada(l, 'hoja', d) !== false) return []
   }
   let seccion = '', mes = '', base = false, aplica = false
   const filas = new Map()
   let pendientes = []
-  for (const linea of lineas) {
+  for (const [indice, linea] of lineas.entries()) {
     const l = normaliza(linea)
     if (/^SERVICIO DE URGENCIA/.test(l)) {
       const h = /^SERVICIO DE URGENCIA (?:DIURNO|NOCTURNO): DE (\d{1,2})[,:](\d{2}) H\. A (\d{1,2})[,:](\d{2}) H\.( DEL DIA SIGUIENTE)?$/.exec(l)
@@ -61,19 +80,25 @@ export function parseTurnosGranada(texto, fecha) {
       continue
     }
     if (!seccion || !aplica || /^-+/.test(l) || l.includes('HOJA APARTE')) { pendientes = []; continue }
+    if (/^\(EXCEPTO\b/.test(l) && !pendientes.length && !/\bTLF\b/.test(l)) continue
     if (!/\bTLF\b/i.test(linea)) { pendientes.push(linea); continue }
     const tel = /\bTLF\.?\s*:?\s*((?:\d[ \t]*){8}\d)(?![ \t]*\d)/gi
     let anterior = 0
     for (const m of linea.matchAll(tel)) {
       pendientes.push(linea.slice(anterior, m.index))
       const direccion = direccionFila(pendientes), telefono = m[1].replace(/\s/g, '')
-      if (direccion && /^[689]\d{8}$/.test(telefono)) {
+      const finTelefono = m.index + m[0].length
+      const resto = linea.slice(finTelefono)
+      const avisoEnLinea = /^\s*\(EXCEPTO\b[^)]*(?:\)|$)/i.exec(resto)?.[0] || ''
+      const siguiente = !resto.trim() ? lineas[indice + 1] : ''
+      const avisoPosterior = avisoEnLinea || (/^\(EXCEPTO\b/i.test(siguiente || '') ? siguiente : '')
+      if (direccion && /^[689]\d{8}$/.test(telefono) && !filaExcluida(pendientes, d, avisoPosterior)) {
         const k = normaliza(direccion) + '|' + telefono
         const existente = filas.get(k)
         if (existente) existente.horas.add(seccion)
         else filas.set(k, { direccion, telefono, horas: new Set([seccion]) })
       }
-      anterior = m.index + m[0].length
+      anterior = finTelefono + avisoEnLinea.length
       pendientes = []
     }
     pendientes = anterior ? [linea.slice(anterior).trim()].filter(Boolean) : []

@@ -1,5 +1,5 @@
 import { escapeHtml as esc } from './html'
-import { avisosDelMunicipio, avisoZonaAlustanteCheca, envoltorioIndice } from './guardia-municipio'
+import { avisosDelMunicipio, avisoZonaAlustanteCheca, avisoZonaOtxandio, envoltorioIndice } from './guardia-municipio'
 import { slugifyMunicipio } from '../lib/municipios'
 import { slugsMunicipioGuardia } from '../lib/localidades'
 import type { ProvinciaEntry } from '../lib/provincias'
@@ -19,7 +19,8 @@ export function paginaSinTurno(nonce: string, canonical: string, provincia: Prov
   const avisos = municipio ? [...new Set(slugsMunicipioGuardia({ ine: '', nombre: municipio })
     .map(slug => avisosDelMunicipio(provincia.slug, slug, datos)).filter(Boolean))].join('') : ''
   const cuerpo = '<h1>' + esc(titulo) + '</h1>' + (avisos || '<p>' + mensaje + esc(lugar) + '.</p>')
-    + (municipio ? avisoZonaAlustanteCheca(provincia.slug, slugifyMunicipio(municipio), false) : '')
+    + (municipio ? avisoZonaAlustanteCheca(provincia.slug, slugifyMunicipio(municipio), false)
+      + avisoZonaOtxandio(provincia.slug, slugifyMunicipio(municipio)) : '')
     + '<p><a class="btn" href="' + esc(enlace) + '">' + accion + '</a></p>'
     + (municipio && provincia.slug !== 'lugo' ? '<p><a href="/farmacias/' + esc(provincia.slug) + '">Ver los turnos de la provincia de ' + esc(provincia.name) + '</a></p>' : '')
     + '<p><a href="/farmacias/">Buscar otro municipio</a></p>'

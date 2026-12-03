@@ -38,6 +38,16 @@ describe('catálogo INE de Farmacias', () => {
     }
   })
 
+  it('remite a la zona de Álava Norte en Otxandio sin inventar turnos locales', async () => {
+    const ficha = await get('/farmacias/bizkaia/otxandio')
+    expect(ficha.status).toBe(200)
+    const html = await ficha.text()
+    expect(html).toContain('Hoy no tenemos un turno confirmado en Otxandio')
+    expect(html).toContain('Otxandio comparte turnos con la zona de Álava Norte')
+    expect(html).toContain('href="https://cofalava.org/farmacias-de-guardia/"')
+    expect(await (await get('/farmacias/bizkaia/ubide')).text()).not.toContain('comparte turnos con la zona de Álava Norte')
+  })
+
   it('conserva nombres anteriores y remite los municipios fusionados cuando faltan datos propios', async () => {
     expect((await get('/farmacias/buscar?q=Palamós')).headers.get('location')).toBe('/farmacias/girona/palamos-i-sant-joan')
     expect((await get('/farmacias/girona/palamos')).status).toBe(200)

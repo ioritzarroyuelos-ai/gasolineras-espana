@@ -4,6 +4,8 @@ export const MAX_GUARDIAS: number
 export const BBOX: { minLat: number; maxLat: number; minLng: number; maxLng: number }
 export const HECHOS_FARMAGUIA: string
 export const COLA_COPIA: string
+export const DETALLE_COBERTURA: string
+export const INCIDENCIA_COBERTURA: string
 export function textoIncidencia(detalle: string): string
 export function farmaciasDelPayload(payload: { farmacias?: unknown; data?: unknown } | null | undefined): unknown[] | null
 export function motivoCobertura(payload: { farmacias?: unknown; data?: unknown; total?: unknown } | null | undefined): string | null

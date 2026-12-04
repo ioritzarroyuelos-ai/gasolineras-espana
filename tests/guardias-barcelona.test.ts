@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/guardias/barcelona-api.json'
 import {
-  copiaConIncidencia, esGuardia, leerDirectorio, mapearGuardias, motivoCobertura, textoIncidencia,
+  copiaConIncidencia, DETALLE_COBERTURA, esGuardia, INCIDENCIA_COBERTURA, leerDirectorio, mapearGuardias, motivoCobertura, textoIncidencia,
 } from '../scripts/lib/guardias-barcelona.mjs'
 
 function motivo(payload: Parameters<typeof motivoCobertura>[0]): string {
@@ -75,6 +75,9 @@ describe('Farmaguia: parser del directorio nuevo', () => {
     expect(next.guardias).toEqual(file.guardias)
     expect(next.incidencias).toEqual([textoIncidencia(causa)])
     expect(next.incidencias[0].match(/404/g)).toHaveLength(1)
+    expect(INCIDENCIA_COBERTURA).toBe(textoIncidencia(DETALLE_COBERTURA))
+    expect(INCIDENCIA_COBERTURA).toMatch(/404/)
+    expect(INCIDENCIA_COBERTURA).not.toMatch(/Cuota/)
     expect(() => copiaConIncidencia({ guardias: [] }, 'x')).toThrow(/copia válida/)
   })
 })

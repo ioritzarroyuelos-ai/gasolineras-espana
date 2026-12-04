@@ -16,10 +16,14 @@ export const BBOX = { minLat: 41.20, maxLat: 42.45, minLng: 1.35, maxLng: 2.95 }
 
 export const HECHOS_FARMAGUIA = 'Farmaguia responde 404 en /desktop/data.html. GET /desktop/api/pharmacies devuelve como máximo las farmacias más cercanas al punto pedido, y pharmacies-by-position rechaza limit=100 con 422 validation.max.numeric (X-RateLimit-Limit: 60).'
 export const COLA_COPIA = 'Se conserva la última copia completa y no se publica un listado parcial.'
+// Texto fijo. La causa publicada no incorpora el cuerpo ni las cabeceras de la respuesta.
+export const DETALLE_COBERTURA = 'La consulta no ha devuelto el directorio provincial (más de 999 farmacias).'
 
 export function textoIncidencia(detalle) {
   return `${String(detalle || '').trim()} ${HECHOS_FARMAGUIA} ${COLA_COPIA}`.trim()
 }
+
+export const INCIDENCIA_COBERTURA = textoIncidencia(DETALLE_COBERTURA)
 
 export function farmaciasDelPayload(payload) {
   if (Array.isArray(payload?.farmacias)) return payload.farmacias

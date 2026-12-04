@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fechaMadrid, USER_AGENT } from './lib/guardias-fetch.mjs'
-import { leerDirectorio, copiaConIncidencia, textoIncidencia } from './lib/guardias-barcelona.mjs'
+import { leerDirectorio, copiaConIncidencia, INCIDENCIA_COBERTURA, DETALLE_COBERTURA } from './lib/guardias-barcelona.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = resolve(__dirname, '..', 'public', 'data')
@@ -28,16 +28,19 @@ const OUT_FILE = resolve(DATA_DIR, 'guardias-barcelona.json')
 const API_URL = 'https://www.farmaguia.net/desktop/api/pharmacies?lat=41.825&lng=2.15&lasw=41.20&losw=1.35&lane=42.45&lone=2.95&open=0'
 const REFERER = 'https://www.farmaguia.net/desktop/ca'
 
-function conservar(detalle) {
+function guardarIncidenciaFija() {
   let prev = null
   try { prev = JSON.parse(readFileSync(OUT_FILE, 'utf8')) } catch { /* sin copia previa */ }
-  const causa = prev ? copiaConIncidencia(prev, detalle).incidencias[0] : textoIncidencia(detalle)
-  if (prev && JSON.stringify(prev.incidencias) !== JSON.stringify([causa])) {
-    const tmp = OUT_FILE + '.tmp'
-    writeFileSync(tmp, JSON.stringify(copiaConIncidencia(prev, detalle)))
-    renameSync(tmp, OUT_FILE)
-  }
-  console.error(causa)
+  if (!prev || JSON.stringify(prev.incidencias) === JSON.stringify([INCIDENCIA_COBERTURA])) return
+  const tmp = OUT_FILE + '.tmp'
+  writeFileSync(tmp, JSON.stringify(copiaConIncidencia(prev, DETALLE_COBERTURA)))
+  renameSync(tmp, OUT_FILE)
+}
+
+function conservar(detalle) {
+  guardarIncidenciaFija()
+  console.error(INCIDENCIA_COBERTURA)
+  if (detalle) console.error(detalle)
   process.exit(1)
 }
 

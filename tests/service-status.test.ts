@@ -61,3 +61,21 @@ describe('estado de los servicios', () => {
     expect(await page.text()).toContain('Política: con incidencias')
   })
 })
+
+it('limita el HTML a 40 incidencias por sección sin alterar el estado ni el total del JSON', () => {
+  const m = fixture(), sport = m.services.find(s => s.id === 'deportes')!
+  sport.items = Array.from({ length: 83 }, (_, n) => ({
+    name: 'Prueba de aviso ' + (n + 1), updatedAt: new Date(now).toISOString(), count: 1, issue: 'Sin verificar',
+  }))
+  const s = evaluateServices(m, now), inicial = serviceStatusHtml(s, 'nonce')
+  expect(s.ok).toBe(false)
+  expect(s.services.find(x => x.id === 'deportes')?.issues).toHaveLength(83)
+  expect(inicial).toContain('Ver incidencias (83)')
+  expect(inicial).toContain('Prueba de aviso 40</strong>')
+  expect(inicial).not.toContain('Prueba de aviso 41</strong>')
+  expect(inicial).toContain('/status?servicio=deportes&amp;pagina=2#deportes')
+  const ultima = serviceStatusHtml(s, 'nonce', new URLSearchParams('servicio=deportes&pagina=500'))
+  expect(ultima).toContain('Página 3 de 3')
+  expect(ultima).toContain('Prueba de aviso 83</strong>')
+  expect(ultima).not.toContain('Prueba de aviso 80</strong>')
+})

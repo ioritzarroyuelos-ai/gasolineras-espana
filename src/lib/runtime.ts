@@ -53,7 +53,9 @@ function slog(level: LogLevel, event: string, fields: Record<string, unknown> = 
 
 // ---- LRU CACHE con tope (evita DoS por memoria) ----
 const srvCache      = new LRU<unknown>(200)
-const snapshotCache = new LRU<unknown>(10)
+// Un JSON ya interpretado ocupa varias veces su tamaño de origen. Además
+// del número de entradas, acotamos cuánto contenido puede quedar retenido.
+const snapshotCache = new LRU<unknown>(10, 14 * 1024 * 1024)
 const geoCache      = new LRU<unknown>(500)      // Nominatim: cache agresivo, las direcciones cambian poco
 const SRV_TTL_FRESH = 4 * 60 * 60 * 1000         // 4h: datos fresquisimos
 const SRV_TTL_STALE = 30 * 24 * 60 * 60 * 1000   // 30d: ultimo recurso en memoria
@@ -185,8 +187,11 @@ async function loadSnapshot<T>(origin: string, file: string, assets?: { fetch: (
     const req = new Request(url)
     const res = assets ? await assets.fetch(req) : await fetch(req)
     if (!res.ok) return null
-    const data = await res.json() as T
-    snapshotCache.set(file, { data, ts: Date.now() })
+    const text = await res.text()
+    const data = JSON.parse(text) as T
+    const longitud = Number(res.headers.get('Content-Length'))
+    const peso = Math.max(text.length, Number.isSafeInteger(longitud) && longitud > 0 ? longitud : 0)
+    snapshotCache.set(file, { data, ts: Date.now() }, peso)
     return data
   } catch {
     return null

@@ -1,0 +1,160 @@
+// Directorio de Farmaguia (COF Barcelona). El listado antiguo
+// /desktop/data.html?a=posicio respondía 404. El cliente nuevo pide
+// GET /desktop/api/pharmacies (recuadro) o /desktop/api/pharmacies-by-position
+// (las N más cercanas). Los campos son los mismos en minúscula: guardia,
+// adreca, horari, latitud, longitud, nom, telefon, numeroFarmacia.
+//
+// Una respuesta de posición o de recuadro no demuestra la provincia: el
+// servidor rechaza limit=100 (422 validation.max.numeric) y el recuadro
+// devuelve como máximo las 500 más cercanas al punto (total = 500). Hasta
+// que llegue el directorio entero, como antes (>999 fichas), no se publica.
+
+export const MIN_DIRECTORIO = 1000
+export const MIN_GUARDIAS = 10
+export const MAX_GUARDIAS = 500
+export const BBOX = { minLat: 41.20, maxLat: 42.45, minLng: 1.35, maxLng: 2.95 }
+
+export const HECHOS_FARMAGUIA = 'Farmaguia responde 404 en /desktop/data.html. GET /desktop/api/pharmacies devuelve como máximo las farmacias más cercanas al punto pedido, y pharmacies-by-position rechaza limit=100 con 422 validation.max.numeric (X-RateLimit-Limit: 60).'
+export const COLA_COPIA = 'Se conserva la última copia completa y no se publica un listado parcial.'
+// Texto fijo. La causa publicada no incorpora el cuerpo ni las cabeceras de la respuesta.
+export const DETALLE_COBERTURA = 'La consulta no ha devuelto el directorio provincial (más de 999 farmacias).'
+
+export function textoIncidencia(detalle) {
+  return `${String(detalle || '').trim()} ${HECHOS_FARMAGUIA} ${COLA_COPIA}`.trim()
+}
+
+export const INCIDENCIA_COBERTURA = textoIncidencia(DETALLE_COBERTURA)
+
+export function farmaciasDelPayload(payload) {
+  if (Array.isArray(payload?.farmacias)) return payload.farmacias
+  if (Array.isArray(payload?.data)) return payload.data
+  return null
+}
+
+export function motivoCobertura(payload) {
+  const lista = farmaciasDelPayload(payload)
+  if (!lista) return 'La respuesta no trae el directorio de farmacias.'
+  const total = payload?.total
+  const totalNum = typeof total === 'number' && Number.isFinite(total) ? total : null
+  if (totalNum != null && totalNum !== lista.length) {
+    return `El listado viene cortado: declara total ${totalNum} y trae ${lista.length}.`
+  }
+  if (lista.length < MIN_DIRECTORIO) {
+    const cifra = totalNum != null ? ` (total ${totalNum})` : ''
+    return `La consulta a Farmaguia solo ha devuelto ${lista.length} farmacias${cifra}, por debajo del directorio provincial (más de ${MIN_DIRECTORIO - 1}).`
+  }
+  return null
+}
+
+function campo(f, lower, upper) {
+  if (!f || typeof f !== 'object') return undefined
+  if (lower in f && f[lower] != null) return f[lower]
+  if (upper in f && f[upper] != null) return f[upper]
+  return undefined
+}
+
+export function esGuardia(f) {
+  const v = f && ('guardia' in f || 'Guardia' in f) ? (f.guardia ?? f.Guardia) : undefined
+  return v === '1' || v === 1 || v === true
+}
+
+export function titleCase(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/(^|[^\p{L}])(\p{L})/gu, (_, sep, c) => sep + c.toUpperCase())
+}
+
+export function clean(s, max) {
+  const t = String(s || '').replace(/\s+/g, ' ').trim()
+  return max ? t.slice(0, max) : t
+}
+
+export function parseCoord(rawLat, rawLng) {
+  const lat = parseFloat(rawLat)
+  const lng = parseFloat(rawLng)
+  if (!isFinite(lat) || !isFinite(lng)) return null
+  if (lat < BBOX.minLat || lat > BBOX.maxLat) return null
+  if (lng < BBOX.minLng || lng > BBOX.maxLng) return null
+  return [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5]
+}
+
+// "CL RAMBLES,98  , 08002, BARCELONA" → { calle, cp, ciudad }
+export function parseAdreca(raw) {
+  const s = clean(raw, 200)
+  if (!s) return { calle: '', cp: '', ciudad: '' }
+  const partes = s.split(',').map(p => p.trim()).filter(Boolean)
+  let cp = ''
+  let ciudad = ''
+  let cpIdx = -1
+  for (let i = partes.length - 1; i >= 0; i--) {
+    if (/^\d{5}$/.test(partes[i])) {
+      cp = partes[i]
+      cpIdx = i
+      break
+    }
+  }
+  if (cpIdx >= 0 && cpIdx < partes.length - 1) {
+    ciudad = partes.slice(cpIdx + 1).join(', ')
+  } else if (cpIdx === -1 && partes.length >= 2) {
+    ciudad = partes[partes.length - 1]
+  }
+  const calleParts = cpIdx >= 0 ? partes.slice(0, cpIdx) : partes.slice(0, -1)
+  return { calle: calleParts.join(', ').trim(), cp, ciudad: titleCase(ciudad) }
+}
+
+export function mapearGuardias(lista) {
+  const dedupe = new Map()
+  let descartadasCoord = 0
+  for (const f of lista || []) {
+    if (!esGuardia(f)) continue
+    const coord = parseCoord(campo(f, 'latitud', 'Latitud'), campo(f, 'longitud', 'Longitud'))
+    if (!coord) {
+      descartadasCoord++
+      continue
+    }
+    const nom = campo(f, 'nom', 'Nom')
+    const adreca = campo(f, 'adreca', 'Adreca')
+    const numero = campo(f, 'numeroFarmacia', 'NumeroFarmacia')
+    const key = String(numero || `${nom}|${adreca}`)
+    if (dedupe.has(key)) continue
+    const adr = parseAdreca(adreca)
+    const horari = clean(campo(f, 'horari', 'Horari'))
+    dedupe.set(key, [
+      coord[0],
+      coord[1],
+      `${titleCase(clean(nom, 80))} · ${adr.calle}`.slice(0, 140),
+      adr.ciudad,
+      clean(campo(f, 'telefon', 'Telefon'), 30).replace(/\s+/g, ''),
+      adr.cp,
+      horari.toUpperCase() === '24H' ? 'Guardia de 24 horas' : '',
+      '',
+    ])
+  }
+  return { filas: [...dedupe.values()], descartadasCoord }
+}
+
+export function leerDirectorio(payload) {
+  const motivo = motivoCobertura(payload)
+  if (motivo) throw new Error(motivo)
+  const lista = farmaciasDelPayload(payload)
+  const guardiaRaw = lista.filter(esGuardia)
+  if (guardiaRaw.length < MIN_GUARDIAS) {
+    throw new Error(`Solo ${guardiaRaw.length} guardias. Esperado >30. Abortamos.`)
+  }
+  if (guardiaRaw.length > MAX_GUARDIAS) {
+    throw new Error(`Sospechoso: ${guardiaRaw.length} guardias. Max razonable ~150. Abortamos.`)
+  }
+  const mapeo = mapearGuardias(lista)
+  if (mapeo.filas.length < MIN_GUARDIAS) {
+    throw new Error(`Solo ${mapeo.filas.length} farmacias con coord validas. Abortamos.`)
+  }
+  return mapeo
+}
+
+export function copiaConIncidencia(file, texto) {
+  if (!file || !Array.isArray(file.guardias) || file.guardias.length === 0) {
+    throw new Error('No hay copia válida que conservar')
+  }
+  const causa = textoIncidencia(texto)
+  return { ...file, incidencias: [causa] }
+}

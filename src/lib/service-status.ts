@@ -12,7 +12,7 @@ export function evaluateServices(manifest: ServiceManifest | null, now = Date.no
     for (const i of items) {
       const t = i.updatedAt ? Date.parse(i.updatedAt) : NaN
       const ageHours = (now - t) / 3600000
-      const problem = !Number.isFinite(t) ? 'Fecha de actualización no disponible' : ageHours < -5 / 60 ? 'Fecha de actualización futura' : ageHours > maxAgeHours ? 'Actualización atrasada' : !(i.count > 0) ? 'Sin datos' : i.issue || null
+      const problem = !Number.isFinite(t) ? 'Fecha de actualización no disponible' : ageHours < -5 / 60 ? 'Fecha de actualización futura' : ageHours > maxAgeHours ? (i.issue ? `Actualización atrasada. ${i.issue}` : 'Actualización atrasada') : !(i.count > 0) ? 'Sin datos' : i.issue || null
       if (problem) issues.push({ ...i, ageHours: Number.isFinite(ageHours) ? Math.round(ageHours * 10) / 10 : null, problem })
       if (Number.isFinite(t) && t < oldestTime) { oldestTime = t; oldestUpdate = i.updatedAt }
     }

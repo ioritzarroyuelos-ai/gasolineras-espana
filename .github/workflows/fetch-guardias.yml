@@ -277,7 +277,7 @@ jobs:
         id: barcelona
         if: inputs.solo_avila != true && inputs.solo_almeria != true && inputs.solo_valencia_tenerife != true
         continue-on-error: true
-        # Coords nativas en HTML. Estimado <1 min.
+        # Una petición al directorio. Si no cubre la provincia, conserva la copia.
         timeout-minutes: 5
         run: node scripts/fetch-guardias-barcelona.mjs
 

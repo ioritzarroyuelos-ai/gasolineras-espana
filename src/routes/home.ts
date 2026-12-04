@@ -1,7 +1,7 @@
 // Portada Cerca de ti, panel Mi día y observatorio de precios.
 import type { Context, Hono } from 'hono'
 import type { Env, MinistryResponse } from '../index'
-import { loadSnapshot, loadStaticNational, slog, genNonce, resolveScheme, resolveHost } from '../lib/runtime'
+import { loadSnapshot, loadStaticNational, slog, genNonce, pageHeaders, resolveScheme, resolveHost } from '../lib/runtime'
 import { resumenFromPre } from '../lib/gasolineras-precalculo'
 import { statsNacional } from '../lib/municipios'
 import { buildObservatorio, observatorioFromPre, calculaVariaciones, type ObservatorioPre } from '../lib/observatorio'
@@ -10,7 +10,8 @@ import { buildObservatorioPage, observatorioHeaders, type Variacion } from '../h
 import { prediccionVigente, zonaTiempo } from '../../scripts/lib/tiempo.mjs'
 import { fechaHoraLocal } from '../../scripts/lib/fechas.mjs'
 import type { MunicipioLista, Prediccion } from '../../scripts/lib/tiempo.mjs'
-import { buscaLocalidades, serviciosLocalidad, type Localidad, type LocalidadIndex } from '../lib/localidades'
+import { buscaLocalidades, destinoMunicipio, rutaInterna, seccionMunicipioValida, serviciosLocalidad, type Localidad, type LocalidadIndex } from '../lib/localidades'
+import { paginaEleccionMunicipio } from '../html/localidades'
 import { validarCompeticionDeportiva } from '../../scripts/lib/deportes.mjs'
 
 // Hasta cuatro ciudades con parte vigente de AEMET para su día local.
@@ -62,6 +63,42 @@ export function registerHomeRoutes(app: Hono<{ Bindings: Env }>): void {
     const all = await loadSnapshot<LocalidadIndex[]>(c.req.url, 'localidades-index.json', c.env.ASSETS)
     if (!all) return c.json({ error: 'Búsqueda temporalmente no disponible' }, 503)
     return c.json(buscaLocalidades(all, c.req.query('q') || ''))
+  })
+  app.get('/municipio', async c => {
+    const en = c.req.query('en') || ''
+    if (!seccionMunicipioValida(en)) return c.notFound()
+    const desde = rutaInterna(c.req.query('desde') || '')
+    const ine = c.req.query('ine') || ''
+    const consulta = (c.req.query('q') || '').trim().slice(0, 70)
+    if (ine) {
+      if (!/^\d{5}$/.test(ine)) return c.notFound()
+      const elegido = await cargaLocalidad(c, ine)
+      if (!elegido) return c.notFound()
+      const destino = destinoMunicipio(en, desde, elegido)
+      if (!destino) return c.notFound()
+      const res = c.redirect(destino, 302)
+      res.headers.set('Cache-Control', 'no-store')
+      return res
+    }
+    const indice = await loadSnapshot<LocalidadIndex[]>(c.req.url, 'localidades-index.json', c.env.ASSETS)
+    const nonce = genNonce()
+    if (!indice) {
+      return new Response(paginaEleccionMunicipio(nonce, en, consulta, desde, [], 'La búsqueda no está disponible ahora. Puedes intentarlo de nuevo dentro de un momento.'), {
+        status: 503, headers: pageHeaders(nonce, false),
+      })
+    }
+    const encontrados = consulta ? buscaLocalidades(indice, consulta) : []
+    const resultados: Array<LocalidadIndex & { href: string }> = []
+    for (const item of encontrados) {
+      const completo = en === 'gasolineras' || en === 'farmacias' || en === 'tiempo' || en === 'itv'
+        ? await cargaLocalidad(c, item.ine) : item
+      if (!completo) continue
+      const href = destinoMunicipio(en, desde, completo)
+      if (href) resultados.push({ ine: item.ine, nombre: item.nombre, provinciaNombre: item.provinciaNombre, href })
+    }
+    return new Response(paginaEleccionMunicipio(nonce, en, consulta, desde, resultados), {
+      headers: pageHeaders(nonce, false),
+    })
   })
   app.get('/api/localidad/:ine', async c => {
     const m = await cargaLocalidad(c, c.req.param('ine'))

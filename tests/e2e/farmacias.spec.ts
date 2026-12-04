@@ -20,8 +20,9 @@ test.describe('Farmacias de guardia (/farmacias/)', () => {
     await expect(page).toHaveTitle(/Farmacia de guardia.*España Útil/i)
     await expect(page.getByRole('heading', { level: 1, name: /farmacia de guardia en españa/i })).toBeVisible()
     await expect(page.locator('#q')).toBeVisible()
-    await expect(page.getByRole('search')).toHaveCount(1)
-    await expect(page.locator('#municipio-form')).toHaveCount(0)
+    await expect(page.locator('#busca-guardias')).toHaveCount(1)
+    await expect(page.locator('#municipio-form')).toHaveCount(1)
+    await expect(page.locator('details.mh-local summary')).toHaveText('Cambiar municipio')
     await expect(page.getByRole('link', { name: /provincia por provincia/i })).toBeVisible()
     // El mapa ya no existe.
     await expect(page.locator('#map')).toHaveCount(0)

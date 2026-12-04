@@ -78,6 +78,52 @@ describe('portada, Mi día y observatorio de precios', () => {
     expect(html).not.toContain('undefined')
   })
 
+  it('elige el municipio dentro de la sección y no acepta un destino externo', async () => {
+    const localidad: Localidad = {
+      ine: '28079', nombre: 'Madrid', provinciaNombre: 'Madrid',
+      gas: { url: '/gasolineras/madrid/madrid', count: 0 },
+      tiempo: { url: '/tiempo/madrid/madrid' },
+      farmacias: { url: '/farmacias/madrid/madrid', count: 0, zona: 'Europe/Madrid' },
+      itv: { url: '/itv/madrid/madrid', count: 0 },
+    }
+    const indice = [
+      { ine: '28079', nombre: 'Madrid', provinciaNombre: 'Madrid' },
+      { ine: '05019', nombre: 'Ávila', provinciaNombre: 'Ávila' },
+    ]
+    const assets = { fetch: async (request: Request) => {
+      const path = new URL(request.url).pathname
+      if (path === '/data/localidades/28.json') return Response.json([localidad])
+      if (path === '/data/localidades-index.json') return Response.json(indice)
+      return new Response(null, { status: 404 })
+    } }
+    const ir = async (ruta: string) => app.request(ruta, {}, { ASSETS: assets })
+    const destino = async (ruta: string) => new URL((await ir(ruta)).headers.get('location') || 'https://example.test/no', 'https://example.test')
+    expect((await destino('/municipio?ine=28079&en=gasolineras&desde=/gasolineras/mapa')).pathname).toBe('/gasolineras/madrid/madrid')
+    expect((await destino('/municipio?ine=28079&en=farmacias')).pathname).toBe('/farmacias/madrid/madrid')
+    expect((await destino('/municipio?ine=28079&en=tiempo')).pathname).toBe('/tiempo/madrid/madrid')
+    expect((await destino('/municipio?ine=28079&en=itv')).pathname).toBe('/itv/madrid/madrid')
+    const cerca = await destino('/municipio?ine=28079&en=cerca&desde=' + encodeURIComponent('/cerca?categorias=metro-bilbao'))
+    expect(cerca.pathname).toBe('/cerca')
+    expect(cerca.searchParams.get('municipio')).toBe('28079')
+    expect(cerca.searchParams.get('categorias')).toBe('metro-bilbao')
+    expect((await destino('/municipio?ine=28079&en=deportes&desde=' + encodeURIComponent('/deportes/futbol'))).pathname).toBe('/deportes/futbol')
+    expect((await destino('/municipio?ine=28079&en=deportes&desde=https://evil.test')).pathname).toBe('/deportes/')
+    expect((await ir('/municipio?ine=28079&en=pagina&desde=//evil.test')).status).toBe(404)
+    expect((await destino('/municipio?ine=28079&en=pagina&desde=/acerca')).pathname).toBe('/acerca')
+    const lista = await ir('/municipio?q=Madrid&en=gasolineras&desde=/gasolineras/')
+    expect(lista.status).toBe(200)
+    const html = await lista.text()
+    expect(html).toContain('data-municipio="28079"')
+    expect(html).toContain('href="/gasolineras/madrid/madrid"')
+    expect(html).not.toContain('href="/?municipio=28079"')
+    const peligro = await ir('/municipio?q=' + encodeURIComponent('<script>') + '&en=deportes&desde=/deportes/')
+    const peligroHtml = await peligro.text()
+    expect(peligroHtml).toContain('&lt;script&gt;')
+    expect(peligroHtml).not.toContain('<script>alert')
+    expect(peligro.headers.get('content-security-policy')).toContain("script-src 'self'")
+    expect(peligro.headers.get('content-security-policy')).not.toContain('unsafe-inline')
+  })
+
   it('/precios-carburantes está registrada (no cae al notFound genérico con 500)', async () => {
     const res = await app.request('/precios-carburantes', {}, { ASSETS: assets404() })
     expect(res.status).toBeLessThan(500)

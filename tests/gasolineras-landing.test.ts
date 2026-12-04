@@ -79,9 +79,11 @@ describe('buscador real de la portada de gasolineras', () => {
     expect(ui.fetch).not.toHaveBeenCalled()
   })
 
-  it('ofrece un solo buscador y no promete rutas ni una búsqueda que ignora el texto', () => {
+  it('ofrece el buscador de la cabecera, sin prometer rutas ni una búsqueda que ignora el texto', () => {
     const { html } = boot()
-    expect(html).not.toContain('id="municipio-form"')
+    expect(html).toContain('id="municipio-form"')
+    expect(html).toContain('Cambiar municipio')
+    expect(html).toContain('action="/municipio"')
     expect(html).not.toContain('SearchAction')
     expect(html).not.toContain('planifica una ruta')
   })

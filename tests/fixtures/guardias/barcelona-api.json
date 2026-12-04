@@ -1,0 +1,59 @@
+{
+  "data": [
+    {
+      "numeroFarmacia": "1",
+      "nom": "A. EXEMPLE PROVA",
+      "tipus": "F",
+      "latitud": 41.382421,
+      "longitud": 2.172501,
+      "distancia": 100,
+      "adreca": "CL EXEMPLE, 1  , 08001, BARCELONA",
+      "telefon": "930000001",
+      "oberta": true,
+      "guardia": "1",
+      "horari": "24H"
+    },
+    {
+      "numeroFarmacia": "2",
+      "nom": "B. SEGONA PROVA",
+      "latitud": 41.93,
+      "longitud": 2.25,
+      "adreca": "RB DEL CARME, 1, 08500, VIC",
+      "telefon": "93 000 00 02",
+      "guardia": "1",
+      "horari": "09:00-13:30, 17:00-20:00"
+    },
+    {
+      "numeroFarmacia": "3",
+      "nom": "C. TANCADA",
+      "latitud": 41.4,
+      "longitud": 2.2,
+      "adreca": "CL MAJOR, 3, 08002, BARCELONA",
+      "telefon": "930000003",
+      "guardia": null,
+      "horari": "09:00-14:00"
+    },
+    {
+      "numeroFarmacia": "1",
+      "nom": "A. EXEMPLE DUPLICAT",
+      "latitud": 41.38,
+      "longitud": 2.17,
+      "adreca": "CL ALTRA, 9, 08001, BARCELONA",
+      "telefon": "930000009",
+      "guardia": "1",
+      "horari": "24H"
+    },
+    {
+      "numeroFarmacia": "4",
+      "nom": "D. FORA",
+      "latitud": 40.4,
+      "longitud": -3.7,
+      "adreca": "CL LUNYANA, 4, 28001, MADRID",
+      "telefon": "910000004",
+      "guardia": 1,
+      "horari": "24H"
+    }
+  ],
+  "total": 5,
+  "filters_applied": []
+}

@@ -27,6 +27,16 @@ describe('estado de los servicios', () => {
     expect(evaluateServices(fixture(), now).ok).toBe(true)
     expect(serviceStatusHtml(evaluateServices(fixture(), now), 'nonce')).toContain('data-service-status="ok"')
   })
+  it('una copia atrasada con causa deja esa causa en la incidencia', () => {
+    const m = fixture()
+    m.services[1].items[0].name = 'barcelona'
+    m.services[1].items[0].updatedAt = '2026-12-03T09:02:28.483Z'
+    m.services[1].items[0].issue = 'Farmaguia responde 404 en /desktop/data.html.'
+    const s = evaluateServices(m, Date.parse('2026-12-04T18:00:00Z'))
+    expect(s.services[1].ok).toBe(false)
+    expect(s.services[1].issues[0].problem).toBe('Actualización atrasada. Farmaguia responde 404 en /desktop/data.html.')
+    expect(serviceStatusHtml(s, 'nonce')).toContain('Farmaguia responde 404 en /desktop/data.html.')
+  })
   it('conserva avisos parciales y escapa los textos de fuentes externas', () => {
     const m = fixture(); m.services[1].items[0].issue = '<script>malo()</script>'
     const s = evaluateServices(m, now)

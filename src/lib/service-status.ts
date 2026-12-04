@@ -9,7 +9,7 @@ export function evaluateServices(manifest: ServiceManifest | null, now = Date.no
     const items = (Array.isArray(source?.items) && source.items.length ? source.items : [{ name: 'Sin datos de comprobación', updatedAt: null, count: 0 }]).map(i => {
       const t = i.updatedAt ? Date.parse(i.updatedAt) : NaN
       const ageHours = (now - t) / 3600000
-      const problem = !Number.isFinite(t) ? 'Fecha de actualización no disponible' : ageHours < -5 / 60 ? 'Fecha de actualización futura' : ageHours > maxAgeHours ? 'Actualización atrasada' : !(i.count > 0) ? 'Sin datos' : i.issue || null
+      const problem = !Number.isFinite(t) ? 'Fecha de actualización no disponible' : ageHours < -5 / 60 ? 'Fecha de actualización futura' : ageHours > maxAgeHours ? (i.issue ? `Actualización atrasada. ${i.issue}` : 'Actualización atrasada') : !(i.count > 0) ? 'Sin datos' : i.issue || null
       return { ...i, ageHours: Number.isFinite(ageHours) ? Math.round(ageHours * 10) / 10 : null, problem }
     })
     const issues = items.filter(i => i.problem)

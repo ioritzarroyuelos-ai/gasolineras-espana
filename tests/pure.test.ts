@@ -15,6 +15,26 @@ import {
 } from '../src/lib/pure'
 
 describe('LRU', () => {
+  it('limita el peso además del recuento y mantiene el orden de uso', () => {
+    const c = new LRU<string>(4, 10)
+    c.set('a', { data: 'a', ts: 1 }, 4)
+    c.set('b', { data: 'b', ts: 1 }, 4)
+    expect(c.get('a')?.data).toBe('a')
+    c.set('c', { data: 'c', ts: 1 }, 3)
+    expect(c.get('b')).toBeUndefined()
+    expect(c.get('a')?.data).toBe('a')
+    expect(c.get('c')?.data).toBe('c')
+  })
+  it('no guarda un fichero demasiado grande ni deja la versión anterior', () => {
+    const c = new LRU<string>(4, 10)
+    c.set('a', { data: 'antiguo', ts: 1 }, 3)
+    c.set('b', { data: 'otro', ts: 1 }, 4)
+    c.set('a', { data: 'nuevo', ts: 2 }, 11)
+    expect(c.get('a')).toBeUndefined()
+    expect(c.get('b')?.data).toBe('otro')
+    c.set('c', { data: 'c', ts: 2 }, 6)
+    expect(c.size).toBe(2)
+  })
   it('respeta el tope de tamaño evictando el mas antiguo', () => {
     const c = new LRU<number>(3)
     c.set('a', { data: 1, ts: 1 })

@@ -57,7 +57,7 @@ describe('descubrimiento territorial de la Comunitat Valenciana', () => {
       const fallo = new TypeError('fetch failed', { cause: new AggregateError([causa]) })
       const fetcher = vi.fn()
         .mockResolvedValueOnce(new Response(html))
-        .mockResolvedValueOnce(new Response(Buffer.from(JSON.stringify({ result: 'OK', messageData: [{ idSeason: '2026', name: '2026/2027', active: '1', beginDate: '2026-07-01', finalDate: '2027-06-30' }] })).toString('base64')))
+        .mockResolvedValueOnce(new Response(btoa(JSON.stringify({ result: 'OK', messageData: [{ idSeason: '2026', name: '2026/2027', active: '1', beginDate: '2026-07-01', finalDate: '2027-06-30' }] }))))
         .mockRejectedValueOnce(fallo)
       const r = await obtieneBaloncestoFbcv({ ahora, relojFbcv: () => ahora, duermeFbcv: async () => {}, fetcher })
       expect(fetcher).toHaveBeenCalledTimes(3)

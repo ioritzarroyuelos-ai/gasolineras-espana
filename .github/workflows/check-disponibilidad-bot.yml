@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Leer el commit de main solicitado
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false

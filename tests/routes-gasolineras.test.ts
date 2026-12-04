@@ -72,6 +72,25 @@ describe('rutas /gasolineras/* tras extraer a src/routes/gasolineras.ts (B1)', (
     expect(res.status).toBe(404)
   })
 
+  it('carga solo las estaciones de su provincia para la ficha de municipio', async () => {
+    const parte = {
+      Fecha: '04/12/2026 08:04:07',
+      ListaEESSPrecio: [{
+        IDProvincia: '28', IDMunicipio: '906', IDEESS: '1', Municipio: 'Getafe',
+        Localidad: 'Getafe', Dirección: 'Calle de prueba', 'Precio Gasolina 95 E5': '1,425',
+      }],
+    }
+    const fetch = vi.fn(async (req: Request) =>
+      new URL(req.url).pathname === '/data/stations-prov/28.json'
+        ? Response.json(parte) : new Response(null, { status: 404 }))
+    const res = await app.request('/gasolineras/madrid/getafe', {}, { ASSETS: { fetch } })
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain('04/12/2026 08:04:07')
+    const ficheros = fetch.mock.calls.map(([req]) => new URL(req.url).pathname)
+    expect(ficheros).toContain('/data/stations-prov/28.json')
+    expect(ficheros).not.toContain('/data/stations.json')
+  })
+
   it('/gasolineras/:prov/:mun -> 404 sin datos (no resuelve el municipio)', async () => {
     const res = await app.request('/gasolineras/madrid/getafe', {}, { ASSETS: assets404() })
     expect(res.status).toBe(404)

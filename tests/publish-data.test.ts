@@ -4,7 +4,7 @@ vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }))
 vi.mock('node:fs', () => ({ appendFileSync: vi.fn() }))
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn().mockResolvedValue(undefined) }))
 const calls: string[][] = []
-async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json', result = 'success', baseCambio = false, retrasoHead = 0 } = {}) {
+async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json', result = 'success', baseCambio = false, retrasoHead = 0, abiertos = [] as any[], remoto = '', auto = false, falloHttp = null as null | { codigo: number, veces: number, comando: string } } = {}) {
   vi.resetModules()
   vi.stubEnv('GITHUB_REPOSITORY', 'test/repo')
   vi.stubEnv('GITHUB_REF', ref)
@@ -17,10 +17,20 @@ async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json'
   calls.length = 0
   let reconciliado = false
   let consultasHead = 0
+  let fallos = falloHttp?.veces ?? 0
   vi.mocked(execFileSync).mockImplementation(((cmd: string, args: string[]) => {
     calls.push([cmd, ...args])
+    if (falloHttp && cmd === 'gh' && args[0] === 'pr' && args[1] === falloHttp.comando && fallos > 0) {
+      fallos--
+      const error = new Error('HTTP ' + falloHttp.codigo) as Error & { stderr?: string }
+      error.stderr = 'HTTP ' + falloHttp.codigo + ': fallo transitorio'
+      throw error
+    }
     if (args[0] === 'diff') return files
     if (args[0] === 'rev-parse') return 'sha-validado'
+    if (args[0] === 'ls-remote') return remoto
+    if (args[0] === 'pr' && args[1] === 'list') return JSON.stringify(abiertos)
+    if (args[0] === 'api') return auto ? 'true' : 'false'
     if (args[0] === 'pr' && args[1] === 'create') return 'https://github.com/test/repo/pull/1'
     if (args[0] === 'pr' && args[1] === 'update-branch') reconciliado = true
     if (args[0] === 'pr' && args[1] === 'view') return JSON.stringify({baseRefOid:baseCambio?'nuevo-main':'sha-validado',headRefOid:reconciliado && consultasHead++ >= retrasoHead?'sha-reconciliado':'sha-validado'})
@@ -55,6 +65,9 @@ describe('robot de datos protegido', () => {
     expect(calls.some(c => c[1] === 'auth' && c[2] === 'setup-git')).toBe(true)
     expect(calls.find(c => c[1] === 'pr' && c[2] === 'merge')).toContain('--match-head-commit')
     expect(calls.find(c => c[1] === 'pr' && c[2] === 'merge')).toContain('sha-validado')
+    expect(calls.some(c => c.includes('datos/itv'))).toBe(true)
+    expect(calls.some(c => c.some(a => String(a).includes('datos/itv-1234')))).toBe(false)
+    expect(calls.some(c => c.includes('--auto'))).toBe(false)
     expect(calls.some(c => c[0] === 'git' && c[1] === 'push' && c.at(-1) === 'main')).toBe(false)
   })
   it('si main cambia durante la lectura, reconcilia sin conflictos y repite ambos controles sobre el SHA nuevo', async () => {
@@ -73,5 +86,41 @@ describe('robot de datos protegido', () => {
   it('conserva el PR sin fusionar si GitHub no llega a confirmar el rebase', async () => {
     await expect(ejecuta({result:'failure',baseCambio:true,retrasoHead:100})).rejects.toThrow('aún no confirma')
     expect(calls.some(c=>c[1]==='pr'&&c[2]==='merge')).toBe(false)
+  })
+  it('reutiliza la rama datos/<servicio> y el PR abierto del robot', async () => {
+    const remoto = 'a'.repeat(40) + '\trefs/heads/datos/itv'
+    await expect(ejecuta({ remoto, abiertos: [{ number: 7, url: 'https://github.com/test/repo/pull/7', headRefName: 'datos/itv', baseRefName: 'main', author: { login: 'app/espanautildatos-ioritzarroyuelos', is_bot: true } }] })).rejects.toThrow('fin correcto')
+    expect(calls.some(c => c[1] === 'pr' && c[2] === 'create')).toBe(false)
+    expect(calls.some(c => c[1] === 'pr' && c[2] === 'edit' && c.includes('7'))).toBe(true)
+    expect(calls.find(c => c[0] === 'git' && c[1] === 'push')).toContain('--force-with-lease=refs/heads/datos/itv:' + 'a'.repeat(40))
+    expect(calls.find(c => c[1] === 'pr' && c[2] === 'merge')).toContain('https://github.com/test/repo/pull/7')
+    expect(calls.some(c => c[0] === 'git' && c[1] === 'push' && c.at(-1) === 'main')).toBe(false)
+  })
+  it('no reescribe una rama de datos ocupada por otra persona', async () => {
+    await expect(ejecuta({ abiertos: [{ number: 9, url: 'https://github.com/test/repo/pull/9', headRefName: 'datos/itv', baseRefName: 'main', author: { login: 'ioritzarroyuelos-ai', is_bot: false } }] })).rejects.toThrow('no es del robot')
+    expect(calls.some(c => c[0] === 'git' && c[1] === 'push')).toBe(false)
+    expect(calls.some(c => c[1] === 'pr' && c[2] === 'create')).toBe(false)
+  })
+  it('arma la fusión automática solo cuando el repositorio la permite y aun así fusiona el SHA comprobado', async () => {
+    await expect(ejecuta({ auto: true })).rejects.toThrow('fin correcto')
+    const fusiones = calls.filter(c => c[1] === 'pr' && c[2] === 'merge')
+    expect(fusiones.some(c => c.includes('--auto') && c.includes('sha-validado'))).toBe(true)
+    expect(fusiones.some(c => c.includes('--squash') && !c.includes('--auto') && c.includes('sha-validado'))).toBe(true)
+    expect(calls.flat()).not.toContain('--admin')
+  })
+  it('desarma la fusión automática si un check falla, y no fusiona', async () => {
+    await expect(ejecuta({ auto: true, result: 'failure' })).rejects.toThrow('quedan en el PR')
+    const fusiones = calls.filter(c => c[1] === 'pr' && c[2] === 'merge')
+    expect(fusiones.some(c => c.includes('--disable-auto'))).toBe(true)
+    expect(fusiones.some(c => c.includes('--squash') && !c.includes('--auto'))).toBe(false)
+  })
+  it('reintenta un HTTP 5xx de gh', async () => {
+    await expect(ejecuta({ falloHttp: { codigo: 502, veces: 2, comando: 'list' } })).rejects.toThrow('fin correcto')
+    expect(calls.filter(c => c[1] === 'pr' && c[2] === 'list')).toHaveLength(3)
+  })
+  it('no reintenta un HTTP 4xx de gh', async () => {
+    await expect(ejecuta({ falloHttp: { codigo: 422, veces: 1, comando: 'list' } })).rejects.toThrow('HTTP 422')
+    expect(calls.filter(c => c[1] === 'pr' && c[2] === 'list')).toHaveLength(1)
+    expect(calls.some(c => c[0] === 'git' && c[1] === 'push')).toBe(false)
   })
 })

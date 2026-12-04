@@ -20,6 +20,14 @@ import {
 } from '../lib/municipios'
 import { resumenFromPre } from '../lib/gasolineras-precalculo'
 
+async function loadProvincia(origin: string, id: string, assets?: Env['ASSETS']): Promise<MinistryResponse | null> {
+  const parte = await loadSnapshot<MinistryResponse>(origin, 'stations-prov/' + id + '.json', assets)
+  if (parte && typeof parte.Fecha === 'string' && Array.isArray(parte.ListaEESSPrecio) &&
+    parte.ListaEESSPrecio.length && parte.ListaEESSPrecio.every(s => s?.IDProvincia === id)) return parte
+  // Preserve dev and older deploy behavior when the optional build asset is absent.
+  return loadSnapshot<MinistryResponse>(origin, 'stations.json', assets)
+}
+
 export function registerGasolinerasRoutes(app: Hono<{ Bindings: Env }>): void {
 
   // Canonicalizamos `/gasolineras` (sin barra) → `/gasolineras/` para evitar
@@ -154,7 +162,7 @@ export function registerGasolinerasRoutes(app: Hono<{ Bindings: Env }>): void {
     let snapshotDate: string | undefined  // Ship 15: Fecha del Ministerio para el badge de frescura.
     let topStations: StationLite[] | undefined  // Ship 17: top-10 baratas en 95 para JSON-LD ItemList.
     try {
-      const snap = await loadSnapshot<MinistryResponse>(c.req.url, 'stations.json', c.env.ASSETS)
+      const snap = await loadProvincia(c.req.url, prov.id, c.env.ASSETS)
       if (snap && typeof snap.Fecha === 'string') snapshotDate = snap.Fecha
       if (snap && Array.isArray(snap.ListaEESSPrecio)) {
         // Top-10 mas baratas en 95 para JSON-LD ItemList (rich results).
@@ -248,7 +256,7 @@ export function registerGasolinerasRoutes(app: Hono<{ Bindings: Env }>): void {
     let topStations: StationLite[] | undefined  // Ship 17
     let municipios: Array<{ slug: string; name: string; stationCount: number }> | undefined
     try {
-      const snap = await loadSnapshot<MinistryResponse>(c.req.url, 'stations.json', c.env.ASSETS)
+      const snap = await loadProvincia(c.req.url, prov.id, c.env.ASSETS)
       if (snap && typeof snap.Fecha === 'string') snapshotDate = snap.Fecha
       const mun = findMunicipioBySlug(snap, prov.id, munSlug)
       if (!mun) return c.notFound()

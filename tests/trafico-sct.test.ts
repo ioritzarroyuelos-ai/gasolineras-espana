@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import type { Env } from '../src/index'
 import { cargaTraficoSct, normalizaTraficoSct, fechaSct, SCT_GML, SCT_RSS, SCT_MAX_BYTES, type SctIO } from '../src/lib/trafico-sct'
 import { parseSctXml } from '../src/lib/trafico-sct-xml'
+import * as xmlSct from '../src/lib/trafico-sct-xml'
 import { registerTraficoRoutes } from '../src/routes/trafico'
 import { buildTraficoPage } from '../src/html/trafico'
 
@@ -32,6 +33,16 @@ describe('tráfico SCT: publicación actual y ubicación verificable', () => {
       expect(options?.redirect).toBe('manual')
       expect(options?.headers).toEqual({ Accept: 'application/xml, application/rss+xml' })
     }
+  })
+  it('valida una vez cada XML nuevo y reutiliza el árbol sin cambiar el resultado', async () => {
+    const expected = normalizaTraficoSct(download(rss()), download(gml()), now)
+    const leeXml = vi.spyOn(xmlSct, 'parseSctXml')
+    try {
+      const first = await cargaTraficoSct({ fetch: mocked(), now })
+      expect(first).toEqual(expected)
+      expect(leeXml.mock.calls).toHaveLength(2)
+      expect(leeXml.mock.calls).toEqual(expect.arrayContaining([[rss()], [gml()]]))
+    } finally { leeXml.mockRestore() }
   })
   it('una obra antigua sólo se muestra si sigue en la publicación actual, sin inventar bajas', () => {
     const before = normalizaTraficoSct(download(rss()), download(gml()), now)

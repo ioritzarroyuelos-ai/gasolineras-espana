@@ -10,7 +10,9 @@ const MAX_ITEMS = 2000
 type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 type CacheStore = { match: (key: string) => Promise<Response | undefined>; put: (key: string, value: Response) => Promise<void> }
 export type SctIO = { fetch?: Fetcher; cache?: CacheStore; now?: number; timeoutMs?: number }
-type SctDownload = { text: string; consultado: string; modificado: string }
+type SctMetadatos = { consultado: string; modificado: string }
+type SctDownload = SctMetadatos & { text: string }
+type SctDocumento = SctMetadatos & ({ text: string } | { raiz: SctXmlNode })
 export type IncidenciaSct = {
   id: string; nombre: string; descripcion: string; fechaIncidencia: string
   estado: 'publicada'; lat: number | null; lon: number | null
@@ -45,7 +47,7 @@ async function readText(response: Response): Promise<string> {
     return raw + decoder.decode()
   } finally { reader.releaseLock() }
 }
-async function download(url: typeof SCT_RSS | typeof SCT_GML, io: SctIO): Promise<SctDownload> {
+async function download(url: typeof SCT_RSS | typeof SCT_GML, io: SctIO): Promise<SctDocumento> {
   const now = io.now ?? Date.now(), key = 'https://webapp-3ft.pages.dev/__cache/sct/v1/' + (url === SCT_RSS ? 'rss' : 'gml')
   if (io.cache) {
     try {
@@ -70,13 +72,14 @@ async function download(url: typeof SCT_RSS | typeof SCT_GML, io: SctIO): Promis
       const modificado = response.headers.get('Last-Modified') || ''
       fechaSct(modificado, io.now ?? Date.now())
       const text = await readText(response)
-      parseSctXml(text)
-      return { text, modificado, consultado: iso(io.now ?? Date.now()) }
+      const raiz = parseSctXml(text)
+      return { text, raiz, modificado, consultado: iso(io.now ?? Date.now()) }
     })()])
     if (io.cache) try {
       await io.cache.put(key, new Response(result.text, { headers: { 'Cache-Control': 'public, max-age=60', 'Last-Modified': result.modificado, 'X-EU-Consultado': result.consultado, 'Content-Type': 'application/xml' } }))
     } catch {}
-    return result
+    // El XML nuevo se valida antes de la caché; reutiliza el árbol ya comprobado.
+    return { raiz: result.raiz, modificado: result.modificado, consultado: result.consultado }
   } finally { if (timer !== undefined) clearTimeout(timer) }
 }
 function rssIncidencias(root: SctXmlNode, now: number) {
@@ -121,8 +124,12 @@ function gmlIncidencias(root: SctXmlNode) {
   }
   return items
 }
+const raizSct = (documento: SctDocumento) => 'raiz' in documento ? documento.raiz : parseSctXml(documento.text)
 export function normalizaTraficoSct(rss: SctDownload, gml: SctDownload, now = Date.now()) {
-  const source = rssIncidencias(parseSctXml(rss.text), now), locations = gmlIncidencias(parseSctXml(gml.text))
+  return normalizaDocumentosSct(rss, gml, now)
+}
+function normalizaDocumentosSct(rss: SctDocumento, gml: SctDocumento, now: number) {
+  const source = rssIncidencias(raizSct(rss), now), locations = gmlIncidencias(raizSct(gml))
   const rssDate = fechaSct(rss.modificado, now), gmlDate = fechaSct(gml.modificado, now)
   const fecha = Math.min(source.date, rssDate, gmlDate), caduca = fecha + SCT_MAX_AGE
   const fresh = now < caduca
@@ -148,5 +155,5 @@ export function normalizaTraficoSct(rss: SctDownload, gml: SctDownload, now = Da
 export async function cargaTraficoSct(io: SctIO = {}) {
   const results = await Promise.allSettled([download(SCT_RSS, io), download(SCT_GML, io)])
   if (results[0].status !== 'fulfilled' || results[1].status !== 'fulfilled') return fail()
-  return normalizaTraficoSct(results[0].value, results[1].value, io.now ?? Date.now())
+  return normalizaDocumentosSct(results[0].value, results[1].value, io.now ?? Date.now())
 }

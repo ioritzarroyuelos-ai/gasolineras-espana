@@ -5,24 +5,39 @@
 // ---- LRU bounded ----
 export class LRU<V> {
   private max: number
-  private map = new Map<string, { data: V; ts: number }>()
-  constructor(max: number) { this.max = Math.max(1, max) }
-
-  get(k: string): { data: V; ts: number } | undefined {
-    const v = this.map.get(k)
-    if (!v) return undefined
-    this.map.delete(k)
-    this.map.set(k, v)
-    return v
+  private maxWeight: number
+  private weight = 0
+  private map = new Map<string, { value: { data: V; ts: number }; weight: number }>()
+  constructor(max: number, maxWeight = Infinity) {
+    this.max = Math.max(1, max)
+    this.maxWeight = Math.max(1, maxWeight)
   }
 
-  set(k: string, v: { data: V; ts: number }): void {
-    if (this.map.has(k)) this.map.delete(k)
-    this.map.set(k, v)
-    while (this.map.size > this.max) {
+  get(k: string): { data: V; ts: number } | undefined {
+    const entry = this.map.get(k)
+    if (!entry) return undefined
+    this.map.delete(k)
+    this.map.set(k, entry)
+    return entry.value
+  }
+
+  private remove(k: string) {
+    const entry = this.map.get(k)
+    if (!entry) return
+    this.weight -= entry.weight
+    this.map.delete(k)
+  }
+
+  set(k: string, value: { data: V; ts: number }, weight = 1): void {
+    this.remove(k)
+    if (!Number.isFinite(weight) || weight > this.maxWeight) return
+    weight = Math.max(1, weight)
+    this.map.set(k, { value, weight })
+    this.weight += weight
+    while (this.map.size > this.max || this.weight > this.maxWeight) {
       const first = this.map.keys().next().value
       if (first === undefined) break
-      this.map.delete(first)
+      this.remove(first)
     }
   }
 

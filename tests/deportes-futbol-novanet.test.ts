@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { parse } from 'node-html-parser'
-import { categoriaDuplicadaNovanet, eligeActualizacionNovanet, presupuestoPortalNovanet, fusionaCompeticionesFutbol, idGrupoNovanet, numeroVisualNovanet, obtieneNovanet, parseaAgendaNovanet, parseaCatalogoNovanet, parseaClasificacionNovanet, parseaSelectorNovanet } from '../scripts/lib/deportes-futbol-novanet.mjs'
+import { categoriaDuplicadaNovanet, eligeActualizacionNovanet, presupuestoPasadaNovanet, presupuestoPortalNovanet, fusionaCompeticionesFutbol, idGrupoNovanet, numeroVisualNovanet, obtieneNovanet, parseaAgendaNovanet, parseaCatalogoNovanet, parseaClasificacionNovanet, parseaSelectorNovanet } from '../scripts/lib/deportes-futbol-novanet.mjs'
 import type { CompeticionDeportiva } from '../scripts/lib/deportes.mjs'
 import { creaSesionFederativa } from '../scripts/lib/deportes-futbol-sesion.mjs'
 import { parseaAgendaMadrid, parseaClasificacionMadrid } from '../scripts/lib/deportes-futbol-madrid.mjs'
@@ -368,6 +368,19 @@ describe('renovación de grupos publicados antes de agotar un catálogo grande',
     expect(presupuestoPortalNovanet('madrid', semilla(1000))).toBe(120)
     expect(presupuestoPortalNovanet('madrid', semilla(1000), ['novanet-madrid-101'])).toBe(20)
   })
+  it('con copias antiguas la pasada usa el resto de la hora y no más de 120', () => {
+    const estado = semilla()
+    expect(presupuestoPasadaNovanet('madrid', estado, ahora)).toBe(120)
+    estado.ventana = { desde: new Date(ahora - 1000).toISOString(), peticiones: 114 }
+    expect(presupuestoPasadaNovanet('madrid', estado, ahora)).toBe(6)
+    estado.ventana.peticiones = 120
+    expect(presupuestoPasadaNovanet('madrid', estado, ahora)).toBe(0)
+    estado.ventana = { desde: new Date(ahora - 3600001).toISOString(), peticiones: 119 }
+    expect(presupuestoPasadaNovanet('madrid', estado, ahora)).toBe(120)
+    for (const clave of Object.keys(estado.verificados)) estado.verificados[clave] = new Date(ahora - 3600000).toISOString()
+    estado.ventana = { desde: null, peticiones: 0 }
+    expect(presupuestoPasadaNovanet('madrid', estado, ahora)).toBe(20)
+  })
   it('ordena por la copia publicada aunque un checkpoint posterior nunca llegase a publicarse', () => {
     const estado = semilla(), hoy = Date.parse('2026-11-20T17:00:00Z')
     estado.verificados['26738226-101'] = '2026-11-19T16:00:00Z'
@@ -418,27 +431,118 @@ describe('renovación de grupos publicados antes de agotar un catálogo grande',
     expect(estado.verificados['26738226-101']).toBe('2026-11-10T16:00:00Z')
     expect(fechas['novanet-madrid-101']).toBe('2026-11-01T10:00:00Z')
   })
-  it('renueva dos grupos antiguos y después descubre uno nuevo, sin consultar dos veces el mismo grupo', async () => {
+  const fetcherMadrid = (orden: string[]) => vi.fn(async (entrada: RequestInfo | URL) => {
+    const url = new URL(String(entrada))
+    if (url.pathname.includes('/api/group-rounds')) {
+      orden.push(url.searchParams.get('idGroup')!)
+      return new Response(JSON.stringify({ estado: '1', jornadas: [{ codjornada: '9', nombre: '9', fecha_jornada: '01-11-2026' }] }))
+    }
+    const grupo = url.searchParams.get('idGroup') || url.searchParams.get('grupo')!
+    return new Response(fixture(url.pathname.includes('/api/results') ? 'madrid-agenda.json' : 'madrid-tabla.html').replaceAll('26738227', grupo))
+  })
+  it('gasta la pasada en las copias publicadas más antiguas y deja el descubrimiento para después', async () => {
     vi.useFakeTimers(); vi.setSystemTime(ahora)
     try {
-      const estado = semilla(), orden: string[] = [], fechasPublicadasFutbol = Object.fromEntries(['101', '102', '103'].map(g => ['novanet-madrid-' + g, antigua]))
+      const estado = semilla(), orden: string[] = []
+      const fechasPublicadasFutbol = { 'novanet-madrid-101': '2026-11-01T10:00:00Z', 'novanet-madrid-102': '2026-11-09T12:00:00Z', 'novanet-madrid-103': antigua }
       for (const clave of Object.keys(estado.verificados)) estado.verificados[clave] = '2026-11-10T16:00:00Z'
-      const fetcher = vi.fn(async (entrada: RequestInfo | URL) => {
-        const url = new URL(String(entrada))
-        if (url.pathname.includes('/api/group-rounds')) {
-          orden.push(url.searchParams.get('idGroup')!)
-          return new Response(JSON.stringify({ estado: '1', jornadas: [{ codjornada: '9', nombre: '9', fecha_jornada: '01-11-2026' }] }))
-        }
-        const grupo = url.searchParams.get('idGroup') || url.searchParams.get('grupo')!
-        return new Response(fixture(url.pathname.includes('/api/results') ? 'madrid-agenda.json' : 'madrid-tabla.html').replaceAll('26738227', grupo))
-      })
+      const fetcher = fetcherMadrid(orden)
       const pendiente = obtieneNovanet({ ahora, fuentesNovanet: ['madrid'], estadoNovanet: { madrid: estado }, fechasPublicadasFutbol, fetcher })
       await vi.runAllTimersAsync()
       const salida = await pendiente
-      expect(orden).toEqual(['101', '102', '100', '103'])
+      expect(orden).toEqual(['101', '103', '102', '100'])
+      expect(orden.indexOf('100')).toBe(3)
       expect(salida.competiciones).toHaveLength(4)
       expect(salida.seguimientoGrupos?.intentados).toEqual(orden.map(id => 'novanet-madrid-' + id))
       expect(salida.estadisticas[0].peticiones).toBe(12)
+      expect(salida.estadisticas[0].peticiones).toBeLessThanOrEqual(120)
+    } finally { vi.useRealTimers() }
+  })
+  it('renueva más de dos grupos antiguos antes de descubrir y no pasa de 120', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(ahora)
+    try {
+      const estado = semilla(8)
+      estado.ventana = { desde: new Date(ahora - 1000).toISOString(), peticiones: 100 }
+      const orden: string[] = []
+      const fechasPublicadasFutbol = Object.fromEntries(['101', '102', '103', '104', '105', '106', '107'].map(g => ['novanet-madrid-' + g, g === '107' ? '2026-11-09T12:00:00Z' : antigua]))
+      fechasPublicadasFutbol['novanet-madrid-101'] = '2026-11-01T10:00:00Z'
+      let guardado = estado
+      const fetcher = fetcherMadrid(orden)
+      const pendiente = obtieneNovanet({ ahora, fuentesNovanet: ['madrid'], estadoNovanet: { madrid: estado }, fechasPublicadasFutbol, fetcher, guardarEstadoNovanet: (_id, e) => { guardado = e } })
+      await vi.runAllTimersAsync()
+      await pendiente
+      expect(orden[0]).toBe('101')
+      expect(orden.length).toBeGreaterThan(2)
+      expect(orden).not.toContain('100')
+      expect(fetcher.mock.calls.length).toBeLessThanOrEqual(20)
+      expect(guardado.ventana.peticiones).toBeLessThanOrEqual(120)
+      expect(guardado.ventana.peticiones).toBeGreaterThan(100)
+    } finally { vi.useRealTimers() }
+  })
+  it('la ventana siguiente vuelve a empezar por la copia publicada más antigua', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(ahora)
+    try {
+      let estado = semilla()
+      const fechasPublicadasFutbol = { 'novanet-madrid-101': '2026-11-01T10:00:00Z', 'novanet-madrid-102': antigua, 'novanet-madrid-103': '2026-11-09T12:00:00Z' }
+      const orden: string[] = []
+      const fetcher = fetcherMadrid(orden)
+      const pasar = () => obtieneNovanet({ ahora: Date.now(), fuentesNovanet: ['madrid'], estadoNovanet: { madrid: estado }, fechasPublicadasFutbol, fetcher, guardarEstadoNovanet: (_id, e) => { estado = e } })
+      const primera = pasar(); await vi.runAllTimersAsync(); await primera
+      expect(orden).toEqual(['101', '102', '103', '100'])
+      orden.length = 0
+      vi.setSystemTime(ahora + 3700000)
+      const segunda = pasar(); await vi.runAllTimersAsync(); await segunda
+      expect(orden.slice(0, 3)).toEqual(['101', '102', '103'])
+      expect(orden.indexOf('100')).toBeGreaterThan(2)
+      expect(fetcher.mock.calls.length).toBeLessThanOrEqual(120)
+    } finally { vi.useRealTimers() }
+  })
+  it.each([{ usadas: 114, consulta: true }, { usadas: 115, consulta: true }, { usadas: 116, consulta: false }, { usadas: 119, consulta: false }])('con $usadas peticiones en la hora consulta=$consulta sin pasar de 120', async ({ usadas, consulta }) => {
+    vi.useFakeTimers(); vi.setSystemTime(ahora)
+    try {
+      const estado = semilla()
+      estado.ventana = { desde: new Date(ahora - 1000).toISOString(), peticiones: usadas }
+      const fechasPublicadasFutbol = Object.fromEntries(['101', '102', '103'].map(g => ['novanet-madrid-' + g, antigua]))
+      let guardado = estado
+      const fetcher = fetcherMadrid([])
+      const pendiente = obtieneNovanet({ ahora, fuentesNovanet: ['madrid'], estadoNovanet: { madrid: estado }, fechasPublicadasFutbol, fetcher, guardarEstadoNovanet: (_id, e) => { guardado = e } })
+      await vi.runAllTimersAsync()
+      await pendiente
+      expect(fetcher.mock.calls.length > 0).toBe(consulta)
+      expect(guardado.ventana.peticiones).toBeLessThanOrEqual(120)
+      expect(fetcher.mock.calls.length).toBeLessThanOrEqual(Math.max(0, 120 - usadas))
+    } finally { vi.useRealTimers() }
+  })
+  it('un 429 sin Retry-After deja una hora y no hace otra consulta', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(ahora)
+    try {
+      const estado = semilla(), fetcher = vi.fn(async () => new Response('Límite', { status: 429 }))
+      const fechasPublicadasFutbol = { 'novanet-madrid-101': antigua }
+      let guardado = estado
+      await obtieneNovanet({ ahora, fuentesNovanet: ['madrid'], estadoNovanet: { madrid: estado }, fechasPublicadasFutbol, fetcher, guardarEstadoNovanet: (_id, e) => { guardado = e } })
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      expect(guardado.noConsultarAntes).toBe(new Date(ahora + 3600000).toISOString())
+      expect(guardado.ventana.peticiones).toBeLessThanOrEqual(120)
+      await obtieneNovanet({ ahora, fuentesNovanet: ['madrid'], estadoNovanet: { madrid: guardado }, fechasPublicadasFutbol, fetcher })
+      expect(fetcher).toHaveBeenCalledTimes(1)
+    } finally { vi.useRealTimers() }
+  })
+  it('tres páginas vacías siguen cortando la pasada y no se consulta una cuarta vez', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(ahora)
+    try {
+      const estado = semilla()
+      const fechasPublicadasFutbol = { 'novanet-madrid-101': antigua, 'novanet-madrid-102': antigua }
+      let guardado = estado
+      const fetcher = vi.fn(async () => new Response(''))
+      const pendiente = obtieneNovanet({ ahora, fuentesNovanet: ['madrid'], estadoNovanet: { madrid: estado }, fechasPublicadasFutbol, fetcher, guardarEstadoNovanet: (_id, e) => { guardado = e } })
+      await vi.advanceTimersByTimeAsync(5000)
+      const salida = await pendiente
+      expect(fetcher).toHaveBeenCalledTimes(3)
+      expect(guardado.ventana.peticiones).toBe(3)
+      expect(Date.parse(guardado.noConsultarAntes || '')).toBeGreaterThanOrEqual(ahora + 3600000)
+      expect(salida.incidencias.some(i => i.motivo.includes('tres páginas vacías'))).toBe(true)
+      await obtieneNovanet({ ahora, fuentesNovanet: ['madrid'], estadoNovanet: { madrid: guardado }, fechasPublicadasFutbol, fetcher })
+      expect(fetcher).toHaveBeenCalledTimes(3)
     } finally { vi.useRealTimers() }
   })
   it('la renovación prioritaria respeta el presupuesto horario persistido y Retry-After', async () => {

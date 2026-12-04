@@ -295,10 +295,20 @@ export function eligeActualizacionNovanet(fuenteId, estado, ahora, { publicados,
 }
 
 export function presupuestoPortalNovanet(fuenteId, estado, publicados) {
-  // Aproximadamente cinco consultas por grupo, dos renovaciones por cada
-  // avance de descubrimiento y margen de sesión. El límite horario persiste.
+  // Descubrimiento, cuando no hay copias antiguas: unas cinco consultas por
+  // grupo y margen de sesión. El límite horario persiste.
   const grupos = gruposVerificadosNovanet(fuenteId, estado, publicados).length
   return Math.min(120, Math.max(20, 10 + 8 * Math.ceil(grupos / 18)))
+}
+
+const COSTE_GRUPO_NOVANET = 5 // selector, hasta dos jornadas y clasificación
+
+/** Con copias de 18 h o más, el resto de esta hora (tope 120). La pasada siguiente repite el criterio. */
+export function presupuestoPasadaNovanet(fuenteId, estado, ahora, opciones = {}) {
+  const base = presupuestoPortalNovanet(fuenteId, estado, opciones.publicados)
+  if (!eligeActualizacionNovanet(fuenteId, estado, ahora, opciones)) return base
+  const usadas = !estado.ventana?.desde || ahora - Date.parse(estado.ventana.desde) >= 3600000 ? 0 : estado.ventana.peticiones
+  return Math.min(120, Math.max(0, 120 - usadas))
 }
 
 /** Reintentar un fallo anterior tras el avance normal, usando sólo grupos conocidos. */
@@ -386,19 +396,20 @@ async function obtienePortalNovanet(fuente, opciones, maximoPasada) {
       await guarda()
     }
     const visitados = new Set(), gruposIntentados = new Set(), prioridadesVisitadas = new Set(), pendienteAnterior = eligeReintentoNovanet(fuente.id, estado, Date.now(), opciones.gruposCubiertosFutbol)
-    let avanceNormal = false, prioridadesSeguidas = 0
+    let avanceNormal = false
     while (estado.catalogo && disponible()) {
-      const prioridad = prioridadesSeguidas < 2 ? eligeActualizacionNovanet(fuente.id, estado, Date.now(), {
+      // Mientras la copia publicada siga antigua, no se intercalan dos renovaciones
+      // y un descubrimiento: se sigue por la más antigua hasta agotar la hora.
+      const prioridad = eligeActualizacionNovanet(fuente.id, estado, Date.now(), {
         publicados: opciones.gruposPublicadosFutbol, fechas: opciones.fechasPublicadasFutbol,
         cubiertos: opciones.gruposCubiertosFutbol, visitados: [...prioridadesVisitadas, ...gruposIntentados]
-      }) : null
+      })
       const categoriaPendiente = pendienteAnterior && estado.catalogo.categorias[pendienteAnterior.categoria]
       const grupoPendiente = categoriaPendiente?.grupos?.[pendienteAnterior.grupo]
       const esReintento = !prioridad && avanceNormal && !reintentados && grupoPendiente && !gruposIntentados.has(`${categoriaPendiente.codigo}-${grupoPendiente.codigo}`) && !visitados.has(`normal:${pendienteAnterior.categoria}:${pendienteAnterior.grupo}`) && (pendienteAnterior.categoria !== estado.categoria || pendienteAnterior.grupo !== estado.grupo)
       const cursor = prioridad || (esReintento ? pendienteAnterior : { categoria: estado.categoria, grupo: estado.grupo })
       const extraordinario = Boolean(prioridad || esReintento)
-      if (prioridad) { prioridadesVisitadas.add(prioridad.clave); prioridadesSeguidas++ }
-      else if (!esReintento) prioridadesSeguidas = 0
+      if (prioridad) prioridadesVisitadas.add(prioridad.clave)
       const clave = `${prioridad ? 'actualizacion' : esReintento ? 'reintento' : 'normal'}:${cursor.categoria}:${cursor.grupo}`
       if (visitados.has(clave)) break
       visitados.add(clave)
@@ -424,8 +435,9 @@ async function obtienePortalNovanet(fuente, opciones, maximoPasada) {
       }
       if (!categoria.grupos.length) { if (!extraordinario) siguienteCategoria(); await guarda(); continue }
       if (!categoria.grupos[cursor.grupo]) { if (!extraordinario) estado.grupo = 0; await guarda(); continue }
-      const reserva = sesion.estadisticas().peticiones ? 5 : 7
-      if (maximoPasada - peticionesPasada < reserva || 120 - estado.ventana.peticiones < reserva) break
+      // Cinco consultas caben en un grupo. Con 5 o 6 libres no se deja la hora en cero
+      // por el margen de siete de la primera petición. Por debajo de cinco no se empieza.
+      if (maximoPasada - peticionesPasada < COSTE_GRUPO_NOVANET || 120 - estado.ventana.peticiones < COSTE_GRUPO_NOVANET) break
       const grupo = categoria.grupos[cursor.grupo], temporada = estado.catalogo.temporada
       const params = new URLSearchParams({ cod_primaria: fuente.primaria, CodCompeticion: categoria.codigo, CodGrupo: grupo.codigo, CodTemporada: temporada.codigo })
       const parametrosMadrid = new URLSearchParams({ temporada: temporada.codigo, competicion: categoria.codigo, grupo: grupo.codigo })
@@ -516,7 +528,10 @@ async function obtienePortalNovanet(fuente, opciones, maximoPasada) {
 
 export async function obtieneNovanet(opciones = {}) {
   const fuentes = FUENTES_NOVANET.filter(f => !opciones.fuentesNovanet || opciones.fuentesNovanet.includes(f.id))
-  const objetivos = fuentes.map(f => presupuestoPortalNovanet(f.id, normalizaEstadoNovanet(opciones.estadoNovanet?.[f.id]), opciones.gruposPublicadosFutbol))
+  const ahoraPresupuesto = opciones.ahora ?? Date.now()
+  const objetivos = fuentes.map(f => presupuestoPasadaNovanet(f.id, normalizaEstadoNovanet(opciones.estadoNovanet?.[f.id]), ahoraPresupuesto, {
+    publicados: opciones.gruposPublicadosFutbol, fechas: opciones.fechasPublicadasFutbol, cubiertos: opciones.gruposCubiertosFutbol,
+  }))
   let restante = Math.max(0, Math.floor(opciones.maxPeticionesNovanet ?? objetivos.reduce((a, b) => a + b, 0)))
   const presupuestos = fuentes.map(() => 0)
   // Si una prueba o consulta manual limita el total, se reparte en rondas entre

@@ -11,10 +11,7 @@ async function abrirBuscador(page: Page) {
 
 async function elegir(page: Page, consulta: string, nombre: string) {
   await abrirBuscador(page)
-  const espera = page.waitForResponse(response => response.url().includes('/api/localidades?q='), { timeout: 20_000 })
   await page.locator('#municipio-busqueda').fill(consulta)
-  const respuesta = await espera
-  expect(respuesta.ok(), await respuesta.text()).toBeTruthy()
   const link = page.locator('#municipio-resultados').getByRole('link', { name: nombre, exact: true })
   await expect(link).toBeVisible({ timeout: 15_000 })
   const ine = await link.getAttribute('data-municipio')
@@ -67,7 +64,7 @@ test('elegir municipio mantiene la sección y la navegación móvil muestra la s
       await expect(page).toHaveURL(url => url.pathname === '/cerca' && url.searchParams.get('municipio') === '28079')
     } else {
       await expect(page).toHaveURL(url => url.pathname === '/deportes/' && !url.searchParams.has('municipio'))
-      await expect(page.locator('#municipio-elegido')).toHaveText('Tu municipio: Madrid')
+      await expect(page.locator('#municipio-elegido')).toHaveText('Tu municipio: Madrid', { timeout: 15_000 })
     }
     expect(page.url()).not.toMatch(/\/\?municipio=/)
 

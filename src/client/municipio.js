@@ -94,6 +94,15 @@
     }
     return '#municipio-form';
   }
+  async function fetchMunicipio(url, signal) {
+    let response;
+    for (let intento = 0; intento < 4; intento++) {
+      response = await fetch(url, signal ? { signal } : undefined);
+      if (response.status !== 429 || intento === 3 || signal?.aborted) return response;
+      await new Promise(resolve => setTimeout(resolve, 350 * (intento + 1)));
+    }
+    return response;
+  }
   function showTown(ine, reconcilePage) {
     const serial = ++townRequest;
     if (chip) chip.hidden = true;
@@ -103,7 +112,7 @@
       if (reconcilePage && (home || personal) && selected && !here.searchParams.has('q')) location.replace(destination);
       return;
     }
-    fetch('/api/localidad/' + ine).then(async response => {
+    fetchMunicipio('/api/localidad/' + ine).then(async response => {
       if (!response.ok) {
         throw Error();
       }
@@ -193,7 +202,7 @@
     timer = setTimeout(async () => {
       const controller = new AbortController(); request = controller;
       try {
-        const response = await fetch('/api/localidades?q=' + encodeURIComponent(input.value.trim()), { signal: controller.signal });
+        const response = await fetchMunicipio('/api/localidades?q=' + encodeURIComponent(input.value.trim()), controller.signal);
         if (!response.ok) return;
         const all = await response.json();
         if (controller.signal.aborted || !Array.isArray(all)) return;

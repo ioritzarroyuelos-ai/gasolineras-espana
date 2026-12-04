@@ -62,20 +62,34 @@ export async function obtieneBaloncestoFbcv(opciones = {}, fuenteId = 'fbcv') {
     }
     return r
   } })
+  // One extra attempt per source and run, only while opening the public feed.
+  // The same request budget and pauses still apply; HTTP responses are not retried.
+  let reintentoArranqueUsado = false
+  const leeArranque = async url => {
+    try { return await lee(url) }
+    catch (e) {
+      const temporal = e?.name === 'TimeoutError' ||
+        ['UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET', 'ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN'].includes(e?.cause?.code)
+      if (!temporal || reintentoArranqueUsado || !disponible()) throw e
+      reintentoArranqueUsado = true
+      await duerme(2000)
+      return lee(url)
+    }
+  }
   try {
     if (!disponible()) throw Error('La fuente está en pausa hasta la próxima tanda permitida')
-    const html = await lee(PAGINA)
+    const html = await leeArranque(PAGINA)
     let base, grupoPagina
     if (fuente.bundle) {
       const script = parse(html).querySelector('script[src="/main.js"]')
       if (!script) throw Error('El portal balear no publica su aplicación de resultados')
-      base = basePublicaBaleares(await lee(WEB + '/main.js')); grupoPagina = WEB + '/competicion/'
+      base = basePublicaBaleares(await leeArranque(WEB + '/main.js')); grupoPagina = WEB + '/competicion/'
     } else { base = basePublicaFbcv(html, fuente.fede); grupoPagina = configuracionPublicaOW(html)?.['owbasket-urls']?.[0]?.es?.group?.url }
     const api = async ruta => respuestaBaloncestoOW(await lee(base + ruta))
     if (typeof grupoPagina !== 'string' || !grupoPagina.startsWith('https://') || new URL(grupoPagina).hostname.replace(/^www\./, '') !== new URL(PAGINA).hostname.replace(/^www\./, '')) throw Error('La federación no identifica la página pública de sus grupos')
-    const temporadas = await api('/Season/getActiveWebVisibility')
+    const temporadas = respuestaBaloncestoOW(await leeArranque(base + '/Season/getActiveWebVisibility'))
     const temporada = temporadaBaloncestoOW(Array.isArray(temporadas) ? temporadas.map(t => ({ ...t, name: texto(t.name).replace(/^Temporada\s+/, '').replace(/^(20\d{2})\/(\d{2})$/, '$1/20$2') })) : temporadas, reloj())
-    const zonas = await api('/Zone/getVisibleWeb')
+    const zonas = respuestaBaloncestoOW(await leeArranque(base + '/Zone/getVisibleWeb'))
     if (!Array.isArray(zonas) || !zonas.length || zonas.some(z => !codigo(z.idZone) || !texto(z.name) || z.visibleWeb !== '1') || new Set(zonas.map(z => z.idZone)).size !== zonas.length) throw Error('La federación no identifica sus territorios públicos')
     if (!estado.catalogo || estado.catalogo.temporada.codigo !== temporada.codigo || reloj() - Date.parse(estado.catalogo.verificadoEn) > 7 * 86400000) {
       const categorias = []

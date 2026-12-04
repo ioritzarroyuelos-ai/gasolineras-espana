@@ -7,6 +7,16 @@ import { fuenteGuardia, type GuardiasFile } from '../lib/guardias'
 
 export interface LugarGuardia { nombre: string; provincia: string; ruta: string }
 
+function enlacesMunicipalesSabadell(provincia: string, municipio?: string): string {
+  if (provincia !== 'barcelona' || !municipio || slugifyMunicipio(municipio) !== 'sabadell') return ''
+  const anyo = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', year: 'numeric' }).format(new Date())
+  // El Ayuntamiento confirma estas dos agendas solo para el año 2026.
+  if (anyo !== '2026') return ''
+  return '<p>Consulta los listados de 2026 del Ayuntamiento de Sabadell: '
+    + '<a href="https://www.sabadell.cat/es/fitxa-agenda/247867-agenda-1173435">guardias de día</a> y '
+    + '<a href="https://www.sabadell.cat/fitxa-agenda/247866-agenda-1173434">guardias de noche</a>.</p>'
+}
+
 export function paginaSinTurno(nonce: string, canonical: string, provincia: ProvinciaEntry, municipio?: string, datos?: GuardiasFile | null, temporal = false): string {
   const lugar = municipio || provincia.name
   const titulo = 'Farmacias de guardia en ' + lugar
@@ -21,6 +31,7 @@ export function paginaSinTurno(nonce: string, canonical: string, provincia: Prov
   const cuerpo = '<h1>' + esc(titulo) + '</h1>' + (avisos || '<p>' + mensaje + esc(lugar) + '.</p>')
     + (municipio ? avisoZonaAlustanteCheca(provincia.slug, slugifyMunicipio(municipio), false)
       + avisoZonaOtxandio(provincia.slug, slugifyMunicipio(municipio)) : '')
+    + enlacesMunicipalesSabadell(provincia.slug, municipio)
     + '<p><a class="btn" href="' + esc(enlace) + '">' + accion + '</a></p>'
     + (municipio && provincia.slug !== 'lugo' ? '<p><a href="/farmacias/' + esc(provincia.slug) + '">Ver los turnos de la provincia de ' + esc(provincia.name) + '</a></p>' : '')
     + '<p><a href="/farmacias/">Buscar otro municipio</a></p>'

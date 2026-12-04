@@ -112,6 +112,36 @@ describe('rutas /farmacias/* tras extraer a src/routes/farmacias.ts (B1)', () =>
     expect(siguiente.headers.get('location')).toBe('/farmacias/madrid/las-rozas?turno=ahora')
   })
 
+  it('ofrece las agendas municipales de Sabadell solo cuando están vigentes y falta el turno', async () => {
+    const ASSETS = { fetch: async (req: Request) => {
+      const ruta = new URL(req.url).pathname
+      if (ruta === '/data/localidades/08.json') return Response.json([
+        { ine: '08187', nombre: 'Sabadell' }, { ine: '08019', nombre: 'Barcelona' },
+      ])
+      if (ruta === '/data/guardias-barcelona.json') return Response.json({
+        territorio: 'barcelona', ts: '2026-12-03T09:00:00.000Z', fecha: '2026-12-03',
+        guardiasVerificadas: true, guardias: [[0, 0, 'Turno antiguo', 'Sabadell', '', '', '', '']],
+      })
+      return new Response(null, { status: 404 })
+    } }
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-04T13:00:00Z'))
+      const res = await app.request('/farmacias/barcelona/sabadell', {}, { ASSETS })
+      expect(res.status).toBe(200)
+      const html = await res.text()
+      expect(html).toContain('247867-agenda-1173435')
+      expect(html).toContain('247866-agenda-1173434')
+      expect(html).toContain('https://www.farmaguia.net/')
+      expect(html).not.toContain('Turno antiguo')
+      const otro = await app.request('/farmacias/barcelona/barcelona', {}, { ASSETS })
+      expect(await otro.text()).not.toContain('247867-agenda-1173435')
+      vi.setSystemTime(new Date('2026-12-31T23:00:00Z'))
+      const caducado = await app.request('/farmacias/barcelona/sabadell', {}, { ASSETS })
+      expect(await caducado.text()).not.toContain('247867-agenda-1173435')
+    } finally { vi.useRealTimers() }
+  })
+
   it('la búsqueda sin JavaScript encuentra municipios y ofrece una salida si el nombre no existe', async () => {
     const lugar = await app.request('/farmacias/buscar?q=Brunete', {}, sitio())
     expect(lugar.headers.get('location')).toBe('/farmacias/madrid/brunete')

@@ -106,11 +106,35 @@ function diaEnMadrid(iso?: string | null): string | undefined {
   if (Number.isFinite(instante)) return calendarioMadrid.format(instante)
 }
 
-function textoFecha(p: EleccionCatalogo['proxima'], ahoraISO?: string): string {
+// Elecciones generales del 29-N (Real Decreto 806/2026). Interior difundió
+// el recuento provisional; no es el escrutinio definitivo de las Juntas.
+const GENERALES_29N = '2026-11-29'
+const RESULTADOS_29N = 'https://resultados.29neleccionesgenerales.es/'
+const INFORMACION_29N = 'https://www.interior.gob.es/opencms/es/detalle/articulo/Una-web-y-una-app-facilitaran-el-seguimiento-en-tiempo-real-de-los-resultados-electorales-del-29N/'
+
+function generales29NCelebradas(id: string, fecha: EleccionCatalogo['proxima'], ahoraISO?: string): boolean {
+  const hoy = diaEnMadrid(ahoraISO)
+  return id === 'generales' && fecha.confirmada && fecha.valor === GENERALES_29N && hoy != null && hoy > GENERALES_29N
+}
+
+function enlacesResultados29N(): string {
+  return '<a href="' + RESULTADOS_29N + '">Consultar el escrutinio provisional</a>'
+    + ' · <a href="' + INFORMACION_29N + '">Información del Ministerio del Interior</a>'
+}
+
+function avisoResultados29N(camara: 'Congreso' | 'Senado', fechaReferencia?: string): string {
+  const nota = fechaReferencia === GENERALES_29N ? '' : ' España Útil aún no ha incorporado el resultado definitivo de estas elecciones.'
+  return '<section class="resultado-29n"><h2>Resultados del 29-N · ' + camara + '</h2>'
+    + '<p>La votación ha terminado. El Ministerio del Interior difundió el recuento provisional; no es el resultado definitivo de las Juntas Electorales.' + nota + '</p>'
+    + '<p>' + enlacesResultados29N() + '</p></section>'
+}
+
+function textoFecha(p: EleccionCatalogo['proxima'], ahoraISO?: string, celebrada = false): string {
   if (!p.valor) return p.anioPrevisto ? 'Próximas elecciones previstas en ' + p.anioPrevisto + ' · Fecha por confirmar' : 'Próxima votación pendiente de fecha oficial'
   if (!p.confirmada) return 'Prevista para ' + fmtMesAnio(p.valor) + ' · Pendiente de confirmación'
   const eleccion = diaDeCampo(p.valor)
   if (eleccion == null) return 'Próxima votación pendiente de fecha oficial'
+  if (celebrada) return 'Votación celebrada el ' + fmtFecha(p.valor)
   const hoy = diaDeCampo(diaEnMadrid(ahoraISO))
   const dias = hoy == null ? 0 : (eleccion - hoy) / 86_400_000
   return 'Votación convocada para el ' + fmtFecha(p.valor) + (dias > 0 ? (dias === 1 ? ' · Falta 1 día' : ' · Faltan ' + dias + ' días') : '')
@@ -167,16 +191,18 @@ function directorio(auton: IndexEntry[], abierto: boolean): string {
     + '</ul></details>'
 }
 
-export function buildIndexPage(nonce: string, elecciones: IndexEntry[], canonical: string): string {
+export function buildIndexPage(nonce: string, elecciones: IndexEntry[], canonical: string, ahoraISO = new Date().toISOString()): string {
   const origin = originFromCanonical(canonical)
   const nacionales = elecciones.filter(e => e.tipo !== 'autonomica')
   const tarjetas = nacionales.map(e => {
     const entrevistas = diaDeCampo(e.fechaUltimoSondeo ?? undefined) != null ? e.fechaUltimoSondeo : undefined
     const publicacion = diaDeCampo(e.fechaUltimaPublicacion ?? undefined) != null ? e.fechaUltimaPublicacion : undefined
     const comprobacion = entrevistas || publicacion ? diaEnMadrid(e.ultimaComprobacionOk) : undefined
-    const accion = e.tipo === 'europeas' ? 'Ver el último resultado' : entrevistas ? 'Ver sondeos' : 'Ver elección'
+    const celebrada = generales29NCelebradas(e.id, e.fecha, ahoraISO)
+    const accion = celebrada ? 'Ver resultados y sondeos' : e.tipo === 'europeas' ? 'Ver el último resultado' : entrevistas ? 'Ver sondeos' : 'Ver elección'
     return '<article class="el"><h3 class="el-name">' + esc(e.nombre) + '</h3>'
-      + '<span class="el-fecha">' + textoFecha(e.fecha) + fuenteCalendario(e.fecha) + '</span>'
+      + '<span class="el-fecha">' + textoFecha(e.fecha, undefined, celebrada) + fuenteCalendario(e.fecha) + '</span>'
+      + (celebrada ? '<span>' + enlacesResultados29N() + '</span>' : '')
       + (entrevistas ? '<span>Fin de las últimas entrevistas recopiladas · ' + fmtFecha(entrevistas) + '</span>' : '')
       + (publicacion ? '<span>Publicación incorporada más reciente · ' + fmtFecha(publicacion) + '</span>' : '')
       + (comprobacion ? '<small>Última comprobación de las fuentes · ' + fmtFecha(comprobacion) + '</small>' : '')
@@ -297,6 +323,7 @@ export function buildEleccionPage(o: EleccionOpts): string {
   const referencia = o.referencia || 'anterior'
   const ruta = new URL(canonical).pathname
   const europeas = file.tipo === 'europeas'
+  const celebrada = generales29NCelebradas(file.id, cat.proxima, o.ahoraISO)
   const anteriorBoe = file.id === 'generales' && file.referencia.fecha === '2023-07-23'
     ? 'https://www.boe.es/diario_boe/txt.php?id=BOE-A-2023-18907' : undefined
   const resultado = barraResultado(file.referencia, colores, europeas ? 'europeas' : 'camara', anteriorBoe)
@@ -304,7 +331,8 @@ export function buildEleccionPage(o: EleccionOpts): string {
     + '<h1>' + esc(cat.nombre) + '</h1>'
     + (file.id === 'generales' ? cambiaCamara('Congreso') : '')
     + '<p class="ficha">' + (europeas ? 'Representación de España en el Parlamento Europeo' : esc(file.camara.nombre) + ' · ' + file.camara.escanos + ' escaños · mayoría ' + file.camara.mayoria) + '</p>'
-    + '<p class="fecha-eleccion">' + textoFecha(cat.proxima, o.ahoraISO) + fuenteCalendario(cat.proxima) + '</p>'
+    + '<p class="fecha-eleccion">' + textoFecha(cat.proxima, o.ahoraISO, celebrada) + fuenteCalendario(cat.proxima) + '</p>'
+    + (celebrada ? avisoResultados29N('Congreso', file.referencia.fecha) : '')
     + (europeas ? resultado : '')
   if (estado === 'desactualizado' || estado === 'no_disponible') cuerpo += '<p class="aviso">' + ESTADOS[estado] + '</p>'
   for (const aviso of file.avisosFuentes ?? []) cuerpo += '<p class="aviso">' + esc(aviso) + '</p>'
@@ -374,15 +402,17 @@ export function buildSenadoPage(o: EleccionOpts): string {
   const { file, cat, nonce, canonical } = o
   const origen = originFromCanonical(canonical)
   const senado = file.senado
+  const celebrada = generales29NCelebradas(file.id, cat.proxima, o.ahoraISO)
   const colores = mapaColores(senado?.candidaturas ?? [])
   const cuerpo = estilosPartidos(colores, nonce) + '<nav class="breadcrumb" aria-label="Volver"><a href="/politica/">← Política</a></nav>'
     + '<h1>Elecciones al Senado</h1>' + cambiaCamara('Senado')
-    + '<p class="fecha-eleccion">' + textoFecha(cat.proxima, o.ahoraISO) + fuenteCalendario(cat.proxima) + '</p>'
+    + '<p class="fecha-eleccion">' + textoFecha(cat.proxima, o.ahoraISO, celebrada) + fuenteCalendario(cat.proxima) + '</p>'
     + '<p class="nota-sondeos">Los votantes eligen a los senadores de sus circunscripciones. Los parlamentos autonómicos designan a otros senadores por separado.</p>'
+    + (celebrada ? avisoResultados29N('Senado', senado?.referencia.fecha) : '')
     + (senado ? barraResultado(senado.referencia, colores, 'senado') : '<section><h2>Último resultado oficial</h2><p>Estamos pendientes del reparto de los senadores elegidos en las urnas.</p></section>')
     + '<section><h2>Sondeos para el Senado</h2>'
     + (o.enVeda ? '<p class="veda"><b>Veda electoral.</b> La difusión de sondeos está suspendida durante el periodo electoral establecido.</p>'
-      : '<p>La recopilación de las elecciones generales estima los escaños del Congreso. Aún no hemos incorporado una encuesta con un reparto de escaños para el Senado en la próxima elección.</p>') + '</section>'
+      : '<p>La recopilación de las elecciones generales estima los escaños del Congreso. Aún no hemos incorporado una encuesta con un reparto de escaños para el Senado.</p>') + '</section>'
   return envoltorio({
     title: 'Elecciones al Senado · España Útil',
     desc: 'Próxima elección al Senado y último reparto de los senadores elegidos en las urnas por candidatura.',

@@ -308,3 +308,40 @@ describe('buildIndexPage', () => {
     expect(doc.querySelector('select[name="comunidad"] option[value="madrid"]')?.text).toBe('Madrid')
   })
 })
+
+describe('resultados de las generales del 29-N', () => {
+  const generales = eleccionPorId('generales')!
+  const portal = 'https://resultados.29neleccionesgenerales.es/'
+  const interior = 'https://www.interior.gob.es/opencms/es/detalle/articulo/Una-web-y-una-app-facilitaran-el-seguimiento-en-tiempo-real-de-los-resultados-electorales-del-29N/'
+  const elecciones = [{ id: 'generales', tipo: 'generales' as const, nombre: 'Generales', fecha: generales.proxima, estado: 'ok' as const, ruta: '/data/politica/generales.json' }]
+  const antes = '2026-11-29T22:59:59Z'
+  const despues = '2026-11-29T23:00:00Z'
+
+  it('solo presenta el recuento provisional una vez terminada la jornada en España', () => {
+    const previa = parse(buildIndexPage('n1', elecciones, 'https://x/politica/', antes))
+    expect(previa.querySelector('.el-fecha')?.text).toContain('Votación convocada para el 29 nov 2026')
+    expect(previa.querySelector('a[href="' + portal + '"]')).toBeNull()
+    const publicada = parse(buildIndexPage('n1', elecciones, 'https://x/politica/', despues))
+    expect(publicada.querySelector('.el-fecha')?.text).toContain('Votación celebrada el 29 nov 2026')
+    expect(publicada.querySelector('.el .go')?.text).toContain('Ver resultados y sondeos')
+    expect(publicada.querySelector('a[href="' + portal + '"]')?.text).toContain('provisional')
+    expect(publicada.querySelector('a[href="' + interior + '"]')).not.toBeNull()
+  })
+
+  it('separa en Congreso y Senado el provisional de los resultados oficiales históricos', () => {
+    const file = { ...fileCon('Casa'), id: 'generales', tipo: 'generales' as const }
+    file.referencia.fecha = '2023-07-23'
+    const opts = { ...base, file, cat: generales, enVeda: false, ahoraISO: despues, canonical: 'https://x/politica/generales' }
+    for (const [render, camara] of [[buildEleccionPage, 'Congreso'], [buildSenadoPage, 'Senado']] as const) {
+      expect(parse(render({ ...opts, ahoraISO: antes })).querySelector('.resultado-29n')).toBeNull()
+      const doc = parse(render(opts))
+      expect(doc.querySelector('.fecha-eleccion')?.text).toContain('Votación celebrada el 29 nov 2026')
+      const bloque = doc.querySelector('.resultado-29n')!
+      expect(bloque.querySelector('h2')?.text).toContain(camara)
+      expect(bloque.text).toContain('aún no ha incorporado el resultado definitivo')
+      expect(bloque.querySelector('a[href="' + portal + '"]')).not.toBeNull()
+      expect(bloque.querySelector('a[href="' + interior + '"]')).not.toBeNull()
+    }
+    expect(parse(buildEleccionPage(opts)).text).toContain('23 jul 2023')
+  })
+})

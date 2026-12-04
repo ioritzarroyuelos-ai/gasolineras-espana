@@ -37,6 +37,23 @@ export function basePublicaBaleares(javascript) {
   if (bases.length !== 1 || !javascript.includes('https://www.fbib.es/competicion/{id}/{round}')) throw Error('Baleares no identifica una única conexión pública y sus páginas de competición')
   return bases[0]
 }
+// Only fixed labels and known codes go into Actions logs, never URLs, error
+// text or the response. This does not affect what is published for a source.
+function codigoConexionOW(error) {
+  const permitidos = ['UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_SOCKET', 'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'ENOTFOUND', 'ENETUNREACH', 'EHOSTUNREACH']
+  const pendientes = [error], vistos = new Set()
+  for (let i = 0; i < pendientes.length && i < 10; i++) {
+    const e = pendientes[i]
+    if (!e || vistos.has(e)) continue
+    vistos.add(e)
+    if (permitidos.includes(e.code)) return e.code
+    if (e.name === 'TimeoutError') return 'timeout'
+    pendientes.push(e.cause)
+    if (Array.isArray(e.errors)) pendientes.push(...e.errors.slice(0, 4))
+  }
+  const http = /^Fuente HTTP ([1-5][0-9]{2})$/.exec(error?.message)
+  return http ? 'HTTP ' + http[1] : error?.message === 'fetch failed' ? 'fallo de conexión sin código' : null
+}
 export async function obtieneBaloncestoFbcv(opciones = {}, fuenteId = 'fbcv') {
   const fuente = FUENTES[fuenteId]
   if (!fuente) throw Error('Federación sin conexión comprobada')
@@ -76,6 +93,7 @@ export async function obtieneBaloncestoFbcv(opciones = {}, fuenteId = 'fbcv') {
       return lee(url)
     }
   }
+  let etapa = 'portada'
   try {
     if (!disponible()) throw Error('La fuente está en pausa hasta la próxima tanda permitida')
     const html = await leeArranque(PAGINA)
@@ -83,20 +101,25 @@ export async function obtieneBaloncestoFbcv(opciones = {}, fuenteId = 'fbcv') {
     if (fuente.bundle) {
       const script = parse(html).querySelector('script[src="/main.js"]')
       if (!script) throw Error('El portal balear no publica su aplicación de resultados')
+      etapa = 'visor'
       base = basePublicaBaleares(await leeArranque(WEB + '/main.js')); grupoPagina = WEB + '/competicion/'
     } else { base = basePublicaFbcv(html, fuente.fede); grupoPagina = configuracionPublicaOW(html)?.['owbasket-urls']?.[0]?.es?.group?.url }
     const api = async ruta => respuestaBaloncestoOW(await lee(base + ruta))
     if (typeof grupoPagina !== 'string' || !grupoPagina.startsWith('https://') || new URL(grupoPagina).hostname.replace(/^www\./, '') !== new URL(PAGINA).hostname.replace(/^www\./, '')) throw Error('La federación no identifica la página pública de sus grupos')
+    etapa = 'temporada'
     const temporadas = respuestaBaloncestoOW(await leeArranque(base + '/Season/getActiveWebVisibility'))
     const temporada = temporadaBaloncestoOW(Array.isArray(temporadas) ? temporadas.map(t => ({ ...t, name: texto(t.name).replace(/^Temporada\s+/, '').replace(/^(20\d{2})\/(\d{2})$/, '$1/20$2') })) : temporadas, reloj())
+    etapa = 'territorios'
     const zonas = respuestaBaloncestoOW(await leeArranque(base + '/Zone/getVisibleWeb'))
     if (!Array.isArray(zonas) || !zonas.length || zonas.some(z => !codigo(z.idZone) || !texto(z.name) || z.visibleWeb !== '1') || new Set(zonas.map(z => z.idZone)).size !== zonas.length) throw Error('La federación no identifica sus territorios públicos')
+    etapa = 'catálogo'
     if (!estado.catalogo || estado.catalogo.temporada.codigo !== temporada.codigo || reloj() - Date.parse(estado.catalogo.verificadoEn) > 7 * 86400000) {
       const categorias = []
       for (const zona of zonas) for (const genero of ['M', 'F', 'X']) categorias.push(...categoriasFbcv(await api('/CategoryRegistered/getVisibleWeb/' + temporada.codigo + '/' + zona.idZone + '/' + genero), temporada.codigo, zona.idZone, genero))
       if (!categorias.length || new Set(categorias.map(c => c.codigo)).size !== categorias.length) throw Error('Catálogo federativo vacío o duplicado')
       estado.catalogo = { temporada, categorias, verificadoEn: new Date(reloj()).toISOString() }; estado.categoria = 0; estado.grupo = 0; estado.verificados = {}; await guardar()
     }
+    etapa = 'grupos'
     const categorias = estado.catalogo.categorias, visitados = new Set()
     while (disponible() && restantes() >= 3) {
       const c = categorias[estado.categoria], [genero, territorio] = c.familia.split('/'), real = c.codigo.slice(2), zona = zonas.find(z => z.idZone === territorio)
@@ -129,7 +152,13 @@ export async function obtieneBaloncestoFbcv(opciones = {}, fuenteId = 'fbcv') {
       if (estado.grupo >= c.grupos.length) { estado.grupo = 0; estado.categoria = (estado.categoria + 1) % categorias.length }
       await guardar()
     }
-  } catch (e) { incidencia('Baloncesto · ' + fuente.zona, e.message) }
+  } catch (e) {
+    if (fuenteId === 'cantabria' || fuenteId === 'fbcv') {
+      const causa = codigoConexionOW(e)
+      if (causa) console.warn('[Deportes OW] ' + fuenteId + ' · ' + etapa + ' · ' + causa)
+    }
+    incidencia('Baloncesto · ' + fuente.zona, e.message)
+  }
   if (estado.catalogo) incidencia(fuente.zona + ' · actualización por grupos', `Categorías localizadas: ${estado.catalogo.categorias.length}. Grupos comprobados: ${Object.keys(estado.verificados).length}. La actualización continúa por tandas y conserva la fecha de cada grupo.`)
   return { competiciones, incidencias }
 }

@@ -334,7 +334,7 @@ app.get('/status', async c => {
   const nonce = genNonce()
   const manifest = await loadSnapshot<ServiceManifest>(c.req.url, 'service-manifest.json', c.env.ASSETS)
   const status = evaluateServices(manifest)
-  return c.html(serviceStatusHtml(status, nonce), status.ok ? 200 : 503, {
+  return c.html(serviceStatusHtml(status, nonce, new URL(c.req.url).searchParams), status.ok ? 200 : 503, {
     ...pageHeaders(nonce, false), 'Cache-Control': 'no-store',
   })
 })

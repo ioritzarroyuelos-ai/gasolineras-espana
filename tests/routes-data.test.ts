@@ -47,3 +47,14 @@ describe('core de datos tras dividir en data.ts + history.ts (B1)', () => {
     expect(res.status).toBe(503)
   })
 })
+
+it('sirve un snapshot que no cabe sin memorizarlo ni alterar su contenido', async () => {
+  const { loadSnapshot } = await import('../src/lib/runtime')
+  let reads = 0
+  const assets = { fetch: async (_req: Request) => {
+    reads++
+    return Response.json({ fecha: '2026-12-04', contenido: 'áé' }, { headers: { 'Content-Length': String(15 * 1024 * 1024) } })
+  } }
+  for (let i = 0; i < 2; i++) expect(await loadSnapshot('https://sitio.example/', 'prueba-snapshot-grande.json', assets)).toEqual({ fecha: '2026-12-04', contenido: 'áé' })
+  expect(reads).toBe(2)
+})

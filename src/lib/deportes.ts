@@ -36,12 +36,16 @@ export function filtraCompeticiones(competiciones: ResumenCompeticion[], filtros
     (!filtros.zona || c.zona === filtros.zona) && (!filtros.categoria || c.categoria === filtros.categoria) && (!filtros.genero || c.genero === filtros.genero) &&
     (!q || textoBusquedaCompeticion(c).includes(q)))
 }
+const formatoHora = (timeZone: string) => new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone })
+const formatoConsulta = (timeZone: string) => new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone })
+const horaMadrid = formatoHora(ZONAS_DEPORTES.madrid), horaCanarias = formatoHora(ZONAS_DEPORTES.canarias)
+const consultaMadrid = formatoConsulta(ZONAS_DEPORTES.madrid), consultaCanarias = formatoConsulta(ZONAS_DEPORTES.canarias)
 export function horaDeporte(inicio: string, zona = 'madrid'): string {
-  return new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: ZONAS_DEPORTES[zona] || ZONAS_DEPORTES.madrid }).format(new Date(inicio))
+  return (zona === 'canarias' ? horaCanarias : horaMadrid).format(new Date(inicio))
 }
 export function fechaConsultaDeporte(fecha?: string, zona = 'madrid'): string {
   if (!fecha || !Number.isFinite(Date.parse(fecha))) return 'Sin comprobación disponible'
-  return new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: ZONAS_DEPORTES[zona] || ZONAS_DEPORTES.madrid }).format(new Date(fecha))
+  return (zona === 'canarias' ? consultaCanarias : consultaMadrid).format(new Date(fecha))
 }
 export function etiquetaEstadoDeporte(e: EventoDeportivo, verificadoEn?: string, zona = 'madrid', ahora = Date.now()): string {
   if (e.estado === 'en_juego') return 'En juego al consultar' + (verificadoEn ? ' · ' + fechaConsultaDeporte(verificadoEn, zona) : '')

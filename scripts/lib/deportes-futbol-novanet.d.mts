@@ -15,5 +15,6 @@ export function idGrupoNovanet(fuenteId: string, categoria: { nombre: string; fa
 export function eligeReintentoNovanet(fuenteId: string, estado: EstadoNovanet, ahora: number, cubiertos?: string[]): { categoria: number; grupo: number } | null
 export function eligeActualizacionNovanet(fuenteId: string, estado: EstadoNovanet, ahora: number, opciones?: { publicados?: string[]; fechas?: Record<string, string>; cubiertos?: string[]; visitados?: string[] }): { categoria: number; grupo: number; clave: string; id: string; fecha: string; codigoGrupo: string } | null
 export function presupuestoPortalNovanet(fuenteId: string, estado: EstadoNovanet, publicados?: string[]): number
+export function presupuestoPasadaNovanet(fuenteId: string, estado: EstadoNovanet, ahora: number, opciones?: { publicados?: string[]; fechas?: Record<string, string>; cubiertos?: string[]; visitados?: string[] }): number
 export function fusionaCompeticionesFutbol(anteriores: CompeticionDeportiva[], nuevas: CompeticionDeportiva[]): CompeticionDeportiva[]
 export function obtieneNovanet(opciones?: OpcionesFutbol): Promise<ResultadoDeportes & { rfefResueltas: string[]; fuentesIntentadas: string[]; estadisticas: Array<{ fuente: string; peticiones: number; bytes: number }> }>

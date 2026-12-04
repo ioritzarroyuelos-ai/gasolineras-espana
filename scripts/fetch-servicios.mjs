@@ -64,7 +64,10 @@ export async function peticionExtracto(source,method='GET',io={}) {
     if(r.status>=300&&r.status<400){
       const location=r.headers.get('location');await r.body?.cancel()
       if(!location)throw Error('Redirección del extracto sin destino')
-      url=new URL(location,url).href;continue
+      const destino=new URL(location,url).href
+      // Geofabrik sometimes advertises the same published file over HTTP.
+      // Keep every request on HTTPS; the next iteration checks the source allowlist.
+      url=destino.replace(/^http:\/\//,'https://');continue
     }
     if(!r.ok){await r.body?.cancel();const error=Error('Geofabrik HTTP '+r.status);error.status=r.status;error.url=url;throw error}
     const bytes=Number(r.headers.get('content-length'))

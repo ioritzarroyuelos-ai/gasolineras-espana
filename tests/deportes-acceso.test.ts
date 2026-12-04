@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { buildDeportesPage } from '../src/html/deportes'
 import { construyeIndiceDeportes } from '../scripts/lib/deportes-indice.mjs'
 import { filtraCompeticiones, textoBusquedaCompeticion, type CompeticionDeportiva } from '../src/lib/deportes'
 
@@ -61,4 +62,31 @@ describe('búsqueda coherente entre catálogo y partidos', () => {
     expect(equipo.status).toBe(200)
     expect(equipoHtml).toContain('Águilas'); expect(equipoHtml).not.toContain('Montaña')
   })
+})
+
+it('pagina los avisos conservando el total, el filtro y acceso a los últimos', () => {
+  const avisos = Array.from({ length: 83 }, (_, n) => ({
+    deporte: 'baloncesto' as const, nombre: 'Aviso territorial ' + (n + 1), fuenteUrl: 'https://federacion.example/', motivo: 'Sin conexión',
+  }))
+  const { indice } = construyeIndiceDeportes([liga()], [...avisos, {
+    deporte: 'motor', nombre: 'Aviso ajeno', fuenteUrl: 'https://federacion.example/', motivo: 'Sin conexión',
+  }], ahora)
+  const render = (suffix: string) => {
+    const url = new URL('https://sitio.example/deportes/baloncesto?q=ACB' + suffix)
+    return buildDeportesPage({ indice, competiciones: indice.competiciones, eventos: [], deporte: 'baloncesto',
+      url, zonaHoraria: 'madrid', dia: '2026-11-07', pagina: 1, paginaAgenda: 1, q: 'ACB', zona: '', categoria: '',
+    }, 'nonce', 'https://sitio.example/deportes/baloncesto')
+  }
+  const primera = render('')
+  expect(primera).toContain('Fuentes pendientes o con limitaciones (83)')
+  expect(primera).toContain('Aviso territorial 40</strong>')
+  expect(primera).not.toContain('Aviso territorial 41</strong>')
+  expect(primera).not.toContain('Aviso ajeno')
+  expect(primera).toContain('q=ACB&amp;avisos=2#cobertura')
+  const ultima = render('&avisos=99999')
+  expect(ultima).toContain('<details open><summary>Fuentes pendientes')
+  expect(ultima).toContain('Página 3 de 3')
+  expect(ultima).toContain('Aviso territorial 83</strong>')
+  expect(ultima).not.toContain('Aviso territorial 80</strong>')
+  expect(ultima).toContain('q=ACB&amp;avisos=2#cobertura')
 })

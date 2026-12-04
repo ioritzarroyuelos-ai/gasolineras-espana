@@ -49,6 +49,24 @@ describe('descubrimiento territorial de la Comunitat Valenciana', () => {
     expect(fetcher.mock.calls[0][0]).toBe(fetcher.mock.calls[1][0])
     expect(fetcher.mock.calls[2][0]).toMatch(/\/Season\/getActiveWebVisibility$/)
   })
+  it('registra la etapa y un código seguro en el lote normal sin cambiar datos ni peticiones', async () => {
+    const advertencia = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const html = pagina.replace(']};', '],"owbasket-urls":[{"es":{"group":{"url":"https://www.fbcv.es/competicion/"}}}]};')
+      const causa = Object.assign(new Error('URL con configPublicaDePrueba'), { code: 'ENETUNREACH' })
+      const fallo = new TypeError('fetch failed', { cause: new AggregateError([causa]) })
+      const fetcher = vi.fn()
+        .mockResolvedValueOnce(new Response(html))
+        .mockResolvedValueOnce(new Response(btoa(JSON.stringify({ result: 'OK', messageData: [{ idSeason: '2026', name: '2026/2027', active: '1', beginDate: '2026-07-01', finalDate: '2027-06-30' }] }))))
+        .mockRejectedValueOnce(fallo)
+      const r = await obtieneBaloncestoFbcv({ ahora, relojFbcv: () => ahora, duermeFbcv: async () => {}, fetcher })
+      expect(fetcher).toHaveBeenCalledTimes(3)
+      expect(fetcher.mock.calls[2][0].endsWith("/Zone/getVisibleWeb")).toBe(true)
+      expect(advertencia.mock.calls).toEqual([['[Deportes OW] fbcv · territorios · ENETUNREACH']])
+      expect(r.competiciones).toEqual([])
+      expect(r.incidencias[0].motivo).toBe('fetch failed')
+    } finally { advertencia.mockRestore() }
+  })
   it.each([401, 403, 404, 429, 503])('no vuelve a intentar una respuesta HTTP %s', async status => {
     const fetcher = vi.fn(async () => new Response('', { status }))
     await obtieneBaloncestoFbcv({ ahora, relojFbcv: () => ahora, fetcher })

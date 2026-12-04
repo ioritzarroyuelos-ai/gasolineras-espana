@@ -23,12 +23,12 @@ export function registerDeportesRoutes(app: Hono<{ Bindings: Env }>): void {
     const competiciones = filtraCompeticiones(indice?.competiciones || [], { deporte, q, zona, categoria, genero })
     const ids = new Set(competiciones.map(co => co.id))
     const consulta = normalizaDeporte(q)
-    const competicionesCompletas = new Set(competiciones.filter(co => co.deporte === 'motor' || textoBusquedaCompeticion(co, false).includes(consulta)).map(co => co.id))
+    const competicionesCompletas = consulta ? new Set(competiciones.filter(co => co.deporte === 'motor' || textoBusquedaCompeticion(co, false).includes(consulta)).map(co => co.id)) : null
     const agenda = indice?.dias.includes(dia) ? await loadSnapshot<{ eventos: EventoAgenda[] }>(c.req.url, `deportes/agenda/${zonaHoraria}/${dia}.json`, c.env.ASSETS) : null
     let eventosDelDia: EventoAgenda[] | null = null
     if (indice && agenda) { try { eventosDelDia = validarAgendaDeportes(agenda, indice, dia, zonaHoraria) } catch { /* No presentar una agenda corrupta como vacía. */ } }
     const agendaDisponible = eventosDelDia !== null
-    const eventos = (eventosDelDia || []).filter(e => ids.has(e.competicionId) && (!q || competicionesCompletas.has(e.competicionId) || normalizaDeporte([e.nombre, e.local, e.visitante].join(' ')).includes(consulta)))
+    const eventos = (eventosDelDia || []).filter(e => ids.has(e.competicionId) && (!consulta || competicionesCompletas?.has(e.competicionId) || normalizaDeporte([e.nombre, e.local, e.visitante].join(' ')).includes(consulta)))
     const pagina = Math.min(Math.max(1, Math.trunc(Number(c.req.query('p'))) || 1), Math.max(1, Math.ceil(competiciones.length / 24)))
     const paginaAgenda = Math.min(Math.max(1, Math.trunc(Number(c.req.query('a'))) || 1), Math.max(1, Math.ceil(eventos.length / 24)))
     return new Response(buildDeportesPage({ indice, competiciones, eventos, agendaDisponible, deporte, url, zonaHoraria, dia, pagina, paginaAgenda, q, zona, categoria, genero }, nonce, canonicalBase(c) + (deporte ? '/deportes/' + deporte : '/deportes/')), { status: indice && (!indice.dias.includes(dia) || agendaDisponible) ? 200 : 503, headers: pageHeaders(nonce, false) })

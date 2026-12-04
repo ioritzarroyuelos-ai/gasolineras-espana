@@ -29,6 +29,31 @@ describe('descubrimiento territorial de la Comunitat Valenciana', () => {
     expect(() => categoriasFbcv(d, '2026', '3', 'M')).toThrow('territorio')
     expect(() => categoriasFbcv(d, '2026', '1', 'F')).toThrow()
   })
+  it('reintenta una sola vez un fallo transitorio de apertura y cuenta ambas peticiones', async () => {
+    const timeout = Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } })
+    const fetcher = vi.fn(async () => { throw timeout }), guardar = vi.fn(), duerme = vi.fn(async () => {})
+    const datos = await obtieneBaloncestoFbcv({ ahora, relojFbcv: () => ahora, duermeFbcv: duerme, fetcher, guardarEstadoNovanet: guardar })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(duerme).toHaveBeenCalledWith(2000)
+    expect(guardar.mock.calls.at(-1)?.[1].ventana.peticiones).toBe(2)
+    expect(datos.competiciones).toEqual([])
+  })
+  it('tras recuperar la portada sigue con la API sin repetir un rechazo HTTP', async () => {
+    const html = pagina.replace(']};', '],"owbasket-urls":[{"es":{"group":{"url":"https://www.fbcv.es/competicion/"}}}]};')
+    const fetcher = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error('the other side closed'), { cause: { code: 'UND_ERR_SOCKET' } }))
+      .mockResolvedValueOnce(new Response(html))
+      .mockResolvedValueOnce(new Response('', { status: 403 }))
+    await obtieneBaloncestoFbcv({ ahora, relojFbcv: () => ahora, duermeFbcv: vi.fn(async () => {}), fetcher })
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(fetcher.mock.calls[0][0]).toBe(fetcher.mock.calls[1][0])
+    expect(fetcher.mock.calls[2][0]).toMatch(/\/Season\/getActiveWebVisibility$/)
+  })
+  it.each([401, 403, 404, 429, 503])('no vuelve a intentar una respuesta HTTP %s', async status => {
+    const fetcher = vi.fn(async () => new Response('', { status }))
+    await obtieneBaloncestoFbcv({ ahora, relojFbcv: () => ahora, fetcher })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
   it('no consulta durante una pausa y guarda el Retry-After antes de salir', async () => {
     const fetcher = vi.fn(async () => new Response('', { status: 429, headers: { 'Retry-After': '3600' } })), guardar = vi.fn()
     const pausa = { version: 1, noConsultarAntes: new Date(ahora + 3600000).toISOString() }

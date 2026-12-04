@@ -1,6 +1,10 @@
 export const ZONAS_DEPORTES = { madrid: 'Europe/Madrid', canarias: 'Atlantic/Canary' }
+// Se usa también al validar cada evento de una agenda; reutilizar el
+// formateador evita crear uno por evento sin cambiar la validación del día.
+const formatoDia = timeZone => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+const diaMadrid = formatoDia(ZONAS_DEPORTES.madrid), diaCanarias = formatoDia(ZONAS_DEPORTES.canarias)
 export function diaDeporte(fecha, zona = 'madrid') {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: ZONAS_DEPORTES[zona] || ZONAS_DEPORTES.madrid, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(fecha))
+  return (zona === 'canarias' ? diaCanarias : diaMadrid).format(new Date(fecha))
 }
 export function diasDeporte(ahora) {
   const hoy = diaDeporte(ahora)

@@ -268,6 +268,21 @@ describe('descargas públicas acotadas',()=>{
     await expect(peticionExtracto(source,'HEAD',{fetch:bad})).rejects.toThrow('no permitido')
     expect(bad).toHaveBeenCalledTimes(1)
   })
+  it.each(SERVICIOS_FUENTES)('mantiene HTTPS para redirecciones oficiales de $id',async official=>{
+    const url=official.url.replace('latest','261203')
+    const get=vi.fn().mockResolvedValueOnce(new Response(null,{status:307,headers:{location:url.replace('https://','http://')}})).mockResolvedValueOnce(new Response(null,{headers:{'content-length':'1500000'}}))
+    expect((await peticionExtracto(official,'HEAD',{fetch:get})).url).toBe(url)
+    expect(get.mock.calls.map(([requested])=>requested)).toEqual([official.url,url])
+  })
+  it.each([
+    'http://download.geofabrik.de/africa/canary-islands/canary-islands-261203.osm.pbf',
+    'http://download.geofabrik.de/europe/spain/spain-261203.osm.pbf?otro=1',
+    'http://download.geofabrik.de:8080/europe/spain/spain-261203.osm.pbf',
+  ])('mantiene el rechazo antes de solicitar %s',async location=>{
+    const get=vi.fn().mockResolvedValue(new Response(null,{status:307,headers:{location}}))
+    await expect(peticionExtracto(source,'HEAD',{fetch:get})).rejects.toThrow('no permitido')
+    expect(get).toHaveBeenCalledTimes(1)
+  })
   it('no insiste ante límites HTTP ni acepta descargas de tamaño desconocido',async()=>{
     const rate=vi.fn().mockResolvedValue(new Response('limit',{status:429}))
     await expect(peticionExtracto(source,'HEAD',{fetch:rate})).rejects.toThrow('429')

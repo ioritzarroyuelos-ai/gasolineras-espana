@@ -229,13 +229,17 @@ window.addEventListener('resize', function() {
   var queued = false;
   function measure() {
     queued = false;
-    var nodes = document.querySelectorAll('.masthead, #offline-banner, #stale-banner, #trend-strip');
-    var total = 0;
-    for (var i = 0; i < nodes.length; i++) total += nodes[i].getBoundingClientRect().height;
-    total = Math.ceil(total);
-    if (lastHeight === total) return;
-    lastHeight = total;
-    document.documentElement.style.setProperty('--map-chrome-height', total + 'px');
+    // 100dvh no coincide con innerHeight en una fracción de píxel. El alto en
+    // línea hace que el mapa termine exactamente en el borde de la ventana.
+    var app = document.getElementById('app-body');
+    if (!app) return;
+    var top = app.getBoundingClientRect().top;
+    var height = Math.max(0, window.innerHeight - top);
+    app.style.height = height + 'px';
+    var px = top + window.scrollY;
+    document.documentElement.style.setProperty('--map-chrome-height', px + 'px');
+    if (lastHeight === height) return;
+    lastHeight = height;
     if (typeof map !== 'undefined' && map) requestAnimationFrame(function() { map.invalidateSize({ pan: false }); });
   }
   function schedule() {

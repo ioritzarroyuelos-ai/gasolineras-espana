@@ -68,6 +68,49 @@ export function construyeLocalidades(municipios: MunicipioLista[], stations: Rec
     }
   })
 }
+const SECCIONES_CON_FICHA = ['gasolineras', 'farmacias', 'tiempo', 'itv', 'cerca', 'politica', 'deportes', 'pagina'] as const
+export type SeccionMunicipio = typeof SECCIONES_CON_FICHA[number]
+
+// Sólo rutas propias. Un `desde` manipulado no puede salir del sitio ni de la sección.
+export function rutaInterna(value: string): string {
+  const raw = value.trim()
+  if (!raw || raw.length > 400 || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return ''
+  let url: URL
+  try { url = new URL(raw, 'https://local.invalid') } catch { return '' }
+  const path = url.pathname + url.search
+  if (url.origin !== 'https://local.invalid' || url.username || url.password || /[\u0000-\u001f\u007f]/.test(path) || path.startsWith('//')) return ''
+  return path
+}
+
+function rutaServicio(url: unknown, prefijo: string): string {
+  if (typeof url === 'string' && (url === prefijo || url.startsWith(prefijo + '/')) && !url.includes('\\') && !url.includes('//') && !/[\u0000-\u001f\u007f]/.test(url)) return url
+  return prefijo + '/'
+}
+
+// La portada y Mi día no pasan por aquí: conservan ?municipio=.
+// En el resto, la elección abre la ficha de ese servicio o se queda en la sección.
+export function destinoMunicipio(seccion: string, desde: string, m: { ine: string; gas?: { url?: string }; farmacias?: { url?: string }; tiempo?: { url?: string }; itv?: { url?: string } }): string {
+  const volver = rutaInterna(desde)
+  if (seccion === 'gasolineras') return rutaServicio(m.gas?.url, '/gasolineras')
+  if (seccion === 'farmacias') return rutaServicio(m.farmacias?.url, '/farmacias')
+  if (seccion === 'tiempo') return rutaServicio(m.tiempo?.url, '/tiempo')
+  if (seccion === 'itv') return rutaServicio(m.itv?.url, '/itv')
+  if (seccion === 'cerca') {
+    const base = volver.startsWith('/cerca') ? volver : '/cerca'
+    const url = new URL(base, 'https://local.invalid')
+    url.searchParams.set('municipio', m.ine)
+    return url.pathname + url.search
+  }
+  if (seccion === 'politica') return volver.startsWith('/politica') ? volver : '/politica/'
+  if (seccion === 'deportes') return volver.startsWith('/deportes') ? volver : '/deportes/'
+  if (seccion === 'pagina' && volver && !volver.startsWith('/municipio')) return volver
+  return ''
+}
+
+export function seccionMunicipioValida(value: string): value is SeccionMunicipio {
+  return (SECCIONES_CON_FICHA as readonly string[]).includes(value)
+}
+
 export function serviciosLocalidad(m: Localidad, now = Date.now()): ServicioLocal[] {
   const fresco = (ts: string | undefined, horas: number) => { const age = now - Date.parse(ts || ''); return Number.isFinite(age) && age >= -300000 && age <= horas * 3600000 }
   const p = prediccionVigente(m.tiempo.pred, now)

@@ -122,7 +122,7 @@ export function buildFarmaciasPage(
   </style>
 </head>
 <body>
-  ${mastheadHtml('farmacias', { compact: true, hideMunicipioSearch: true })}
+  ${mastheadHtml('farmacias', { compact: true })}
 
   <main>
     <h1>Farmacia de guardia en España</h1>

@@ -1,15 +1,25 @@
 // Una sola preferencia municipal para todo el portal. El formulario conserva
 // su alternativa HTML y cada dato personalizado se vuelve a leer en servidor.
+// En la portada y en Mi día la elección sigue siendo ?municipio=. En el resto
+// de secciones abre la ficha de ese servicio, o se queda en la página si no hay ficha.
 (() => {
-  // En móvil todas las secciones caben en una sola fila desplazable. Situamos
-  // la actual a la vista sin desplazar verticalmente la página ni el mapa.
+  // En móvil la sección activa tiene que verse entera, dentro de la fila
+  // desplazable, sin mover la página ni el mapa.
   const nav = document.querySelector('.mh-nav');
   function showNavSection(link) {
-    if (!nav || !link || nav.scrollWidth <= nav.clientWidth) return;
-    const bounds = nav.getBoundingClientRect(), activeBounds = link.getBoundingClientRect();
-    nav.scrollLeft += activeBounds.left - bounds.left - (nav.clientWidth - activeBounds.width) / 2;
+    if (!nav || !link) return;
+    const navBox = nav.getBoundingClientRect(), box = link.getBoundingClientRect();
+    if (navBox.width <= 0 || box.width <= 0) return;
+    const viewLeft = Math.max(navBox.left, 0), viewRight = Math.min(navBox.right, document.documentElement.clientWidth);
+    const pad = 8;
+    const delta = box.left < viewLeft + pad ? box.left - viewLeft - pad
+      : box.right > viewRight - pad ? box.right - viewRight + pad : 0;
+    if (delta) nav.scrollLeft += delta;
   }
-  showNavSection(nav?.querySelector('[aria-current="page"]'));
+  function revealActive() { showNavSection(nav?.querySelector('[aria-current="page"]')); }
+  revealActive();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(revealActive));
+  document.fonts?.ready?.then(revealActive).catch(() => {});
   nav?.addEventListener('focusin', event => showNavSection(event.target.closest('a')));
   const key = 'espana-util-municipio';
   const form = document.getElementById('municipio-form');
@@ -19,6 +29,8 @@
   const here = new URL(location.href);
   const personal = /^\/mi-dia\/?$/.test(here.pathname);
   const home = here.pathname === '/';
+  const sectionField = form?.querySelector('input[name="en"]');
+  const section = sectionField?.value || (personal ? 'mi-dia' : 'inicio');
   const destination = personal ? '/mi-dia' : '/';
   // Los visitantes que ya tienen el mapa instalado pueden conservar un SW
   // antiguo. Comprobar su actualización sin registrar otro ni recargar la página.
@@ -32,7 +44,6 @@
     if (document.readyState === 'complete') updateWorker();
     else window.addEventListener('load', updateWorker, { once: true });
   }
-  if (form) form.action = destination;
   let timer, request, townRequest = 0, initialized = false, forgetting = false;
   const selected = block?.dataset.localidad || '';
   function savedTown() {
@@ -49,10 +60,48 @@
     notice.textContent = text;
   }
 
+  function paginaActual() {
+    if (location.pathname === '/municipio') return form?.querySelector('input[name="desde"]')?.value || '';
+    return location.pathname + location.search;
+  }
   function townUrl(id) {
-    const url = new URL(destination, location.origin);
-    url.searchParams.set('municipio', id);
+    if (section === 'mi-dia') return '/mi-dia?municipio=' + id;
+    if (section === 'inicio') return '/?municipio=' + id;
+    const url = new URL('/municipio', location.origin);
+    url.searchParams.set('ine', id);
+    url.searchParams.set('en', section);
+    const desde = paginaActual();
+    if (desde) url.searchParams.set('desde', desde);
     return url.pathname + url.search;
+  }
+  function rutaDeServicio(url, prefijo) {
+    return typeof url === 'string' && (url === prefijo || url.startsWith(prefijo + '/')) && !url.includes('//');
+  }
+  function enlaceDirecto(m) {
+    if (section === 'mi-dia') return '/mi-dia?municipio=' + m.ine;
+    if (section === 'inicio') return '/?municipio=' + m.ine;
+    const titulo = { gasolineras: 'Gasolineras', farmacias: 'Farmacias de guardia', tiempo: 'El tiempo', itv: 'ITV' }[section];
+    const prefijo = { gasolineras: '/gasolineras', farmacias: '/farmacias', tiempo: '/tiempo', itv: '/itv' }[section];
+    if (titulo && prefijo && Array.isArray(m.servicios)) {
+      const hit = m.servicios.find(s => s && s.titulo === titulo && rutaDeServicio(s.url, prefijo));
+      if (hit) return hit.url;
+    }
+    if (section === 'cerca') {
+      const actual = location.pathname.startsWith('/cerca') ? location.pathname + location.search : '/cerca';
+      const url = new URL(actual, location.origin);
+      url.searchParams.set('municipio', m.ine);
+      return url.pathname + url.search;
+    }
+    return '#municipio-form';
+  }
+  async function fetchMunicipio(url, signal) {
+    let response;
+    for (let intento = 0; intento < 4; intento++) {
+      response = await fetch(url, signal ? { signal } : undefined);
+      if (response.status !== 429 || intento === 3 || signal?.aborted) return response;
+      await new Promise(resolve => setTimeout(resolve, 350 * (intento + 1)));
+    }
+    return response;
   }
   function showTown(ine, reconcilePage) {
     const serial = ++townRequest;
@@ -63,7 +112,7 @@
       if (reconcilePage && (home || personal) && selected && !here.searchParams.has('q')) location.replace(destination);
       return;
     }
-    fetch('/api/localidad/' + ine).then(async response => {
+    fetchMunicipio('/api/localidad/' + ine).then(async response => {
       if (!response.ok) {
         throw Error();
       }
@@ -71,7 +120,7 @@
     }).then(m => {
       if (serial !== townRequest || m.ine !== ine || typeof m.nombre !== 'string') return;
       if (chip) {
-        chip.href = townUrl(ine); chip.textContent = 'Tu municipio: ' + m.nombre;
+        chip.href = enlaceDirecto(m); chip.textContent = 'Tu municipio: ' + m.nombre;
         chip.setAttribute('aria-label', chip.textContent); chip.dataset.municipioNombre = m.nombre; chip.hidden = false;
       }
       // No sustituir el HTML con datos parciales ni redirigir una búsqueda:
@@ -81,6 +130,38 @@
       }
     }).catch(() => { /* Los enlaces y la búsqueda del servidor siguen disponibles. */ });
   }
+  async function recordar(ine) {
+    await Promise.resolve(window.EUCuenta?.ready).catch(() => {});
+    try {
+      if (savedTown() !== ine) {
+        localStorage.setItem(key, ine);
+        await window.EUCuenta?.changed(key);
+      }
+    } catch {
+      storageNotice('El navegador no permite recordar tu municipio. Puedes seguir consultándolo en esta página.');
+    }
+  }
+  document.addEventListener?.('click', event => {
+    const link = event.target?.closest?.('a[data-municipio]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const ine = link.getAttribute('data-municipio') || '';
+    if (!/^\d{5}$/.test(ine)) return;
+    event.preventDefault();
+    const details = document.querySelector('details.mh-local');
+    recordar(ine).finally(() => {
+      if (details && link.hash === '#municipio-form') details.open = true;
+      else location.assign(link.href);
+    });
+  });
+  document.querySelector('[data-municipio-default]')?.addEventListener('click', () => {
+    const details = document.querySelector('details.mh-local');
+    if (details) details.open = true;
+  });
+  form?.addEventListener('submit', () => {
+    const field = form.querySelector('input[name="desde"]');
+    if (!field || location.pathname === '/municipio') return;
+    field.value = location.pathname + location.search;
+  });
   // Sólo la selección explícita de la URL inicial se guarda. Una respuesta
   // de la cuenta nunca vuelve a subir la localidad del HTML de otra sesión.
   (async () => {
@@ -121,13 +202,13 @@
     timer = setTimeout(async () => {
       const controller = new AbortController(); request = controller;
       try {
-        const response = await fetch('/api/localidades?q=' + encodeURIComponent(input.value.trim()), { signal: controller.signal });
+        const response = await fetchMunicipio('/api/localidades?q=' + encodeURIComponent(input.value.trim()), controller.signal);
         if (!response.ok) return;
         const all = await response.json();
         if (controller.signal.aborted || !Array.isArray(all)) return;
         list.replaceChildren(...all.filter(m => m && /^\d{5}$/.test(m.ine) && typeof m.nombre === 'string' && typeof m.provinciaNombre === 'string').map(m => {
           const li = document.createElement('li'), a = document.createElement('a');
-          a.href = townUrl(m.ine); a.textContent = m.nombre + ' · ' + m.provinciaNombre; li.append(a); return li;
+          a.href = townUrl(m.ine); a.dataset.municipio = m.ine; a.textContent = m.nombre + ' · ' + m.provinciaNombre; li.append(a); return li;
         }));
       } catch { /* Enter envía el formulario si no hay conexión para sugerencias. */ }
     }, 250);

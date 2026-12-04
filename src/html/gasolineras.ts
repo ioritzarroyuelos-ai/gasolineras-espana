@@ -191,7 +191,7 @@ export function buildGasolinerasLanding(
   </style>
 </head>
 <body>
-  ${mastheadHtml('gasolineras', { compact: true, hideMunicipioSearch: true })}
+  ${mastheadHtml('gasolineras', { compact: true })}
 
   <main>
     <h1>Gasolineras baratas en España</h1>

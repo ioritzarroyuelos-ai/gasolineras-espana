@@ -60,7 +60,7 @@ function envoltorio(m: Meta, cuerpo: string): string {
     + '<link rel="icon" href="/static/favicon-32.png" sizes="32x32" />'
     + (m.jsonLd ? '<script type="application/ld+json" nonce="' + esc(m.nonce) + '">' + m.jsonLd + '</script>' : '')
     + '<style nonce="' + esc(m.nonce) + '">' + CSS + CSS_BUSCADOR_TIEMPO + MASTHEAD_CSS + '</style></head><body>'
-    + mastheadHtml('tiempo', { compact: true, hideMunicipioSearch: true }) + '<main>'
+    + mastheadHtml('tiempo', { compact: true }) + '<main>'
     + cuerpo
     + '</main><footer><a href="/">España Útil</a> · <a href="/privacidad">Privacidad</a></footer>'
     + '</body></html>'

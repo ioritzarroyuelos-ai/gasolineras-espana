@@ -85,7 +85,7 @@ function envoltorio(m: Meta, cuerpo: string): string {
     + ogSocialTags(originFromCanonical(m.canonical)) + '<link rel="icon" href="/static/favicon-32.png" sizes="32x32">'
     + [m.jsonLd, m.breadcrumb].filter(Boolean).map(j => '<script type="application/ld+json" nonce="' + esc(m.nonce) + '">' + j + '</script>').join('')
     + '<style nonce="' + esc(m.nonce) + '">' + CSS + MASTHEAD_CSS + CSS_BUSCADOR_ITV + CSS_RECORDATORIO_ITV + '</style></head><body>'
-    + mastheadHtml('itv', { compact: true, hideMunicipioSearch: true }) + '<main>' + cuerpo
+    + mastheadHtml('itv', { compact: true }) + '<main>' + cuerpo
     + recordatorioItvHtml() + '</main><footer>Directorio elaborado con fuentes oficiales. <a href="/">España Útil</a> · <a href="/privacidad">Privacidad</a></footer></body></html>'
 }
 

@@ -289,6 +289,8 @@ ${entries.join('\n')}
 // inline es bloqueado (style-src no lleva ya 'unsafe-inline'). El caller de
 // la ruta es quien genera el nonce via genNonce() y lo pasa a ambos sitios.
 function legalPage(title: string, bodyHtml: string, nonce: string, canonical = ''): string {
+  let ruta = ''
+  try { ruta = canonical ? new URL(canonical).pathname : '' } catch { ruta = '' }
   return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>${title} · ${BRAND}</title>
@@ -309,7 +311,7 @@ ${canonical ? `<link rel="canonical" href="${canonical}"/>` : ''}
   ${MASTHEAD_CSS}
 </style>
 </head><body>
-${mastheadHtml()}
+${mastheadHtml(null, { ruta })}
 <main class="legal-main">
 <a class="back" href="/">← Volver a Cerca de ti</a>
 ${bodyHtml}

@@ -35,13 +35,13 @@
     "@hono/vite-dev-server": "^0.26.1",
     "@lhci/cli": "^0.16.1",
     "@napi-rs/canvas": "^1.2.1",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@resvg/resvg-js": "^2.6.2",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.170.0"
   },
   "overrides": {
     "@hono/node-server": "^2.1.6",

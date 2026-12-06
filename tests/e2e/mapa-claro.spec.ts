@@ -60,6 +60,11 @@ for (const { width, height } of [{ width: 1280, height: 844 }, { width: 390, hei
     await expect(widget).toBeVisible({ timeout: 10000 })
     await expect(widget).toContainText('1.678')
     await expect(widget).toBeInViewport({ ratio: 1 })
+    if (height === 390) {
+      // La escala es informativa: nunca debe interceptar el zoom al
+      // cambiar el tamaño de su etiqueta o mover el mapa.
+      await expect(page.locator('.leaflet-control-scale-line')).toHaveCSS('pointer-events', 'none')
+    }
     const controls = [page.locator('#btn-map-location'), page.locator('#map-navigation .leaflet-control-zoom-in'), page.locator('#map-navigation .leaflet-control-zoom-out'), page.locator('#btn-electrolineras')]
     for (const control of controls) await expectUncovered(control, true)
     if (width < 1024) {

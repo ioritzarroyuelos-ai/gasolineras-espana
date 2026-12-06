@@ -1,1 +1,1 @@
-{"schema":1,"estado":"actual","consultado":"2026-12-05T08:19:04.807Z","ultimoExito":"2026-12-05T08:19:04.807Z","fechaDatos":null,"total":8122}
+{"schema":1,"estado":"conservada","consultado":"2026-12-06T16:34:10.776Z","ultimoExito":"2026-12-05T08:19:04.807Z","fechaDatos":null,"total":8122,"error":"No se ha podido comprobar el maestro de municipios de AEMET. Se conserva la última copia válida cuando existe."}

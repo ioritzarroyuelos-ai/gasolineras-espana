@@ -339,7 +339,7 @@ export function getStyles(nonce: string = ''): string {
        que chocaba visualmente con la leyenda (panel redondeado con shadow)
        justo encima — se veia desconectado. Ahora los 2 son pills del mismo
        estilo separados por 8px. */
-    .leaflet-control-scale { margin: 0 10px 24px 0 !important; }
+    .leaflet-control-scale { margin: 0 10px 24px 0 !important; pointer-events: none !important; }
     .leaflet-control-scale-line {
       /* width:auto + display:inline-block -> el pill se ajusta al texto
          ("100 km", "50 km"...) en vez de usar el width:Npx que Leaflet
@@ -1051,7 +1051,7 @@ export function getStyles(nonce: string = ''): string {
     /* En horizontal queda poca altura bajo las barras. Los paneles laterales
        conservan su scroll y el asa cerrada deja libre toda la columna del zoom. */
     @media (min-width: 600px) and (max-width: 1023px) and (max-height: 500px) {
-      .leaflet-control-scale { margin-bottom: 12px !important; }
+      .leaflet-control-scale { margin-bottom: 12px !important; margin-right: 68px !important; }
       #sidebar { left: 12px; bottom: 12px; width: min(320px, calc(50% - 114px)) !important; border-bottom: 1px solid #cbd5e1; border-radius: 16px; }
       #sidebar.open { top: 12px; height: auto; width: min(320px, calc(100% - 92px)) !important; }
       .station-detail { top: 12px; left: auto; right: 68px; bottom: 12px; width: min(350px, calc(100% - 92px)); max-height: none; border-radius: 16px; }

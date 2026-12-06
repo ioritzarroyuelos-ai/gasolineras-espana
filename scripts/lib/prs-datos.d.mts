@@ -7,6 +7,8 @@ export type UsuarioPR = { login?: string; id?: number; type?: string }
 export type PullDatos = {
   number: number
   title?: string
+  state?: string
+  html_url?: string
   user?: UsuarioPR
   author?: { login?: string; is_bot?: boolean }
   headRef?: string
@@ -25,6 +27,8 @@ export type DecisionCierre = {
 }
 export type DecisionConPR = DecisionCierre & { pr: PullDatos }
 
+export function consultaPRDatos(repo: string, branch: string): string[]
+export function seleccionarPRDatos(lista: unknown, repo: string, branch: string): PullDatos | null
 export function ramaDatos(kind: string): string
 export function esHttp5xx(texto: string): boolean
 export function textoError(error: { stderr?: unknown; stdout?: unknown; message?: unknown }): string

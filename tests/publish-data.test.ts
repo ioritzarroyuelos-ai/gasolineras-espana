@@ -4,7 +4,13 @@ vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }))
 vi.mock('node:fs', () => ({ appendFileSync: vi.fn() }))
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn().mockResolvedValue(undefined) }))
 const calls: string[][] = []
-async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json', result = 'success', baseCambio = false, retrasoHead = 0, abiertos = [] as any[], remoto = '', auto = false, falloHttp = null as null | { codigo: number, veces: number, comando: string } } = {}) {
+const listaPR = (args: string[]) => args[0] === 'api' && args.includes('repos/test/repo/pulls')
+const borrador = (number: number, user = { login: 'espanautildatos-ioritzarroyuelos[bot]', id: 352320937, type: 'Bot' }) => ({
+  number, user, state: 'open', html_url: 'https://github.com/test/repo/pull/' + number,
+  head: { ref: 'datos/itv', repo: { full_name: 'test/repo' } },
+  base: { ref: 'main', repo: { full_name: 'test/repo' } },
+})
+async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json', result = 'success', baseCambio = false, retrasoHead = 0, abiertos = [] as any[], remoto = '', auto = false, duplicate = false, falloHttp = null as null | { codigo: number, veces: number } } = {}) {
   vi.resetModules()
   vi.stubEnv('GITHUB_REPOSITORY', 'test/repo')
   vi.stubEnv('GITHUB_REF', ref)
@@ -17,10 +23,11 @@ async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json'
   calls.length = 0
   let reconciliado = false
   let consultasHead = 0
+  let consultasPR = 0
   let fallos = falloHttp?.veces ?? 0
   vi.mocked(execFileSync).mockImplementation(((cmd: string, args: string[]) => {
     calls.push([cmd, ...args])
-    if (falloHttp && cmd === 'gh' && args[0] === 'pr' && args[1] === falloHttp.comando && fallos > 0) {
+    if (falloHttp && cmd === 'gh' && listaPR(args) && fallos > 0) {
       fallos--
       const error = new Error('HTTP ' + falloHttp.codigo) as Error & { stderr?: string }
       error.stderr = 'HTTP ' + falloHttp.codigo + ': fallo transitorio'
@@ -29,9 +36,12 @@ async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json'
     if (args[0] === 'diff') return files
     if (args[0] === 'rev-parse') return 'sha-validado'
     if (args[0] === 'ls-remote') return remoto
-    if (args[0] === 'pr' && args[1] === 'list') return JSON.stringify(abiertos)
+    if (listaPR(args)) return JSON.stringify(duplicate && consultasPR++ === 0 ? [] : abiertos)
     if (args[0] === 'api') return auto ? 'true' : 'false'
-    if (args[0] === 'pr' && args[1] === 'create') return 'https://github.com/test/repo/pull/1'
+    if (args[0] === 'pr' && args[1] === 'create') {
+      if (duplicate) throw Error('A pull request for branch already exists')
+      return 'https://github.com/test/repo/pull/1'
+    }
     if (args[0] === 'pr' && args[1] === 'update-branch') reconciliado = true
     if (args[0] === 'pr' && args[1] === 'view') return JSON.stringify({baseRefOid:baseCambio?'nuevo-main':'sha-validado',headRefOid:reconciliado && consultasHead++ >= retrasoHead?'sha-reconciliado':'sha-validado'})
     if (args[0] === 'run' && args[1] === 'list') return JSON.stringify([{ status: 'completed', conclusion: reconciliado?'success':result, databaseId: 12 }])
@@ -89,15 +99,21 @@ describe('robot de datos protegido', () => {
   })
   it('reutiliza la rama datos/<servicio> y el PR abierto del robot', async () => {
     const remoto = 'a'.repeat(40) + '\trefs/heads/datos/itv'
-    await expect(ejecuta({ remoto, abiertos: [{ number: 7, url: 'https://github.com/test/repo/pull/7', headRefName: 'datos/itv', baseRefName: 'main', author: { login: 'app/espanautildatos-ioritzarroyuelos', is_bot: true } }] })).rejects.toThrow('fin correcto')
+    await expect(ejecuta({ remoto, abiertos: [borrador(7)] })).rejects.toThrow('fin correcto')
     expect(calls.some(c => c[1] === 'pr' && c[2] === 'create')).toBe(false)
     expect(calls.some(c => c[1] === 'pr' && c[2] === 'edit' && c.includes('7'))).toBe(true)
     expect(calls.find(c => c[0] === 'git' && c[1] === 'push')).toContain('--force-with-lease=refs/heads/datos/itv:' + 'a'.repeat(40))
     expect(calls.find(c => c[1] === 'pr' && c[2] === 'merge')).toContain('https://github.com/test/repo/pull/7')
     expect(calls.some(c => c[0] === 'git' && c[1] === 'push' && c.at(-1) === 'main')).toBe(false)
   })
+  it('si otro proceso abrió el PR entre consultas, reutiliza ese mismo PR', async () => {
+    await expect(ejecuta({ duplicate: true, abiertos: [borrador(7)] })).rejects.toThrow('fin correcto')
+    expect(calls.filter(c => listaPR(c.slice(1)))).toHaveLength(2)
+    expect(calls.filter(c => c[1] === 'pr' && c[2] === 'create')).toHaveLength(1)
+    expect(calls.find(c => c[1] === 'pr' && c[2] === 'merge')).toContain('https://github.com/test/repo/pull/7')
+  })
   it('no reescribe una rama de datos ocupada por otra persona', async () => {
-    await expect(ejecuta({ abiertos: [{ number: 9, url: 'https://github.com/test/repo/pull/9', headRefName: 'datos/itv', baseRefName: 'main', author: { login: 'ioritzarroyuelos-ai', is_bot: false } }] })).rejects.toThrow('no es del robot')
+    await expect(ejecuta({ abiertos: [borrador(9, {login: 'ioritzarroyuelos-ai', id: 3, type: 'User'})] })).rejects.toThrow('no es del robot')
     expect(calls.some(c => c[0] === 'git' && c[1] === 'push')).toBe(false)
     expect(calls.some(c => c[1] === 'pr' && c[2] === 'create')).toBe(false)
   })
@@ -115,12 +131,12 @@ describe('robot de datos protegido', () => {
     expect(fusiones.some(c => c.includes('--squash') && !c.includes('--auto'))).toBe(false)
   })
   it('reintenta un HTTP 5xx de gh', async () => {
-    await expect(ejecuta({ falloHttp: { codigo: 502, veces: 2, comando: 'list' } })).rejects.toThrow('fin correcto')
-    expect(calls.filter(c => c[1] === 'pr' && c[2] === 'list')).toHaveLength(3)
+    await expect(ejecuta({ falloHttp: { codigo: 502, veces: 2 } })).rejects.toThrow('fin correcto')
+    expect(calls.filter(c => listaPR(c.slice(1)))).toHaveLength(3)
   })
   it('no reintenta un HTTP 4xx de gh', async () => {
-    await expect(ejecuta({ falloHttp: { codigo: 422, veces: 1, comando: 'list' } })).rejects.toThrow('HTTP 422')
-    expect(calls.filter(c => c[1] === 'pr' && c[2] === 'list')).toHaveLength(1)
+    await expect(ejecuta({ falloHttp: { codigo: 422, veces: 1 } })).rejects.toThrow('HTTP 422')
+    expect(calls.filter(c => listaPR(c.slice(1)))).toHaveLength(1)
     expect(calls.some(c => c[0] === 'git' && c[1] === 'push')).toBe(false)
   })
 })

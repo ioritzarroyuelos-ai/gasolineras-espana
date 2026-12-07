@@ -184,6 +184,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VALIDATED_SHA: ${{ steps.ci.outputs.head_sha }}
+          VALIDATED_CI_RUN_ID: ${{ steps.ci.outputs.run_id }}
           DATA_CLOCK_ENABLED: ${{ vars.DATA_CLOCK_ENABLED }}
           DATA_APP_CLIENT_ID: ${{ vars.DATA_APP_CLIENT_ID }}
           DATA_APP_PRIVATE_KEY: ${{ secrets.DATA_APP_PRIVATE_KEY }}

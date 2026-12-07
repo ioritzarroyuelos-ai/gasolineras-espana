@@ -250,17 +250,22 @@ app.post('/api/admin/errors/ack', async c => {
   if (!c.env.DB) return c.json({ error: 'db not configured' }, 503)
 
   const fpsParam = c.req.query('fingerprints') || ''
-  const fps = fpsParam.split(',').map(s => s.trim()).filter(s => /^[a-f0-9]{1,16}$/.test(s))
+  if (fpsParam.length > 8500) return c.json({ error: 'too many fingerprints' }, 400)
+  const fps = [...new Set(fpsParam.split(',').map(s => s.trim()).filter(s => /^[a-f0-9]{1,16}$/.test(s)))]
   if (fps.length === 0) return c.json({ acknowledged: 0 })
+  if (fps.length > 500) return c.json({ error: 'too many fingerprints' }, 400)
 
-  const placeholders = fps.map(() => '?').join(',')
   const now = Date.now()
   const before = c.req.query('before')
   const notifiedAt = before ? Number(before) : now
   if (!Number.isSafeInteger(notifiedAt) || notifiedAt > now || notifiedAt < now - 86400_000) return c.json({ error: 'bad timestamp' }, 400)
+  // 100 firmas provocaban 101 parámetros en D1. Agrupar en JSON respeta
+  // su límite y un acuse repetido no gasta escrituras ni retrocede la fecha.
   const res = await c.env.DB.prepare(
-    `UPDATE client_errors SET notified_at = ? WHERE fingerprint IN (${placeholders})`
-  ).bind(notifiedAt, ...fps).run()
+    `UPDATE client_errors SET notified_at = ?1
+     WHERE fingerprint IN (SELECT value FROM json_each(?2))
+       AND (notified_at IS NULL OR notified_at < ?1)`
+  ).bind(notifiedAt, JSON.stringify(fps)).run()
   return c.json({ acknowledged: res.meta?.changes ?? 0 }, 200, { 'Cache-Control': 'no-store' })
 })
 

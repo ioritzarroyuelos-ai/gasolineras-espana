@@ -83,6 +83,21 @@ describe('rutas telemetría/admin tras extraer a src/routes/admin.ts (B1)', () =
       expect(next.errors.map(e => e.fingerprint).sort()).toEqual(['b', 'c'])
     } finally { vi.restoreAllMocks(); DB.close() }
   })
+  it('reconoce cien firmas en una sola llamada y no reescribe al repetir o recibir un acuse viejo', async () => {
+    const DB = localDB([errorsSchema, enrichment])
+    const now = Date.now(), env = { DB, CRON_TOKEN: 'prueba' }
+    const hashes = Array.from({ length: 100 }, (_, i) => (i + 1).toString(16))
+    const row = DB.prepare('INSERT INTO client_errors(fingerprint,message,first_seen,last_seen) VALUES (?,?,?,?)')
+    try {
+      for (const fp of hashes) await row.bind(fp, 'error de prueba', now - 5000, now - 2000).run()
+      const ack = async (before: number) => await (await app.request(
+        `/api/admin/errors/ack?fingerprints=${hashes.join(',')}&before=${before}`,
+        { method: 'POST', headers: { Authorization: 'Bearer prueba' } }, env)).json()
+      expect(await ack(now - 1000)).toEqual({ acknowledged: 100 })
+      expect(await ack(now - 1000)).toEqual({ acknowledged: 0 })
+      expect(await ack(now - 1500)).toEqual({ acknowledged: 0 })
+    } finally { DB.close() }
+  })
   it('GET /api/admin/errors -> 503 sin CRON_TOKEN (authorizeCron)', async () => {
     const res = await app.request('/api/admin/errors', {}, {})
     expect(res.status).toBe(503)

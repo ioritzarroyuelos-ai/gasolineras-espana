@@ -49,7 +49,10 @@
       "minimatch": "^11.0.8"
     },
     "chrome-launcher": "^1.2.2",
-    "glob": "^14.0.3",
+    "glob": {
+      ".": "^14.0.3",
+      "minimatch": "^11.0.10"
+    },
     "basic-ftp": "^6.2.1",
     "miniflare": {
       "ws": "8.23.0"

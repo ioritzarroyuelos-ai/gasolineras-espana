@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { setTimeout as pausa } from 'node:timers/promises'
-import { SERVICIOS_DATOS, ramaDatos, esPRDelRobot, conReintentos, textoError, yaFusionado, autoYaArmado, autoNoPermitido } from './lib/prs-datos.mjs'
+import { SERVICIOS_DATOS, ramaDatos, consultaPRDatos, seleccionarPRDatos, conReintentos, textoError, yaFusionado, autoYaArmado, autoNoPermitido } from './lib/prs-datos.mjs'
 
 const repo = process.env.GITHUB_REPOSITORY
 const kind = process.argv[2]
@@ -22,18 +22,9 @@ if (!process.env.GH_TOKEN) throw Error('Falta la identidad de la aplicación del
 const branch = ramaDatos(kind)
 const title = `chore(data): actualizar ${kind} ${new Date().toISOString().slice(0, 16)}Z`
 const body = 'Actualización automática de los datos de las fuentes publicadas. Solo se incorpora tras superar CI (tipos, pruebas, navegador y rendimiento) y Security. Si falla una fuente, se conserva su última copia válida.'
-const owner = repo.split('/')[0]
-
 async function buscarPR() {
-  const lista = JSON.parse(await gh(['pr', 'list', '--head', owner + ':' + branch, '--base', 'main', '--state', 'open', '--json', 'number,url,author,headRefName,baseRefName']))
-  const propias = []
-  for (const pr of lista) {
-    if (pr.headRefName !== branch || pr.baseRefName !== 'main') continue
-    if (!esPRDelRobot(pr)) throw Error('La rama de datos tiene un PR abierto que no es del robot; no se reutiliza ni se crea otro')
-    propias.push(pr)
-  }
-  if (propias.length > 1) throw Error('Hay más de un PR abierto del robot en la rama de datos')
-  return propias[0] || null
+  const lista = JSON.parse(await gh(consultaPRDatos(repo, branch), { repo: false }))
+  return seleccionarPRDatos(lista, repo, branch)
 }
 
 function shaRemota(salida) {
@@ -55,13 +46,12 @@ let sha = git(['rev-parse', 'HEAD'])
 // checkout no conserva GITHUB_TOKEN. Git y gh usan la misma identidad de la App.
 await gh(['auth', 'setup-git', '--hostname', 'github.com'], { repo: false })
 const esperado = shaRemota(git(['ls-remote', '--heads', 'origin', 'refs/heads/' + branch]))
-if (esperado) git(['push', '--set-upstream', '--force-with-lease=refs/heads/' + branch + ':' + esperado, 'origin', branch])
-else git(['push', '--set-upstream', 'origin', branch])
+git(['push', '--set-upstream', '--force-with-lease=refs/heads/' + branch + ':' + esperado, 'origin', branch])
 
 let url
 if (propia) {
   await gh(['pr', 'edit', String(propia.number), '--title', title])
-  url = propia.url || `https://github.com/${repo}/pull/${propia.number}`
+  url = propia.html_url || `https://github.com/${repo}/pull/${propia.number}`
   console.log('PR de datos reutilizado: ' + url)
 } else {
   try {
@@ -71,7 +61,7 @@ if (propia) {
     const otra = await buscarPR()
     if (!otra) throw error
     await gh(['pr', 'edit', String(otra.number), '--title', title])
-    url = otra.url || `https://github.com/${repo}/pull/${otra.number}`
+    url = otra.html_url || `https://github.com/${repo}/pull/${otra.number}`
   }
   console.log('Propuesta de datos: ' + url)
 }

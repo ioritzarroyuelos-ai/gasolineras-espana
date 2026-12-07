@@ -1,10 +1,8 @@
 name: D1 cron — ingesta diaria de precios
 
-# Cloudflare Pages no soporta Cron Triggers nativos (son Workers-only). Este
-# workflow los reemplaza: hace un POST a /api/cron/ingest (que lee el snapshot
-# ya desplegado y upsertea precios del dia a D1) DOS veces al dia:
-#   - 09:00 UTC (11:00 España): guardado de la manana, tras la foto de las 07:00 UTC.
-#   - 20:00 UTC: guardado de la tarde, 1h despues del fetch-prices de las 19:00.
+# Verifica la captura oficial y el histórico que realmente se sirve.
+# Solo escribe en D1 como respaldo si hoy no está en el histórico estático.
+# 09:00 y 20:00 UTC dan dos oportunidades sin repetir escrituras.
 #
 # Requisitos:
 #   - Secret CRON_TOKEN en el repo (Settings → Secrets → Actions).
@@ -30,6 +28,7 @@ concurrency:
 
 jobs:
   ingest:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -45,11 +44,9 @@ jobs:
           fi
           ORIGIN="${PUBLIC_ORIGIN:-https://webapp-3ft.pages.dev}"
           echo "Invocando ${ORIGIN}/api/cron/ingest"
-          # -f: fallar con exit!=0 si HTTP >=400 (GHA lo detecta y pone rojo).
-          # -sS: silencioso excepto en error (mas limpio en los logs).
-          # --retry: 3 intentos con backoff exponencial para absorber cold starts.
-          # --max-time 60: cortamos antes del timeout de 300s del Worker.
-          curl -fsS --retry 3 --retry-delay 5 --max-time 60 \
+          # Un fallo de cuota/almacenamiento no mejora al repetir el POST al instante.
+          # El horario siguiente vuelve a comprobar la captura publicada.
+          curl --fail-with-body --silent --show-error --max-time 60 \
             -X POST "$ORIGIN/api/cron/ingest" \
             -H "Authorization: Bearer $CRON_TOKEN" \
             -H "Accept: application/json" \

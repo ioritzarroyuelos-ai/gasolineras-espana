@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LOGIN_APP, LOGIN_BOT, NUNCA_CERRAR, SERVICIOS_DATOS, analizarTitulo, autoNoPermitido, conReintentos, decidirCierre, esHttp5xx, esPRDelRobot, lineaCierre, planear, quiereAplicar, ultimaMarcaPorServicio, yaFusionado } from '../scripts/lib/prs-datos.mjs'
+import { LOGIN_APP, LOGIN_BOT, NUNCA_CERRAR, SERVICIOS_DATOS, analizarTitulo, autoNoPermitido, conReintentos, consultaPRDatos, seleccionarPRDatos, decidirCierre, esHttp5xx, esPRDelRobot, lineaCierre, planear, quiereAplicar, ultimaMarcaPorServicio, yaFusionado } from '../scripts/lib/prs-datos.mjs'
 
 const repo = 'ioritzarroyuelos-ai/gasolineras-espana'
 const bot = { login: LOGIN_BOT, id: 352320937, type: 'Bot' as const }
@@ -66,5 +66,36 @@ describe('limpieza de PR de datos superados', () => {
       return 'ok'
     }, { intentos: 4, esperar: async () => {} })).resolves.toBe('ok')
     expect(n).toBe(3)
+  })
+})
+
+describe('reutilización del PR abierto por el publicador', () => {
+  const branch = 'datos/chargers'
+  const exacto = {
+    number: 1735, state: 'open', user: bot, html_url: 'https://github.com/' + repo + '/pull/1735',
+    head: { ref: branch, repo: { full_name: repo } },
+    base: { ref: 'main', repo: { full_name: repo } },
+  }
+  it('usa la API REST con GET y el filtro propietario:rama', () => {
+    expect(consultaPRDatos(repo, branch)).toEqual([
+      'api', '--method', 'GET', 'repos/' + repo + '/pulls',
+      '-f', 'state=open', '-f', 'base=main', '-f', 'head=ioritzarroyuelos-ai:datos/chargers',
+      '-F', 'per_page=100',
+    ])
+  })
+  it('ignora ramas con sufijo, forks, otras bases y PR cerrados', () => {
+    expect(seleccionarPRDatos([
+      { ...exacto, number: 1522, head: { ...exacto.head, ref: branch + '-46941600641-1' } },
+      { ...exacto, head: { ...exacto.head, repo: { full_name: 'otra/persona' } } },
+      { ...exacto, base: { ...exacto.base, ref: 'staging' } },
+      { ...exacto, state: 'closed' },
+      exacto,
+    ], repo, branch)).toEqual(exacto)
+  })
+  it('falla sin tocar propuestas de otras personas o respuestas ambiguas', () => {
+    expect(seleccionarPRDatos([], repo, branch)).toBeNull()
+    expect(() => seleccionarPRDatos({}, repo, branch)).toThrow()
+    expect(() => seleccionarPRDatos([{ ...exacto, user: { ...bot, id: 1 } }], repo, branch)).toThrow()
+    expect(() => seleccionarPRDatos([exacto, { ...exacto, number: 1 }], repo, branch)).toThrow()
   })
 })

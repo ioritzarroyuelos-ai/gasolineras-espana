@@ -65,6 +65,24 @@ export function esPRDelRobot(pr) {
   return true
 }
 
+// La API REST admite propietario:rama, a diferencia de gh pr list --head.
+export function consultaPRDatos(repo, branch) {
+  return ['api', '--method', 'GET', 'repos/' + repo + '/pulls',
+    '-f', 'state=open', '-f', 'base=main', '-f', 'head=' + repo.split('/')[0] + ':' + branch,
+    '-F', 'per_page=100']
+}
+
+export function seleccionarPRDatos(lista, repo, branch) {
+  if (!Array.isArray(lista) || lista.length >= 100) throw Error('Listado incompleto de propuestas de datos')
+  const exactos = lista.filter(pr => pr?.state === 'open' &&
+    pr.head?.ref === branch && pr.head.repo?.full_name === repo &&
+    pr.base?.ref === 'main' && pr.base.repo?.full_name === repo)
+  if (exactos.some(pr => !esPRDelRobot({ user: pr.user }) || !Number.isSafeInteger(pr.number) || pr.number <= 0))
+    throw Error('La rama de datos tiene un PR abierto que no es del robot; no se reutiliza ni se crea otro')
+  if (exactos.length > 1) throw Error('Hay más de un PR abierto del robot en la rama de datos')
+  return exactos[0] || null
+}
+
 function ramaCoincide(head, kind) {
   if (typeof head !== 'string' || !SERVICIOS_DATOS.includes(kind)) return false
   if (head === ramaDatos(kind)) return true

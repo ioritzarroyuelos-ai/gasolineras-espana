@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { originAllowed } from './lib/pure'
 import { APP_VERSION } from './lib/version'
-import { snapshotToRows, buildInsertBatches, todayUtc, purgeCutoffDate } from './lib/history'
+import { runDailyIngest, runWeeklyPurge } from './lib/history-cron'
 // Infra compartida del servidor en src/lib/runtime.ts. index solo usa lo del
 // middleware /api/* (originAllowed/ALLOWED_ORIGINS/apiLimiter/clientKey/slog), el cron
 // (authorizeCron) y el handler de errores (slog). El resto de la infra la importan
@@ -237,29 +237,33 @@ registerHistoryRoutes(app)
 // nada — evita que cualquiera los active sin intencion.
 //
 // GHA workflows:
-//   .github/workflows/cron-ingest.yml → 0 20 * * * (tras el fetch de 19:00)
-//   .github/workflows/cron-purge.yml  → 0 3 * * 0  (domingos)
+//   cron-ingest.yml comprueba el histórico publicado; D1 es solo respaldo.
+//   cron-purge.yml limpia el respaldo por lotes, sin cambiar la retención.
 // authorizeCron vive en src/lib/runtime.ts (compartido por cron/telegram/admin).
 
-// POST /api/cron/ingest — ingesta diaria del snapshot a D1.
-// Idempotente via INSERT OR REPLACE: si GHA hace retry no duplica datos.
+// Estos endpoints son privados; los detalles de infraestructura van a logs, no a CI.
 app.post('/api/cron/ingest', async c => {
   const auth = await authorizeCron(c)
   if (!auth.ok) return c.json(auth.body, auth.status as 401 | 503, { 'Cache-Control': 'no-store' })
   const result = await runDailyIngest(c.env)
-  // Solo escribe: la serie nacional y las variaciones ya no se recalculan aqui
-  // (las deja el bot en history/national.json), asi que este cron no gasta cupo
-  // de lecturas de D1. La ingesta se mantiene como respaldo de los endpoints de
-  // historico para el dia en que el bot falle.
-  return c.json(result, result.ok ? 200 : 500, { 'Cache-Control': 'no-store' })
+  if (!result.ok) {
+    slog('error', 'cron.ingest.failed', { reason: result.reason, err: result.detail })
+    return c.json({ ok: false, reason: result.reason }, result.reason === 'stale_or_invalid_snapshot' ? 409 : 500, { 'Cache-Control': 'no-store' })
+  }
+  slog('info', 'cron.ingest.ok', result)
+  return c.json(result, 200, { 'Cache-Control': 'no-store' })
 })
 
-// POST /api/cron/purge — borra filas > 2 anos.
 app.post('/api/cron/purge', async c => {
   const auth = await authorizeCron(c)
   if (!auth.ok) return c.json(auth.body, auth.status as 401 | 503, { 'Cache-Control': 'no-store' })
   const result = await runWeeklyPurge(c.env)
-  return c.json(result, result.ok ? 200 : 500, { 'Cache-Control': 'no-store' })
+  if (!result.ok) {
+    slog('error', 'cron.purge.failed', { reason: result.reason, err: result.detail })
+    return c.json({ ok: false, reason: result.reason }, 500, { 'Cache-Control': 'no-store' })
+  }
+  slog('info', 'cron.purge.ok', result)
+  return c.json(result, 200, { 'Cache-Control': 'no-store' })
 })
 
 // ---- Alertas Telegram (Ship 25) ----
@@ -293,121 +297,5 @@ app.onError((err, c) => {
 app.notFound(c => {
   return c.json({ error: 'not_found' }, 404, { 'Cache-Control': 'no-store' })
 })
-
-// ---- LOGICA DE CRON (invocada desde /api/cron/*) ----
-// Las dos funciones devuelven un objeto con `ok` + metricas para que el
-// endpoint lo serialize como respuesta — GHA asi puede distinguir exito
-// real de "llego pero fallo" y fallar el workflow en el segundo caso.
-
-type IngestResult =
-  | { ok: true; date: string; rows: number; batches: number; ms: number }
-  | { ok: false; reason: string; detail?: string }
-
-type PurgeResult =
-  | { ok: true; cutoff: string; ms: number }
-  | { ok: false; reason: string; detail?: string }
-
-// Ingesta diaria: lee el snapshot estatico ya publicado (GHA lo commitea 2
-// veces/dia) y upsertea los precios del dia a D1. Idempotente via
-// INSERT OR REPLACE — si el endpoint se llama dos veces, la segunda pisa la
-// primera sin duplicar filas.
-async function runDailyIngest(env: Env): Promise<IngestResult> {
-  const startedAt = Date.now()
-  if (!env.DB) {
-    slog('error', 'cron.ingest.no_db', {})
-    return { ok: false, reason: 'no_db' }
-  }
-  if (!env.PUBLIC_ORIGIN) {
-    slog('error', 'cron.ingest.no_origin', {})
-    return { ok: false, reason: 'no_origin' }
-  }
-
-  let snapshot: MinistryResponse | null = null
-  const url = new URL('/data/stations.json', env.PUBLIC_ORIGIN).toString()
-  try {
-    // fetch directo (sin loadSnapshot) porque PUBLIC_ORIGIN ya es absoluto y
-    // el ASSETS binding del runtime de cron puede no estar disponible igual
-    // que en una request normal. Preferimos HTTP publico (agnostico al runtime).
-    const res = await fetch(url)
-    if (!res.ok) {
-      slog('error', 'cron.ingest.fetch_failed', { url, status: res.status })
-      return { ok: false, reason: 'fetch_failed', detail: 'http ' + res.status }
-    }
-    snapshot = await res.json() as MinistryResponse
-  } catch (err) {
-    const detail = String(err).slice(0, 300)
-    slog('error', 'cron.ingest.fetch_exception', { err: detail })
-    return { ok: false, reason: 'fetch_exception', detail }
-  }
-
-  const date = todayUtc()
-  const rows = snapshotToRows(snapshot, date)
-  if (rows.length === 0) {
-    slog('warn', 'cron.ingest.no_rows', { date })
-    return { ok: false, reason: 'no_rows' }
-  }
-
-  // D1 limita a 100 PARAMETROS BOUND por query (no 999 como SQLite puro; es
-  // un limite especifico de la implementacion de Cloudflare). Con 4 columnas,
-  // 25 filas por statement dan exactamente 100 placeholders — maximo seguro.
-  // 12k estaciones × 4 combustibles = ~48k filas → ~1920 batches.
-  //
-  // Para reducir el numero de round-trips al driver usamos D1.batch([stmts])
-  // agrupando varios statements por llamada. batch() acepta hasta ~50 stmts
-  // segun docs, asi que cargamos de 40 en 40 para dejar margen.
-  const batches = buildInsertBatches(rows, 25)
-  // Preparamos todos los statements y los mandamos de 40 en 40 a D1.batch().
-  // D1.batch() ejecuta cada tanda como una transaccion — si una tanda falla,
-  // toda esa tanda se revierte, pero las anteriores ya commitearon. Como
-  // INSERT OR REPLACE es idempotente, reintentando completa el trabajo.
-  const stmts = batches.map(b => env.DB!.prepare(b.sql).bind(...b.params))
-  const BATCH_GROUP = 40
-  let completedBatches = 0
-  try {
-    for (let i = 0; i < stmts.length; i += BATCH_GROUP) {
-      await env.DB.batch(stmts.slice(i, i + BATCH_GROUP))
-      completedBatches += Math.min(BATCH_GROUP, stmts.length - i)
-    }
-  } catch (err) {
-    const detail = String(err).slice(0, 300)
-    slog('error', 'cron.ingest.batch_failed', {
-      err: detail,
-      completedBatches,
-      totalBatches: batches.length,
-    })
-    return { ok: false, reason: 'batch_failed', detail }
-  }
-
-  const ms = Date.now() - startedAt
-  slog('info', 'cron.ingest.ok', {
-    date,
-    rows: rows.length,
-    batches: batches.length,
-    ms,
-  })
-  return { ok: true, date, rows: rows.length, batches: batches.length, ms }
-}
-
-// Purga semanal: borra filas con date < hoy-2a. Mantiene la BD dentro del
-// free tier (5 GB). Un solo DELETE: SQLite usa el indice secundario
-// idx_fuel_date y marca las paginas como libres sin full-table scan.
-async function runWeeklyPurge(env: Env): Promise<PurgeResult> {
-  const startedAt = Date.now()
-  if (!env.DB) {
-    slog('error', 'cron.purge.no_db', {})
-    return { ok: false, reason: 'no_db' }
-  }
-  const cutoff = purgeCutoffDate(new Date(), 2)
-  try {
-    await env.DB.prepare('DELETE FROM price_history WHERE date < ?').bind(cutoff).run()
-    const ms = Date.now() - startedAt
-    slog('info', 'cron.purge.ok', { cutoff, ms })
-    return { ok: true, cutoff, ms }
-  } catch (err) {
-    const detail = String(err).slice(0, 300)
-    slog('error', 'cron.purge.failed', { cutoff, err: detail })
-    return { ok: false, reason: 'delete_failed', detail }
-  }
-}
 
 export default app

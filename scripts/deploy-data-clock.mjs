@@ -29,6 +29,27 @@ export async function clockExists(env,fetcher=fetch) {
   return data.result.some(w=>w.id==='espana-util-data-clock')
 }
 
+// Verifica el run que produjo el artefacto seleccionado, no una búsqueda
+// posterior sobre un listado que puede no devolver ese run.
+export async function verificarCIExacto(env,api=githubDataRequest) {
+  const sha=env.VALIDATED_SHA
+  const runId=env.VALIDATED_CI_RUN_ID
+  if (!/^[a-f0-9]{40}$/.test(sha||'') || !/^[1-9][0-9]{0,15}$/.test(runId||'')) throw Error('Identidad del CI no válida')
+  const raiz='/repos/'+DATA_REPOSITORY+'/actions/'
+  const opciones={token:env.GH_TOKEN}
+  const [workflow,run]=await Promise.all([
+    api(raiz+'workflows/ci.yml',opciones),
+    api(raiz+'runs/'+runId,opciones),
+  ])
+  if (!workflow?.id || workflow.path!=='.github/workflows/ci.yml' ||
+    String(run?.id)!==runId || run.workflow_id!==workflow.id ||
+    run.repository?.full_name!==DATA_REPOSITORY || run.head_repository?.full_name!==DATA_REPOSITORY ||
+    run.head_sha!==sha || run.head_branch!=='main' || run.status!=='completed' ||
+    run.conclusion!=='success' || !['push','workflow_run','workflow_dispatch'].includes(run.event)) {
+    throw Error('Falta CI verde del commit exacto (run '+runId+')')
+  }
+}
+
 export async function deployDataClock(env=process.env,io={}) {
   if (env.DATA_CLOCK_ENABLED!=='true' || env.GITHUB_REPOSITORY!==DATA_REPOSITORY || !/^[a-f0-9]{40}$/.test(env.VALIDATED_SHA||'')) throw Error('Despliegue del reloj no autorizado por la configuración')
   const secrets=secretosReloj(env)
@@ -38,8 +59,7 @@ export async function deployDataClock(env=process.env,io={}) {
     if (current.sha!==env.VALIDATED_SHA) throw Error('Main avanzó: no se activa el reloj anterior')
   }
   await assertMain()
-  const ci=await api('/repos/'+DATA_REPOSITORY+'/actions/workflows/ci.yml/runs?branch=main&status=success&head_sha='+env.VALIDATED_SHA+'&per_page=10',{token:env.GH_TOKEN})
-  if (!ci.workflow_runs?.some(r=>r.head_sha===env.VALIDATED_SHA && r.head_branch==='main' && r.conclusion==='success' && ['push','workflow_run','workflow_dispatch'].includes(r.event))) throw Error('Falta CI verde del commit exacto')
+  await verificarCIExacto(env,api)
   const root=resolve(import.meta.dirname,'..'), config=resolve(root,'wrangler.data-clock.jsonc')
   const raw=JSON.parse(readFileSync(config,'utf8'))
   if (raw.name!=='espana-util-data-clock' || raw.workers_dev!==false || raw.preview_urls!==false) throw Error('Destino del reloj no válido')

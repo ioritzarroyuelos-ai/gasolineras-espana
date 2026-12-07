@@ -1,36 +1,34 @@
 name: Incorporación automática de código
 
-# Los datos y las dependencias tienen sus propios robots.
-# No se ejecuta código de la propuesta con el token de la App.
+# workflow_run usa el workflow ya publicado en main. No ejecuta la rama del PR
+# ni descarga artefactos de ella en el trabajo que dispone del token de la App.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: [CI, Security]
+    types: [completed]
 
 permissions:
   contents: read
-  pull-requests: read
 
 concurrency:
-  group: auto-codigo-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: auto-codigo-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
 
 jobs:
   activar:
     if: >-
       github.repository == 'ioritzarroyuelos-ai/gasolineras-espana' &&
-      github.event.pull_request.user.login == github.repository_owner &&
-      github.event.pull_request.author_association == 'OWNER' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.base.ref == 'main' &&
-      !github.event.pull_request.draft &&
-      !startsWith(github.event.pull_request.head.ref, 'datos/')
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      !startsWith(github.event.workflow_run.head_branch, 'datos/')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Leer la acción del commit protegido
+      - name: Leer únicamente la acción de la rama protegida
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
 
       - name: Obtener la identidad temporal del repositorio
@@ -40,24 +38,30 @@ jobs:
           client-id: ${{ vars.DATA_APP_CLIENT_ID }}
           private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
 
-      - name: Activar squash cuando se cumplan los controles de main
+      - name: Armar la fusión interna; GitHub espera todos los controles obligatorios
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          PR: ${{ github.event.pull_request.number }}
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          [[ "$PR" =~ ^[0-9]+$ && "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
-          propuesta=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
-          if ! jq -e --arg sha "$EXPECTED_SHA" --arg repo "$GITHUB_REPOSITORY" --arg owner "$OWNER" '
-            .state == "open" and (.draft | not)
-            and .user.login == $owner and .author_association == "OWNER"
-            and .head.repo.full_name == $repo and .head.sha == $sha
-            and (.head.ref | startswith("datos/") | not)
-            and .base.repo.full_name == $repo and .base.ref == "main"
-          ' <<< "$propuesta" > /dev/null; then
-            echo "La propuesta cambió o no es elegible; no se activa la fusión."
-            exit 0
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ && -n "$HEAD_BRANCH" ]]
+          propuestas=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f base=main -f "head=$OWNER:$HEAD_BRANCH" -F per_page=100)
+          propuesta=$(jq -ce --arg sha "$EXPECTED_SHA" --arg repo "$GITHUB_REPOSITORY" --arg owner "$OWNER" '
+            map(select(.state=="open" and (.draft|not)
+              and .head.repo.full_name==$repo and .head.sha==$sha
+              and .base.repo.full_name==$repo and .base.ref=="main"
+              and ((.user.login==$owner and .author_association=="OWNER")
+                or (.user.login=="dependabot[bot]" and .user.id==49699333 and (.head.ref|startswith("dependabot/"))))))
+            | if length==1 then .[0] else empty end
+          ' <<< "$propuestas") || { echo "No hay una propuesta interna elegible para este commit."; exit 0; }
+          PR=$(jq -er '.number' <<< "$propuesta")
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          if [[ $(jq -r '.user.login' <<< "$propuesta") == 'dependabot[bot]' ]]; then
+            commits=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/commits?per_page=100")
+            jq -e --arg sha "$EXPECTED_SHA" 'add | length>0 and .[-1].sha==$sha
+              and all(.[]; .author.login=="dependabot[bot]" and .author.id==49699333 and .commit.verification.verified==true)' <<< "$commits" > /dev/null ||
+              { echo 'No se pudo verificar la autoría firmada de Dependabot.'; exit 0; }
           fi
           gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$EXPECTED_SHA"

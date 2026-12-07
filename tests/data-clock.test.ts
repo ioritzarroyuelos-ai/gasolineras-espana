@@ -140,15 +140,38 @@ describe('límites de API y reintentos',()=>{
 })
 
 describe('publicación protegida del reloj',()=>{
+  const runId='47888663749'
+  const workflowId=262866815
+  const fixture={
+    id:Number(runId),workflow_id:workflowId,repository:{full_name:DATA_REPOSITORY},
+    head_repository:{full_name:DATA_REPOSITORY},head_sha:sha,head_branch:'main',
+    event:'push',status:'completed',conclusion:'success',
+  }
+  const responder=(path:string,cambio:Partial<typeof fixture>={})=>{
+    if(path.endsWith('/actions/workflows/ci.yml')) return {id:workflowId,path:'.github/workflows/ci.yml'}
+    if(path.endsWith('/actions/runs/'+runId)) return {...fixture,...cambio}
+    throw Error('Se esperaba el run exacto, no una lista: '+path)
+  }
+  it.each([
+    {workflow_id:1},{id:1},{head_sha:'b'.repeat(40)},{head_branch:'preview'},{event:'pull_request'},
+    {conclusion:'failure'},{status:'in_progress'},{head_repository:{full_name:'otro/fork'}},
+  ])('no toca Cloudflare si el run no cumple los controles: %o',async cambio=>{
+    const run=vi.fn()
+    const exists=vi.fn()
+    const request=async(path:string)=>path.includes('/commits/')?{sha}:responder(path,cambio)
+    await expect(deployDataClock({...env(),DATA_CLOCK_ENABLED:'true',GITHUB_REPOSITORY:DATA_REPOSITORY,VALIDATED_SHA:sha,VALIDATED_CI_RUN_ID:runId,GH_TOKEN:'test'},{request,run,exists})).rejects.toThrow(/Falta CI verde/)
+    expect(exists).not.toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
+  })
   it('sólo transporta la clave por stdin entre instalación sincron y activación',async()=>{
     const calls:any[]=[]
-    const request=async(path:string)=>path.includes('/commits/')?{sha}:{workflow_runs:[{head_sha:sha,head_branch:'main',event:'push',conclusion:'success'}]}
+    const request=async(path:string)=>path.includes('/commits/')?{sha}:responder(path)
     const run=(executable:string,args:string[],options:any)=>{
       calls.push({executable,args,options})
       if(calls.length===1){const config=readFileSync(args.at(-1),'utf8');expect(config).not.toContain('PRIVATE KEY');expect(JSON.parse(config).triggers.crons).toEqual([])}
       return {status:0}
     }
-    await deployDataClock({...env(),DATA_APP_PRIVATE_KEY:pkcs1,DATA_CLOCK_ENABLED:'true',GITHUB_REPOSITORY:DATA_REPOSITORY,VALIDATED_SHA:sha,GH_TOKEN:'test'},{request,run,exists:async()=>false})
+    await deployDataClock({...env(),DATA_APP_PRIVATE_KEY:pkcs1,DATA_CLOCK_ENABLED:'true',GITHUB_REPOSITORY:DATA_REPOSITORY,VALIDATED_SHA:sha,VALIDATED_CI_RUN_ID:runId,GH_TOKEN:'test'},{request,run,exists:async()=>false})
     expect(calls.map(c=>c.args[1])).toEqual(['deploy','secret','deploy'])
     for(const c of calls){expect(c.args.join(' ')).not.toContain('PRIVATE KEY');expect(c.options.env.DATA_APP_PRIVATE_KEY).toBeUndefined();expect(c.options.env.GH_TOKEN).toBeUndefined();expect(c.options.env.WRANGLER_WRITE_LOGS).toBe('false')}
     expect(calls[0].options.input).toBeUndefined();expect(calls[2].options.input).toBeUndefined()
@@ -156,21 +179,21 @@ describe('publicación protegida del reloj',()=>{
   })
   it('no tocaCloudflare si no coincideCI o main',async()=>{
     const run=vi.fn()
-    await expect(deployDataClock({...env(),DATA_CLOCK_ENABLED:'true',GITHUB_REPOSITORY:DATA_REPOSITORY,VALIDATED_SHA:sha,GH_TOKEN:'test'},{request:async()=>({sha:'b'.repeat(40)}),run})).rejects.toThrow(/Main/)
+    await expect(deployDataClock({...env(),DATA_CLOCK_ENABLED:'true',GITHUB_REPOSITORY:DATA_REPOSITORY,VALIDATED_SHA:sha,VALIDATED_CI_RUN_ID:runId,GH_TOKEN:'test'},{request:async()=>({sha:'b'.repeat(40)}),run})).rejects.toThrow(/Main/)
     expect(run).not.toHaveBeenCalled()
   })
   it('no activa cron si main avanza después de preparar secretos',async()=>{
     let mainReads=0
-    const request=async(path:string)=>path.includes('/commits/')?{sha:++mainReads===1?sha:'b'.repeat(40)}:{workflow_runs:[{head_sha:sha,head_branch:'main',event:'push',conclusion:'success'}]}
+    const request=async(path:string)=>path.includes('/commits/')?{sha:++mainReads===1?sha:'b'.repeat(40)}:responder(path)
     const run=vi.fn(()=>({status:0}))
-    await expect(deployDataClock({...env(),DATA_CLOCK_ENABLED:'true',GITHUB_REPOSITORY:DATA_REPOSITORY,VALIDATED_SHA:sha,GH_TOKEN:'test'},{request,run,exists:async()=>false})).rejects.toThrow(/Main/)
+    await expect(deployDataClock({...env(),DATA_CLOCK_ENABLED:'true',GITHUB_REPOSITORY:DATA_REPOSITORY,VALIDATED_SHA:sha,VALIDATED_CI_RUN_ID:runId,GH_TOKEN:'test'},{request,run,exists:async()=>false})).rejects.toThrow(/Main/)
     expect(run).toHaveBeenCalledTimes(2)
   })
   it('conserva el cron existente si main avanza durante la actualización',async()=>{
     let mainReads=0
-    const request=async(path:string)=>path.includes('/commits/')?{sha:++mainReads===1?sha:'b'.repeat(40)}:{workflow_runs:[{head_sha:sha,head_branch:'main',event:'push',conclusion:'success'}]}
+    const request=async(path:string)=>path.includes('/commits/')?{sha:++mainReads===1?sha:'b'.repeat(40)}:responder(path)
     const run=vi.fn(()=>({status:0}))
-    await expect(deployDataClock({...env(),DATA_CLOCK_ENABLED:'true',GITHUB_REPOSITORY:DATA_REPOSITORY,VALIDATED_SHA:sha,GH_TOKEN:'test'},{request,run,exists:async()=>true})).rejects.toThrow(/Main/)
+    await expect(deployDataClock({...env(),DATA_CLOCK_ENABLED:'true',GITHUB_REPOSITORY:DATA_REPOSITORY,VALIDATED_SHA:sha,VALIDATED_CI_RUN_ID:runId,GH_TOKEN:'test'},{request,run,exists:async()=>true})).rejects.toThrow(/Main/)
     expect(run).toHaveBeenCalledTimes(1)
     expect((run.mock.calls[0] as any)[1].slice(1,3)).toEqual(['secret','bulk'])
   })

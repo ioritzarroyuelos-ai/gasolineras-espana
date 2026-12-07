@@ -1,0 +1,63 @@
+name: Incorporación automática de código
+
+# Los datos y las dependencias tienen sus propios robots.
+# No se ejecuta código de la propuesta con el token de la App.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: auto-codigo-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  activar:
+    if: >-
+      github.repository == 'ioritzarroyuelos-ai/gasolineras-espana' &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.event.pull_request.author_association == 'OWNER' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft &&
+      !startsWith(github.event.pull_request.head.ref, 'datos/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Leer la acción del commit protegido
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Obtener la identidad temporal del repositorio
+        id: app
+        uses: ./.github/actions/data-token
+        with:
+          client-id: ${{ vars.DATA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
+
+      - name: Activar squash cuando se cumplan los controles de main
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.number }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ && "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          propuesta=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          if ! jq -e --arg sha "$EXPECTED_SHA" --arg repo "$GITHUB_REPOSITORY" --arg owner "$OWNER" '
+            .state == "open" and (.draft | not)
+            and .user.login == $owner and .author_association == "OWNER"
+            and .head.repo.full_name == $repo and .head.sha == $sha
+            and (.head.ref | startswith("datos/") | not)
+            and .base.repo.full_name == $repo and .base.ref == "main"
+          ' <<< "$propuesta" > /dev/null; then
+            echo "La propuesta cambió o no es elegible; no se activa la fusión."
+            exit 0
+          fi
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$EXPECTED_SHA"

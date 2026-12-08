@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { previewAPI, reconcile } from './cleanup-preview.mjs'
+import { cleanupApply, previewAPI, reconcile } from './cleanup-preview.mjs'
 
 const repo = 'ioritzarroyuelos-ai/gasolineras-espana'
 const now = Date.parse('2026-12-08T10:00:00Z')
@@ -95,6 +95,20 @@ const env = {
   CLOUDFLARE_API_TOKEN: 'test-cloudflare',
   CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
 }
+
+test('only scheduled runs and trusted main pushes can apply; manual inventory still works', () => {
+  for (const event of ['schedule', 'push']) {
+    assert.equal(cleanupApply(event, ['--apply']), true)
+    assert.doesNotThrow(() => previewAPI({ env: { ...env, GITHUB_EVENT_NAME: event } }))
+  }
+  assert.equal(cleanupApply('workflow_dispatch', []), false)
+  assert.doesNotThrow(() => previewAPI({ env: { ...env, GITHUB_EVENT_NAME: 'workflow_dispatch' } }))
+  for (const event of ['workflow_dispatch', 'pull_request', 'pull_request_target']) {
+    assert.throws(() => cleanupApply(event, ['--apply']), /solo permite inventario/)
+  }
+  assert.throws(() => previewAPI({ env: { ...env, GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/another' } }), /inválido/)
+  assert.throws(() => previewAPI({ env: { ...env, GITHUB_EVENT_NAME: 'push', GITHUB_REPOSITORY: 'someone/fork' } }), /inválido/)
+})
 
 test('unknown repos, non-main refs, PR events and missing credentials fail closed', () => {
   for (const extra of [

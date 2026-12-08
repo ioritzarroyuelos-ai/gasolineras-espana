@@ -4,6 +4,7 @@ const repo = 'ioritzarroyuelos-ai/gasolineras-espana'
 const prefix = /^espana-util-guardias-pr-([1-9][0-9]{0,8})$/
 const maxRemovals = 10
 const graceMs = 60 * 60 * 1000
+const automaticEvents = new Set(['schedule', 'push'])
 
 function olderThan(timestamp, cutoff) {
   return typeof timestamp === 'string' && Date.parse(timestamp) <= cutoff
@@ -58,10 +59,17 @@ export async function reconcile({ list, getPR, remove, apply = false, now = Date
   return result
 }
 
+export function cleanupApply(event, args) {
+  if (args.length > 1 || (args[0] && args[0] !== '--apply')) throw new Error('Argumentos de limpieza inválidos')
+  const apply = args[0] === '--apply'
+  if (apply && !automaticEvents.has(event)) throw new Error('La ejecución manual solo permite inventario')
+  return apply
+}
+
 export function previewAPI({ env, fetcher = fetch }) {
   const { GITHUB_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID } = env
   if (env.GITHUB_REPOSITORY !== repo || env.GITHUB_REF !== 'refs/heads/main' ||
-      !['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) ||
+      (!automaticEvents.has(env.GITHUB_EVENT_NAME) && env.GITHUB_EVENT_NAME !== 'workflow_dispatch') ||
       !/^[a-f0-9]{32}$/.test(CLOUDFLARE_ACCOUNT_ID ?? '') || !GITHUB_TOKEN || !CLOUDFLARE_API_TOKEN) {
     throw new Error('Contexto de limpieza inválido')
   }
@@ -104,10 +112,7 @@ export function previewAPI({ env, fetcher = fetch }) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2)
-  if (args.length > 1 || (args[0] && args[0] !== '--apply')) throw new Error('Argumentos de limpieza inválidos')
-  const apply = args[0] === '--apply'
-  if (apply && process.env.GITHUB_EVENT_NAME !== 'schedule') throw new Error('La ejecución manual solo permite inventario')
+  const apply = cleanupApply(process.env.GITHUB_EVENT_NAME, process.argv.slice(2))
   const result = await reconcile({ ...previewAPI({ env: process.env }), apply })
   console.log(JSON.stringify(result))
 }

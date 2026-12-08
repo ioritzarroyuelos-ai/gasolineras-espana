@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Leer únicamente la acción de la rama protegida
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false

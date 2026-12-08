@@ -136,7 +136,7 @@ test('distinguishes confirmed idempotence from forbidden and incorrect 404 respo
 test('incomplete listing fails and unknown GitHub proposal is preserved', async () => {
   const api = previewAPI({
     env,
-    fetcher: async url => url.includes('github.com')
+    fetcher: async url => new URL(url).hostname === 'api.github.com'
       ? new Response(null, { status: 404 })
       : Response.json({ success: true, result: [worker(1)], result_info: { total_pages: 2 } }),
   })

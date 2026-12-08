@@ -41,6 +41,9 @@ jobs:
       - name: Tests (Vitest)
         run: npm test -- --reporter=verbose
 
+      - name: Tests de limpieza de previews
+        run: node --test scripts/cleanup-preview.test.mjs
+
       - name: Generate PNG icons
         run: npm run icons
 

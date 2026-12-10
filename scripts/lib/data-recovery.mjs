@@ -63,9 +63,17 @@ export function necesitaRecuperacion(job, manifest, runs, now = Date.now()) {
     const due=started(last)<slot
     return {retry:due,reason:due?'Horario UTC pendiente: '+new Date(slot).toISOString():'El último horario UTC ya está cubierto'}
   }
-  const minimum = job.kind==='deportes' ? 1 : failed || stale ? 4 : job.intervalHours
-  // Unos segundos de cola no deben hacer perder un pulso entero de15min.
-  // Los reintentos no deportivos mantienen4h estrictas; Retry-After es aparte.
+  // En precios, dos oportunidades tempranas protegen la ventana de frescura.
+  // Una caída larga vuelve a la pausa de cuatro horas; no se consulta al
+  // Ministerio en cada pulso. Solo cuentan ejecuciones fallidas.
+  let fuelFailureHours
+  if (job.kind === 'prices' && last.conclusion === 'failure') {
+    const firstNonFailure = effective.findIndex(r => r.conclusion !== 'failure')
+    const failures = firstNonFailure < 0 ? effective.length : firstNonFailure
+    fuelFailureHours = failures === 1 ? 1 : failures === 2 ? 2 : 4
+  }
+  const minimum = fuelFailureHours ?? (job.kind === 'deportes' ? 1 : failed || stale ? 4 : job.intervalHours)
+  // Los reintentos por error mantienen estricta su pausa mínima.
   const tolerance = job.kind==='deportes' || (!failed && !stale) ? 1/60 : 0
   if (age < minimum-tolerance) return {retry:false,reason:'Se respeta el intervalo de '+minimum+' horas desde el último inicio'}
   return {retry:true,reason:failed?'Reintento limitado tras fallo':stale?'Hay copias publicadas pendientes de renovar':'Se ha cumplido la cadencia de '+job.intervalHours+' horas'}

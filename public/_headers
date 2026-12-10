@@ -15,3 +15,14 @@
 /sw.js
   Cache-Control: no-cache
   Service-Worker-Allowed: /
+
+# Respaldo HTML estático de Pages. El Worker mantiene sus propias cabeceras.
+/
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff
+/gasolineras/
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff
+/status
+  Cache-Control: no-store
+  X-Content-Type-Options: nosniff

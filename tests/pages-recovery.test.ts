@@ -27,14 +27,21 @@ describe('rutas dinámicas de Pages', () => {
 describe('respaldo al agotar funciones de Pages', () => {
   it('genera portada, Gasolineras y Estado con fecha real y el enlace oficial', () => {
     const files = pagesFallbackFiles({ ministryDate: '09/12/2026 8:03:58' })
-    expect(files.map(f => f.file)).toEqual(['index.html', 'gasolineras/index.html', 'status.html'])
-    for (const { content } of files) {
+    expect(files.map(f => f.file)).toEqual(['index.html', 'gasolineras/index.html', 'status.html', '404.html'])
+    for (const { content } of files.slice(0, 3)) {
       expect(content).toContain('9 de diciembre de 2026')
       expect(content).toContain('8:03')
       expect(content).toContain('Puede estar desactualizada')
       expect(content).toContain('https://geoportalgasolineras.es/')
       expect(content).not.toContain('<script')
     }
+  })
+
+  it('entrega un 404 propio para que una API ausente no reciba la portada con 200', () => {
+    const page = pagesFallbackFiles(null).find(f => f.file === '404.html')
+    expect(page?.content).toContain('Página no disponible')
+    expect(page?.content).toContain('content="noindex"')
+    expect(page?.content).not.toContain('Estás viendo la versión básica')
   })
 
   it('no inventa una fecha si falta o no es válida', () => {

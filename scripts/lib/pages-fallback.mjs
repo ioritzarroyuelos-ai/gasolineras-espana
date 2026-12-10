@@ -12,7 +12,7 @@ export function pagesFallbackFiles(meta) {
   const date = Number.isFinite(timestamp) ? new Intl.DateTimeFormat('es-ES', {
     timeZone: 'Europe/Madrid', dateStyle: 'long', timeStyle: 'short',
   }).format(timestamp) : null
-  return pages.map(([file, url, title]) => ({
+  const files = pages.map(([file, url, title]) => ({
     file,
     content: `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,4 +24,15 @@ export function pagesFallbackFiles(meta) {
 <ul><li><a href="${FUEL_PORTAL}">Consultar precios en el Geoportal oficial</a></li><li><a href="/data/snapshot-meta.json">Ver la fecha de los datos publicados</a></li><li><a href="/">Volver a la portada</a></li></ul>
 </main></body></html>\n`,
   }))
+  // Sin un 404 propio, Pages interpreta index.html como una SPA y sirve
+  // su portada con HTTP 200 incluso al pedir una API no disponible.
+  files.push({
+    file: '404.html',
+    content: `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Página no disponible · España Útil</title>
+</head><body><main><h1>Página no disponible</h1><p>Esta dirección no está disponible en este momento.</p>
+<p><a href="/">Volver a la portada de España Útil</a></p></main></body></html>\n`,
+  })
+  return files
 }

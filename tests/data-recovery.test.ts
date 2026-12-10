@@ -60,10 +60,29 @@ describe('cadencia única entre dos relojes',()=>{
     expect(necesitaRecuperacion(j,freshManifest(j),[r],now).retry).toBe(true)
     expect(necesitaRecuperacion(j,freshManifest(j),[{...r,run_started_at:new Date(now-30*60000).toISOString()}],now).retry).toBe(false)
   })
-  it.each(['prices','chargers','guardias','tiempo','itv','politica','servicios','transporte','servicios-publicos','aparcamientos'])('limita reintentos de %s a4h',kind=>{
+  it.each(['chargers','guardias','tiempo','itv','politica','servicios','transporte','servicios-publicos','aparcamientos'])('limita reintentos de %s a4h',kind=>{
     const j=lookup(kind)
     expect(necesitaRecuperacion(j,freshManifest(j),[completed(3.99,'failure')],now).retry).toBe(false)
     expect(necesitaRecuperacion(j,freshManifest(j),[completed(4,'failure')],now).retry).toBe(true)
+  })
+  it.each([[1, 1], [2, 2], [3, 4], [6, 4]])('precios: %s fallos seguidos esperan %s horas sin duplicar la descarga', (failureCount, hours) => {
+    const j = lookup('prices')
+    const runs = Array.from({length: failureCount}, (_, i) => completed(hours + 4 * i, 'failure'))
+    runs.push({ ...completed(0.1), event: 'schedule' })
+    expect(necesitaRecuperacion(j, freshManifest(j), runs, now - 1).retry).toBe(false)
+    expect(necesitaRecuperacion(j, freshManifest(j), runs, now).retry).toBe(true)
+    expect(necesitaRecuperacion(j, freshManifest(j), [...runs, { ...completed(0), status: 'queued' }], now).retry).toBe(false)
+  })
+  it('precios: 96 pulsos no insisten más de ocho veces durante una caída de un día', () => {
+    const j = lookup('prices')
+    const runs: ReturnType<typeof completed>[] = []
+    for (let n = 0; n < 96; n++) {
+      const t = now + n * 15 * 60_000
+      if (necesitaRecuperacion(j, { services: [] }, runs, t).retry) {
+        runs.push({ ...completed(0, 'failure'), run_started_at: new Date(t).toISOString() })
+      }
+    }
+    expect(runs).toHaveLength(8)
   })
   it('mantiene deportes horario aun con una fuente pendiente',()=>{
     const j=lookup('deportes')

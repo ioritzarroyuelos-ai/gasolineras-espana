@@ -8,51 +8,26 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { construyeObservatorio } from './lib/observatorio-precalculo.mjs'
 import { construyeGasolineras } from './lib/gasolineras-precalculo.mjs'
-import { buildFuelTrends } from './lib/fuel-trends.mjs'
+import { buildFuelTrends, sourceTime } from './lib/fuel-trends.mjs'
+import { fetchFuelSnapshot } from './lib/fetch-fuel-snapshot.mjs'
 import { preparaComparacionPrecios, guardaComparacionPrecios } from './lib/precios-comparacion-disco.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(__dirname, '..')
 const DATA_DIR = process.env.PRICES_DATA_DIR ? resolve(process.env.PRICES_DATA_DIR) : resolve(ROOT, 'public', 'data')
-const STATION_URLS = [
-  'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/',
-  'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/',
-]
-
-async function fetchStationsWithRetry(attempts = 5) {
-  let lastErr
-  for (let i = 1; i <= attempts; i++) {
-    const url = STATION_URLS[(i - 1) % STATION_URLS.length]
-    try {
-      const res = await fetch(url, { headers: { 'Accept': 'application/json' } })
-      if (!res.ok) throw new Error('HTTP ' + res.status)
-      const data = await res.json()
-      const stations = data?.ListaEESSPrecio
-      if (!Array.isArray(stations) || stations.length < 1000) {
-        throw new Error(`Respuesta sospechosa: solo ${stations?.length ?? 0} estaciones`)
-      }
-      return data
-    } catch (e) {
-      lastErr = e
-      console.error(`  intento ${i}/${attempts} (${new URL(url).hostname}) fallo: ${e.message}`)
-      if (i < attempts) await new Promise(r => setTimeout(r, i * 4000))
-    }
-  }
-  throw lastErr
-}
-
 async function main() {
-  console.log('Descargando estaciones del Ministerio...')
-  const all = await fetchStationsWithRetry()
-  const stations = all.ListaEESSPrecio
-  console.log(`  ${stations.length} estaciones recibidas (fecha: ${all.Fecha})`)
-
-  // Leer las dos fotos antes de reemplazar ningún archivo. Una referencia de
-  // abril no se compara con hoy: buildFuelTrends exige fechas reales recientes.
+  // Se lee la captura anterior antes de cualquier escritura. Una respuesta
+  // válida pero más antigua no debe sustituir datos oficiales más recientes.
   function previousJson(name) {
     try { return JSON.parse(readFileSync(resolve(DATA_DIR, name), 'utf8')) } catch { return null }
   }
-  const now = new Date(), previousSnapshot = previousJson('stations.json'), previousMeta = previousJson('snapshot-meta.json')
+  const previousMeta = previousJson('snapshot-meta.json')
+  console.log('Descargando estaciones del Ministerio...')
+  const all = await fetchFuelSnapshot({ previousAt: sourceTime(previousMeta?.ministryDate) })
+  const stations = all.ListaEESSPrecio
+  console.log(`  ${stations.length} estaciones recibidas (fecha: ${all.Fecha})`)
+
+  const now = new Date(), previousSnapshot = previousJson('stations.json')
   const trends = buildFuelTrends(all, {now, previous: previousJson('trends.json'),previousSnapshot,previousMeta})
   const comparisonDir = resolve(DATA_DIR,'precios-comparacion')
   // Se prepara y valida antes de reemplazar la foto general. Ninguna cifra

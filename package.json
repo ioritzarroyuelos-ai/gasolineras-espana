@@ -56,6 +56,9 @@
     "basic-ftp": "^6.2.1",
     "miniflare": {
       "ws": "8.23.0"
+    },
+    "node-html-parser": {
+      "css-select": "7.0.0"
     }
   }
 }

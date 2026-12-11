@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "gtfs-realtime-bindings": "3.0.0",
-    "hono": "^4.13.23",
+    "hono": "^5.0.0",
     "node-html-parser": "^9.0.16",
     "pdf-parse": "^2.4.5",
     "read-excel-file": "^9.3.25",

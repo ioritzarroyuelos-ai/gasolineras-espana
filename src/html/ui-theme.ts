@@ -13,5 +13,6 @@ button,input,select,textarea{border-radius:6px}
 button,input,select,textarea{font:inherit}
 [hidden]{display:none!important}
 :focus-visible{outline:3px solid #0b5563;outline-offset:3px}
+body.dark{--eu-accent:#63c7d6}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 `

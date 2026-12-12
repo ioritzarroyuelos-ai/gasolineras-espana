@@ -1268,6 +1268,7 @@ export function getStyles(nonce: string = ''): string {
     body.dark .hist-toggle { background:#1e293b; border-color:#334155; color:#cbd5e1; }
     body.dark .hist-toggle:hover { background:#334155; }
     body.dark .hist-toggle.active { background:#0b5563; color:#fff; }
+    body.dark .btn-icon { color:#63c7d6; }
     .hist-stats {
       display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:4px;
       margin-top:4px; font-size:10px;

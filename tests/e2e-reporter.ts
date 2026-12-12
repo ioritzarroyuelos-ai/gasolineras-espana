@@ -1,9 +1,10 @@
-// Temporal: titula cada fallo E2E como anotación para diagnosticar sin logs.
+// Temporal: deja los fallos E2E en el resumen del run para diagnosticar sin logs.
+import { appendFileSync } from 'node:fs'
 export default class E2eReporter {
   onTestEnd(test: any, result: any) {
-    if (result.status !== 'passed' && result.status !== 'skipped') {
-      const msg = String(result.errors?.[0]?.message || '').replace(/\s+/g, ' ').slice(0, 300)
-      console.log('::error title=E2EFAIL ' + test.location.file.split('/').pop() + '::' + test.title + ' | ' + msg)
+    if (result.status !== 'passed' && result.status !== 'skipped' && process.env.GITHUB_STEP_SUMMARY) {
+      const msg = String(result.errors?.[0]?.message || '').replace(/\s+/g, ' ').slice(0, 500)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, '- E2EFAIL ' + test.location.file.split('/').pop() + ' :: ' + test.title + ' | ' + msg + '\n')
     }
   }
 }

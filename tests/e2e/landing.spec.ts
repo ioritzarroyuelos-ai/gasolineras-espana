@@ -43,6 +43,29 @@ test.describe('Portada España Útil (/)', () => {
     await expect(page).toHaveURL(/\/tiempo\/?$/)
   })
 
+  test('móvil: sin navegación superior duplicada, buscador limpio y barra inferior con área segura', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/')
+    // La barra inferior cubre el acceso rápido; la fila superior sobra en móvil.
+    await expect(page.locator('.masthead:not(.masthead--compact) .mh-nav')).toBeHidden()
+    await expect(page.locator('.mh-bottom')).toBeVisible()
+    await expect(page.locator('.mh-bottom a')).toHaveCount(5)
+    // Una sola etiqueta «Tu municipio» visible: la del buscador.
+    await expect(page.locator('[data-municipio-default]')).toBeHidden()
+    const label = page.locator('#municipio-form label')
+    await expect(label).toBeVisible()
+    const labelBox = await label.boundingBox()
+    const inputBox = await page.locator('#municipio-busqueda').boundingBox()
+    expect(labelBox).not.toBeNull()
+    expect(inputBox).not.toBeNull()
+    expect(labelBox!.y + labelBox!.height).toBeLessThanOrEqual(inputBox!.y + 1)
+    // La barra inferior no tapa el final: el cuerpo reserva su altura.
+    const barBox = await page.locator('.mh-bottom').boundingBox()
+    const bodyPadding = await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom))
+    expect(barBox).not.toBeNull()
+    expect(bodyPadding).toBeGreaterThanOrEqual(barBox!.height)
+  })
+
   test('shortcut PWA viejo (/?action=cheapest) redirige a /gasolineras/mapa', async ({ page }) => {
     // El 301 lo sigue el navegador automáticamente. Comprobamos la URL final.
     const res = await page.goto('/?action=cheapest')

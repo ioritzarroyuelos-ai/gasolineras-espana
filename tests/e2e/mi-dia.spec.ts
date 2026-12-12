@@ -182,7 +182,13 @@ test('portada, panel y ajustes caben en móvil y conservan contraste, foco y CSP
     for (const ruta of ['/', '/mi-dia']) {
       const respuesta = await page.goto(ruta)
       expect(respuesta?.headers()['content-security-policy']).not.toContain('unsafe-inline')
-      await expect(page.locator('.mh-nav a[href="/mi-dia"]')).toBeVisible()
+      if (width <= 650) {
+        // En móvil manda la barra inferior; la fila superior duplicada se oculta.
+        await expect(page.locator('.mh-nav')).toBeHidden()
+        await expect(page.locator('.mh-bottom a[href="/servicios/"]')).toBeVisible()
+      } else {
+        await expect(page.locator('.mh-nav a[href="/mi-dia"]')).toBeVisible()
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth), ruta + ' a ' + width).toBe(width)
       expect(await page.locator('[style]').count()).toBe(0)
       expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([])

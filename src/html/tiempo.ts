@@ -19,24 +19,24 @@ h1,h2{font-family:var(--eu-font);line-height:1.12;margin:0}
 h1{font-size:clamp(1.8rem,5vw,3rem)}h2{font-size:clamp(1.4rem,3vw,1.85rem);margin-bottom:.65rem}
 a{color:var(--green);text-underline-offset:3px} :focus-visible{outline:3px solid #1462a1;outline-offset:3px}
 .sub,.fuente,.aviso-meta{color:var(--muted);font-size:.89rem}.sub{margin:.25rem 0 1rem}.fuente{margin:.8rem 0 0}
-.seccion{margin-top:1.65rem}.panel{background:var(--eu-surface);border:1px solid var(--eu-line);border-radius:24px;padding:clamp(1rem,3vw,1.6rem)}
-.hoy{background:linear-gradient(135deg,#173f34,#356b4b);color:#f4f9ef;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem 1rem;align-items:center}
-.hoy h2{color:#f4f9ef;font:600 1rem/1.4 var(--eu-font);margin:0}.hoy .cielo{color:#f4f9ef;font:650 clamp(1.6rem,4vw,2.5rem)/1.18 var(--eu-font);margin:.2rem 0 .65rem}
-.temperaturas{display:flex;gap:1.5rem;flex-wrap:wrap}.temperaturas span{display:grid;font-size:.85rem;color:#dbecde}
+.seccion{margin-top:1.65rem}.panel{background:var(--eu-surface);border:1px solid var(--eu-line);border-radius:6px;padding:clamp(1rem,3vw,1.6rem)}
+.hoy{background:linear-gradient(135deg,#0d2b33,#0b5563);color:#eef1f2;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem 1rem;align-items:center}
+.hoy h2{color:#eef1f2;font:600 1rem/1.4 var(--eu-font);margin:0}.hoy .cielo{color:#eef1f2;font:650 clamp(1.6rem,4vw,2.5rem)/1.18 var(--eu-font);margin:.2rem 0 .65rem}
+.temperaturas{display:flex;gap:1.5rem;flex-wrap:wrap}.temperaturas span{display:grid;font-size:.85rem;color:#d7e3e4}
 .temperaturas b{color:#fff;font-size:clamp(1.75rem,4vw,2.6rem);line-height:1.1;font-variant-numeric:tabular-nums}
 .icono-hoy{font-size:clamp(2.5rem,7vw,4.5rem);line-height:1}
-.condiciones{grid-column:1/-1;margin:.65rem 0 0;color:#dbecde}
-.aviso-zona{margin:1rem 0;border-left:4px solid #98aa9a;padding:.55rem .85rem;background:#f1f4ef}
+.condiciones{grid-column:1/-1;margin:.65rem 0 0;color:#d7e3e4}
+.aviso-zona{margin:1rem 0;border-left:4px solid #93a9ae;padding:.55rem .85rem;background:#eef1f2}
 .aviso-zona p,.aviso-activo p{margin:.25rem 0}.aviso-activo{padding:.7rem .9rem;margin:.5rem 0;border-left:5px solid #ac780a;background:#fff7db}
 .aviso-naranja{border-color:#a94a09;background:#fff0df}.aviso-rojo{border-color:#b72e24;background:#fff0ed}
 .aviso-zona a,.aviso-activo a{display:inline-block;padding:.25rem 0}
-.dias{list-style:none;padding:8px 20px;margin:0;background:var(--eu-surface);border:1px solid var(--rule);border-radius:22px}
+.dias{list-style:none;padding:8px 20px;margin:0;background:var(--eu-surface);border:1px solid var(--rule);border-radius:6px}
 .dia{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(8rem,1.45fr) minmax(12rem,1.3fr);gap:.4rem 1rem;align-items:center;padding:.65rem .1rem;border-bottom:1px solid var(--rule)}
 .dia .medidas{font-size:.9rem;color:var(--muted)}.dia small{display:block}
 .lluvia{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0;margin:.7rem 0}.lluvia li{background:#edf3f6;border-radius:8px;padding:.45rem .7rem;font-size:.9rem}
 .horas{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.horas th,.horas td{padding:.45rem .6rem;text-align:right;border-bottom:1px solid var(--rule)}.horas th:first-child,.horas td:first-child{text-align:left}.horas thead{background:#edf3ef}.cielo-hora{display:block;color:var(--muted);font-weight:400}
 details>summary{cursor:pointer;color:var(--green);font-weight:650;padding:.65rem 0;min-height:44px}.cambio{margin-top:1.5rem}.cambio summary{width:fit-content}
-.lista ul{list-style:none;display:flex;flex-wrap:wrap;gap:.4rem;padding:0}.lista a{display:inline-flex;align-items:center;min-height:44px;padding:.4rem .75rem;border:1px solid var(--rule);border-radius:12px;background:white;text-decoration:none}
+.lista ul{list-style:none;display:flex;flex-wrap:wrap;gap:.4rem;padding:0}.lista a{display:inline-flex;align-items:center;min-height:44px;padding:.4rem .75rem;border:1px solid var(--rule);border-radius:6px;background:white;text-decoration:none}
 footer{border-top:1px solid var(--rule);margin-top:2rem;padding:1.15rem;text-align:center;font-size:.88rem}
 @media(max-width:600px){.dia{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dia .medidas{grid-column:1/-1}.horas th,.horas td{padding:.45rem .25rem}.icono-hoy{align-self:start}.hoy{gap:.25rem .4rem}}
 `
@@ -51,7 +51,7 @@ function envoltorio(m: Meta, cuerpo: string): string {
     + '<meta name="description" content="' + esc(m.desc) + '" />'
     + '<link rel="canonical" href="' + esc(m.canonical) + '" />'
     + (m.noindex ? '<meta name="robots" content="noindex,follow" />' : '<meta name="robots" content="index,follow,max-image-preview:large" />')
-    + '<meta name="theme-color" content="#16a34a" />'
+    + '<meta name="theme-color" content="#0b5563" />'
     + '<meta property="og:title" content="' + esc(m.title) + '" />'
     + '<meta property="og:description" content="' + esc(m.desc) + '" />'
     + '<meta property="og:type" content="website" />'

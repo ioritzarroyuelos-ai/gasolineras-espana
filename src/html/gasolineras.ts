@@ -109,7 +109,7 @@ export function buildGasolinerasLanding(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#137954" />
+  <meta name="theme-color" content="#0b5563" />
 
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(desc)}" />
@@ -151,13 +151,13 @@ export function buildGasolinerasLanding(
     h1 { font-size:clamp(30px,4.5vw,48px); line-height:1.12; margin:8px 0 6px; }
     h2 { font-size:19px; margin:30px 0 12px; }
     .lead { color:var(--c-muted); margin:0 0 22px; font-size:17px; }
-    .search { position:relative; background:var(--eu-surface); border:1px solid var(--eu-line); border-radius:22px; padding:22px; }
+    .search { position:relative; background:var(--eu-surface); border:1px solid var(--eu-line); border-radius:6px; padding:22px; }
     .search label { display:block; font-weight:600; margin-bottom:6px; font-size:17px; }
     .search input { width:100%; padding:14px 16px; font-size:17px; border:2px solid var(--c-border);
-      border-radius:12px; background:var(--c-surface); color:var(--c-text); }
+      border-radius:6px; background:var(--c-surface); color:var(--c-text); }
     .search input:focus { outline:none; border-color:var(--c-brand); }
     .sugs { list-style:none; margin:6px 0 0; padding:6px; position:absolute; left:0; right:0;
-      background:var(--c-surface); border:1px solid var(--c-border); border-radius:12px;
+      background:var(--c-surface); border:1px solid var(--c-border); border-radius:6px;
       box-shadow:var(--c-shadow); max-height:320px; overflow-y:auto; z-index:10; }
     .sugs li { margin:0; }
     .sugs a, .sugs .sug-msg { display:block; padding:10px 12px; border-radius:8px;
@@ -175,7 +175,7 @@ export function buildGasolinerasLanding(
     .geo-status { color:var(--c-muted); font-size:13px; margin:8px 0 0; }
     .geo-status.err { color:#b91c1c; }
     .precios { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
-    .pcard { border:1px solid var(--c-border); border-radius:22px; padding:22px 20px; background:var(--c-surface); }
+    .pcard { border:1px solid var(--c-border); border-radius:6px; padding:22px 20px; background:var(--c-surface); }
     .pcard-fuel { font-size:13px; color:var(--c-muted); }
     .pcard-avg { font-size:30px; font-weight:700; color:var(--c-brand-dark); margin:2px 0; }
     .pcard-range { font-size:12px; color:var(--c-muted); }

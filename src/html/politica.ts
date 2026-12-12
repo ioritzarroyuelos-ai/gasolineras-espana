@@ -27,13 +27,13 @@ main>section+section{padding-top:clamp(18px,3vw,30px);border-top:1px solid var(-
 .badge{display:inline-block;align-self:flex-start;font-size:13px;margin:4px 0;color:var(--vd)}
 .regional-form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px}
 .regional-form label{display:grid;gap:5px;font-size:14px;min-width:0}
-.regional-form select,.regional-form button{max-width:100%;min-height:44px;border:1px solid #748476;border-radius:12px;font:inherit;padding:8px 12px}
+.regional-form select,.regional-form button{max-width:100%;min-height:44px;border:1px solid #748476;border-radius:6px;font:inherit;padding:8px 12px}
 .regional-form select{background:#fff;color:var(--ink)}.regional-form button{background:var(--vd);color:#fff;font-weight:650;cursor:pointer}
 .grid-el{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:16px}
-.el{position:relative;display:flex;flex-direction:column;gap:7px;padding:24px;background:var(--paper);border:1px solid var(--rule);border-radius:22px;transition:transform .18s ease,box-shadow .18s ease}
+.el{position:relative;display:flex;flex-direction:column;gap:7px;padding:24px;background:var(--paper);border:1px solid var(--rule);border-radius:6px;transition:transform .18s ease,box-shadow .18s ease}
 .el:hover{transform:translateY(-2px);box-shadow:0 10px 24px #17372b0b}.territorios a:hover{background:var(--bg)}.el-name{font-size:21px;font-weight:700}
 .el-fecha{color:var(--mu);font-size:14px}.el .go{margin-top:auto;color:var(--vd);font-size:14px;font-weight:650;text-decoration:none}
-.el .go::after{content:"";position:absolute;inset:0;border-radius:22px}.el .go:focus-visible::after{outline:2px solid var(--vd)}
+.el .go::after{content:"";position:absolute;inset:0;border-radius:6px}.el .go:focus-visible::after{outline:2px solid var(--vd)}
 .el .decreto{position:relative;z-index:1}.decreto{font-size:14px}.el .el-name{margin:0}.el small{color:var(--mu)}
 .nota-sondeos,.pm-source{font-size:14px;color:var(--mu);margin:4px 0 12px}
 .fechas-sondeos{font-size:14px;list-style:none;padding:0;margin:6px 0 12px}.fechas-sondeos li{margin:2px 0}
@@ -43,7 +43,7 @@ main>section+section{padding-top:clamp(18px,3vw,30px);border-top:1px solid var(-
 .breadcrumb{font-size:14px;margin-bottom:12px}
 .referencias{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:8px 0 18px}
 .referencias>span{font-weight:600;font-size:14px}.referencias .opciones{display:inline-flex;flex-wrap:wrap;gap:4px}
-.opciones a{display:inline-flex;align-items:center;min-height:44px;border-radius:12px;border:1px solid var(--rule);padding:7px 12px;font-size:14px;text-decoration:none}
+.opciones a{display:inline-flex;align-items:center;min-height:44px;border-radius:6px;border:1px solid var(--rule);padding:7px 12px;font-size:14px;text-decoration:none}
 .opciones a[aria-current]{background:var(--vd);color:#fff;border-color:var(--vd)}
 .camaras{margin:12px 0}.camaras a{margin-right:4px}
 .paginas{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin:12px 0}
@@ -75,7 +75,7 @@ function envoltorio(m: Meta, cuerpo: string): string {
     + '<title>' + esc(m.title) + '</title>'
     + '<meta name="description" content="' + esc(m.desc) + '" />'
     + '<link rel="canonical" href="' + esc(m.canonical) + '" />'
-    + '<meta name="theme-color" content="#16a34a" />'
+    + '<meta name="theme-color" content="#0b5563" />'
     + '<meta property="og:title" content="' + esc(m.title) + '" />'
     + '<meta property="og:description" content="' + esc(m.desc) + '" />'
     + '<meta property="og:type" content="website" />'

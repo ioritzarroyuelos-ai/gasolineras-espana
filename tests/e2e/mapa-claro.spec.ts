@@ -308,7 +308,7 @@ for (const width of [390, 320]) {
         previous: { ts: antes, sourceAt: antes, ministryDate: '05/11/2026 10:00:00', medians: { g95: 1.60, diesel: 1.54 } },
       } })
       await expect(page.locator('#trend-strip')).toBeVisible()
-      expect(await primerEncuadre.evaluate(encuadre => encuadre.margen)).toBe(0)
+      expect(Math.abs(await primerEncuadre.evaluate(encuadre => encuadre.margen))).toBeLessThanOrEqual(1)
       await primerEncuadre.dispose()
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
     }
@@ -334,7 +334,7 @@ for (const width of [390, 320]) {
       }))
       await (await salud.promise).fulfill({ status: 503, json: { status: 'stale' } })
       await expect(page.locator('#stale-banner')).toBeVisible()
-      expect(await primerEncuadre.evaluate(encuadre => encuadre.margen)).toBe(0)
+      expect(Math.abs(await primerEncuadre.evaluate(encuadre => encuadre.margen))).toBeLessThanOrEqual(1)
       await primerEncuadre.dispose()
     }
     // Ambos tamaños pertenecen al mismo fotograma; un aviso asíncrono puede

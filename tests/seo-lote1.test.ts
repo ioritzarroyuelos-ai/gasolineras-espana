@@ -35,6 +35,6 @@ describe('SEO Lote 1 — builders', () => {
     expect(html).toContain('og:image:width')
     expect(html).toContain('og:image:height')
     expect(html).toContain('twitter:image')
-    expect(html).toContain('content="#137954"') // color del diseño compartido
+    expect(html).toContain('content="#0b5563"') // color del diseño compartido
   })
 })

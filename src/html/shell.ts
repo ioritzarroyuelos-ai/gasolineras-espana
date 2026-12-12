@@ -341,7 +341,7 @@ window.__onTsExpired=function(){ window.__TS_TOKEN__ = ''; };
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#16a34a" />
+  <meta name="theme-color" content="#0b5563" />
   <meta name="color-scheme" content="light dark" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -380,7 +380,7 @@ window.__onTsExpired=function(){ window.__TS_TOKEN__ = ''; };
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png" />
-  <link rel="mask-icon" href="/static/favicon.svg" color="#16a34a" />
+  <link rel="mask-icon" href="/static/favicon.svg" color="#0b5563" />
   <link rel="manifest" href="/manifest.json" />
 
   <!-- Preconnect a hosts criticos: reduce handshake en LCP -->

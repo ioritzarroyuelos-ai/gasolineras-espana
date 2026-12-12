@@ -50,7 +50,7 @@ export function buildFarmaciasPage(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#137954" />
+  <meta name="theme-color" content="#0b5563" />
 
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(desc)}" />
@@ -91,11 +91,11 @@ export function buildFarmaciasPage(
     main { max-width: 840px; margin: 0 auto; padding: 24px 18px 40px; }
     h1 { font-size: clamp(30px,4.5vw,48px); line-height: 1.12; margin: 8px 0 6px; }
     .lead { color: var(--c-muted); margin: 0 0 22px; font-size:17px; }
-    .search { position:relative; background:var(--eu-surface); border:1px solid var(--eu-line); border-radius:22px; padding:22px; }
+    .search { position:relative; background:var(--eu-surface); border:1px solid var(--eu-line); border-radius:6px; padding:22px; }
     .search label { display: block; font-weight: 600; margin-bottom: 6px; font-size:17px; }
     .search-row { display: flex; gap: 6px; }
-    .search button,.retry { font: inherit; padding: 8px 14px; border: 1px solid #166534; border-radius: 10px;
-      font-weight: 600; background: #166534; color: white; cursor: pointer; }
+    .search button,.retry { font: inherit; padding: 8px 14px; border: 1px solid #0b5563; border-radius: 10px;
+      font-weight: 600; background: #0b5563; color: white; cursor: pointer; }
     .retry { background: white; color: var(--c-brand-dark); margin-top: 6px; }
     .search input { width: 100%; min-width: 0; padding: 12px; font-size: 17px; border: 2px solid #697586;
       border-radius: 12px; background: var(--c-surface); color: var(--c-text); }

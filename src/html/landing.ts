@@ -95,7 +95,7 @@ function tarjetaGas(data: LandingData, day: boolean): string {
     + `<p class="eu-muted">${m ? esc(price ? m.gas.count + (m.gas.count === 1 ? ' estación con precios publicados.' : ' estaciones con precios publicados.') : serviciosLocalidad(m)[0].detalle) : 'Compara los precios, filtra por combustible y encuentra tu gasolinera en el mapa.'}</p>`
     + (m ? `<p class="eu-source">${m.gas.ts ? 'Datos del Ministerio · ' + esc(fecha(m.gas.ts)) : 'Consulta la fecha de los precios en el mapa.'}</p>` : g?.fecha ? `<p class="eu-source">Datos del Ministerio: ${esc(g.fecha)}</p>` : '')
     + (day ? '<h3>Tus gasolineras guardadas</h3><div class="eu-favorites" data-dia-gas-favs><p>Abre el mapa y pulsa la estrella de una gasolinera para guardarla.</p></div>' : '')
-    + `<div class="eu-card-foot"><a class="eu-button" href="/gasolineras/mapa">${icono('mapa')} Abrir mapa de gasolineras</a><a href="${esc(m?.gas.url || '/gasolineras/')}">${m ? 'Ver precios en tu zona' : 'Buscar por municipio'} →</a></div></article>`
+    + `<div class="eu-card-foot"><a class="eu-button" href="/gasolineras/mapa">${icono('mapa')} Abrir mapa de gasolineras</a><a href="${esc(m?.gas.url || '/gasolineras/')}">${m ? 'Ver precios en tu zona' : 'Buscar por municipio'} →</a><a href="/cerca?gasolina=1">Mapa de tu zona</a></div></article>`
 }
 function tarjetaDeportes(data: LandingData, day: boolean): string {
   const c = data.deporte, now = Date.now()

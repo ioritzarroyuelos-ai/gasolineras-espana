@@ -49,13 +49,42 @@ export async function sendClockPulse(env, io = {}) {
   }
 }
 
+// El Ministerio no entrega la captura a las IP de los runners de GitHub
+// (timeout/503 desde el 9 dic), pero sí a Cloudflare. Esta ruta la reenvía
+// tal cual, sin parámetros ni parseo: el destino es fijo y la validación
+// completa sigue haciéndola fetch-fuel-snapshot.mjs en el runner.
+const FUEL_UPSTREAMS=[
+  'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/',
+  'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/',
+]
+export async function fuelSnapshot(request,io={}) {
+  if (request.method!=='GET') return new Response('Method not allowed',{status:405,headers:{Allow:'GET'}})
+  const cache=io.cache??(typeof caches!=='undefined'?caches.default:null)
+  const cacheKey=new Request(new URL('/fuel-snapshot',request.url))
+  const cached=cache?await cache.match(cacheKey).catch(()=>null):null
+  if (cached) return cached
+  const fetcher=io.fetch||fetch
+  for (const upstream of FUEL_UPSTREAMS) {
+    let response
+    try { response=await fetcher(upstream,{headers:{Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(60000)}) }
+    catch { continue }
+    if (!response.ok || !response.body) { await response.body?.cancel().catch(()=>{}); continue }
+    const passthrough=new Response(response.body,{status:200,headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=1800'}})
+    if (cache) { const store=cache.put(cacheKey,passthrough.clone()).catch(()=>{}); io.waitUntil?.(store) }
+    return passthrough
+  }
+  return Response.json({ok:false,error:'Ministerio no disponible'},{status:502,headers:{'Cache-Control':'no-store'}})
+}
+
 export default {
   async scheduled(_controller,env) {
     try { const result=await sendClockPulse(env); console.log(JSON.stringify({event:'data-clock',result:result.skipped?'deferred':'delivered',...result})) }
     catch(error) { console.error(JSON.stringify({event:'data-clock',result:'failed',code:error.code||'CLOCK_ERROR',status:error.status||null})); throw Error('No se ha completado el pulso de actualización') }
   },
-  fetch(request) {
-    if (request.method==='GET' && new URL(request.url).pathname==='/health') return Response.json({ok:true,service:'data-clock'},{headers:{'Cache-Control':'no-store'}})
+  fetch(request,env,ctx) {
+    const {pathname}=new URL(request.url)
+    if (request.method==='GET' && pathname==='/health') return Response.json({ok:true,service:'data-clock'},{headers:{'Cache-Control':'no-store'}})
+    if (pathname==='/fuel-snapshot') return fuelSnapshot(request,{waitUntil:promise=>ctx?.waitUntil(promise)})
     return new Response('Not found',{status:404})
   },
 }

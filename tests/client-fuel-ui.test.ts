@@ -76,14 +76,15 @@ describe('reportar precios con su unidad real', () => {
 })
 
 describe('gasolineras: controles públicos y unidades', () => {
-  it('permite abrir favoritas y elegir litros sin sesión, con un solo buscador de zona', () => {
+  it('permite abrir favoritas y elegir litros sin sesión, con el municipio en la cabecera', () => {
     const html = buildPage('', 'https://example.test/gasolineras/mapa', { mapTool: true })
     expect(html).toContain('id="btn-favs-open"')
     expect(html).toContain('id="in-refuel-litres"')
     expect(html).toContain('id="btn-refresh"')
     expect(html).toContain('Solo este municipio')
     expect(html).toContain('También cerca')
-    expect(html).not.toContain('id="municipio-busqueda"')
+    expect(html).toContain('id="municipio-busqueda"')
+    expect(html).toContain('Cambiar municipio')
     expect(html.match(/id="btn-login"/g)).toHaveLength(1)
     expect(html).not.toContain('id="app-header"')
     expect(mastheadHtml('tiempo')).toContain('id="municipio-busqueda"')

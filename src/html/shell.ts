@@ -448,7 +448,7 @@ ${ICON_SPRITE}
 
 <!-- Cabecera y cuenta comunes a todo el portal. Los controles del mapa
      están junto al mapa y los filtros, sin una segunda cabecera. -->
-${mastheadHtml(opts.servicesTool ? 'cerca' : 'gasolineras', { hideMunicipioSearch: true, compact: true })}
+${mastheadHtml(opts.servicesTool ? 'cerca' : 'gasolineras', { compact: true })}
 
 <!-- H1 semantico. En SEO pages (provincia/municipio) el <section class="seo-summary">
      duplica un H1 visible con el mismo texto — acceptable para SEO moderno y da

@@ -1,6 +1,6 @@
 // Paleta y tipografía compartidas. El mapa conserva su propio tema y controles.
 export const PORTAL_TOKENS = `
-:root{--eu-paper:#f5f7f4;--eu-surface:#fff;--eu-ink:#17372b;--eu-muted:#5d7167;--eu-accent:#137954;--eu-line:#d9e4dc;--eu-soft:#edf4ec;--eu-lime:#e2f59b;--eu-amber:#f2b705;--eu-radius:6px;--eu-font:Overpass,"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
+:root{--eu-paper:#eef1f2;--eu-surface:#fff;--eu-ink:#0d2b33;--eu-muted:#4d6269;--eu-accent:#0b5563;--eu-line:#c9d4d7;--eu-soft:#e2ebec;--eu-lime:#f2b705;--eu-amber:#f2b705;--eu-radius:6px;--eu-font:Overpass,"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
 `
 
 export const PORTAL_BASE_CSS = PORTAL_TOKENS + `

@@ -26,6 +26,10 @@ export function mastheadHtml(active: SeccionActiva = null, opts: { hideMunicipio
       + (opts.compact ? '<summary>Cambiar municipio</summary>' : '')
       + '<form id="municipio-form" action="' + (active === 'mi-dia' ? '/mi-dia' : '/') + '" method="get" role="search"><label for="municipio-busqueda">Tu municipio</label> <input id="municipio-busqueda" type="search" name="q" minlength="2" maxlength="70" placeholder="Nombre del municipio" autocomplete="off" required /> <button>Buscar</button></form>'
       + '<ul id="municipio-resultados" aria-label="Sugerencias de municipios"></ul></' + municipioTag + '>')
+    + (opts.compact ? '' : '<nav class="mh-bottom" aria-label="Acceso rápido">'
+      + item('/', 'inicio', 'Hoy') + item('/gasolineras/', 'gasolineras', 'Gasolina')
+      + item('/farmacias/', 'farmacias', 'Farmacia') + item('/cerca', 'cerca', 'Mapa')
+      + '<a href="/servicios/">Todas</a></nav>')
     + '</header>' + cuentaModalHtml()
     + '<script src="/static/cuenta.js?v=' + APP_VERSION + '" defer></script>'
     + '<script src="/static/municipio.js?v=' + APP_VERSION + '" defer></script>'

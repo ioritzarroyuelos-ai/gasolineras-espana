@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs'
 // @ts-expect-error El tsconfig de la aplicación define tipos del Worker.
 import {createRequire} from 'node:module'
 // @ts-expect-error Worker JavaScript sin dependencias de Node.
-import worker,{appJwt,sendClockPulse} from '../workers/data-clock.mjs'
+import worker,{appJwt,sendClockPulse,fuelSnapshot} from '../workers/data-clock.mjs'
 // @ts-expect-error Protocolo compartido Node/Workers.
 import {DATA_REPOSITORY,DATA_REPOSITORY_ID,DATA_APP_BOT_ID,DATA_APP_SLUG,DATA_CLOCK_EVENT,clockPayload,validaPulso} from '../scripts/lib/data-clock-protocol.mjs'
 // @ts-expect-error Cliente compartido Node/Workers.
@@ -72,10 +72,39 @@ describe('pulso autenticado y limitado al repositorio',()=>{
     if(['correcto','fallo-dispatch','cuota-dispatch'].includes(mode)){expect(dispatch?.path).toBe('/repos/'+DATA_REPOSITORY+'/dispatches');expect(dispatch?.options.body).toEqual({event_type:DATA_CLOCK_EVENT,client_payload:clockPayload(client,now)})}
     else expect(dispatch).toBeUndefined()
   })
-  it('HTTP sólo ofrece health de lectura, sin disparador',async()=>{
+  it('HTTP sólo ofrece health y la captura de carburantes, sin disparador',async()=>{
     expect((await worker.fetch(new Request('https://test/health'))).status).toBe(200)
     expect((await worker.fetch(new Request('https://test/health',{method:'POST'}))).status).toBe(404)
     expect((await worker.fetch(new Request('https://test/trigger'))).status).toBe(404)
+    expect((await worker.fetch(new Request('https://test/fuel-snapshot',{method:'POST'}))).status).toBe(405)
+  })
+  it('reenvía la captura oficial sin tocarla y cae al segundo origen si el primero falla',async()=>{
+    const calls:string[]=[]
+    const fetcher=async(url:string)=>{
+      calls.push(url)
+      if(url.includes('energia.'))return new Response('no',{status:503})
+      return new Response('{"Fecha":"12/12/2026 15:06:00"}',{status:200,headers:{'Content-Type':'application/json'}})
+    }
+    const response=await fuelSnapshot(new Request('https://test/fuel-snapshot?url=https://otro.example'),{fetch:fetcher,cache:null})
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('{"Fecha":"12/12/2026 15:06:00"}')
+    expect(response.headers.get('cache-control')).toContain('max-age=1800')
+    expect(calls).toEqual([
+      'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/',
+      'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/',
+    ])
+  })
+  it('sirve la copia en caché sin llamar al Ministerio y da502 limpio si ambos orígenes fallan',async()=>{
+    const cached=new Response('{"cache":true}',{status:200})
+    const cache={match:vi.fn(async()=>cached),put:vi.fn(async()=>{})}
+    const fetcher=vi.fn(async()=>{throw Error('timeout')})
+    expect(await (await fuelSnapshot(new Request('https://test/fuel-snapshot'),{fetch:fetcher,cache})).text()).toBe('{"cache":true}')
+    expect(fetcher).not.toHaveBeenCalled()
+    const empty={match:vi.fn(async()=>null),put:vi.fn(async()=>{})}
+    const failed=await fuelSnapshot(new Request('https://test/fuel-snapshot'),{fetch:fetcher,cache:empty})
+    expect(failed.status).toBe(502)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(empty.put).not.toHaveBeenCalled()
   })
   it('persiste7200s de espera entre invocaciones sin guardar identidad ni clave',async()=>{
     const settings=env(),request=vi.fn(async()=>{throw Object.assign(Error('rate'),{code:'GITHUB_RETRY_LATER',retryAt:now+7200000})})
@@ -216,7 +245,7 @@ describe('publicación protegida del reloj',()=>{
     expect(coordinator.jobs.recover.steps[0].with.ref).toBe('${{ github.sha }}')
     expect(readFileSync('.github/workflows/fetch-prices.yml','utf8')).toContain('MAX=$(( 26 * 3600 ))')
     const config=JSON.parse(readFileSync('wrangler.data-clock.jsonc','utf8'))
-    expect(config.workers_dev).toBe(false);expect(config.preview_urls).toBe(false)
+    expect(config.workers_dev).toBe(true);expect(config.placement).toEqual({region:'aws:eu-south-2'});expect(config.preview_urls).toBe(false)
     expect(config.kv_namespaces).toEqual([{binding:'CLOCK_STATE',id:'8c2b4b797347450984def55bc0d1c2ac'}])
   })
 })

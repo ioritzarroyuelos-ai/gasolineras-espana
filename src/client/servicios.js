@@ -168,17 +168,58 @@ import { crearAvisosDisponibilidad } from './servicios-disponibilidad.js';
     try { await services?.guardarPreferencias({ ...services.preferencias(), categorias: chosen() }); }
     catch { notice('Puedes usar estos filtros, pero no se han podido guardar.'); }
   }
+  // Grupos del mapa único: los servicios futuros entran en su grupo sin
+  // añadir checks sueltos. El orden es el de la lista.
+  const GRUPOS_MAPA = [
+    ['esencial', 'Lo esencial', ['farmacias-guardia', 'farmacias', 'urgencias', 'hospitales', 'centros-salud', 'desfibriladores', 'aparcamientos', 'banos', 'agua-potable', 'trafico-cataluna', 'camaras-cataluna']],
+    ['coche-bici', 'Coche y bici', ['itv', 'aparcabicis', 'bicicletas-publicas', 'bicis-zaragoza', 'reparacion-bicicletas', 'autocaravanas', 'talleres', 'neumaticos', 'lavaderos', 'areas-descanso', 'asistencia-carretera', 'butano', 'peajes']],
+    ['barrio', 'Barrio y familia', ['parques-infantiles', 'parques-perros', 'parques', 'mercados', 'supermercados', 'bibliotecas', 'centros-culturales', 'reciclaje', 'reciclaje-pilas', 'reciclaje-aceite', 'donacion-ropa', 'puntos-limpios', 'cajeros', 'ascensores', 'veterinarios', 'donacion-sangre']],
+    ['deporte', 'Deporte y aire libre', ['polideportivos', 'piscinas', 'playas', 'campings']],
+    ['tramites', 'Trámites y ayuda', ['atencion-ciudadana', 'policia', 'guardia-civil', 'bomberos', 'sepe', 'seguridad-social', 'hacienda', 'correos', 'paqueteria', 'taquillas-paquetes', 'consignas', 'autobuses', 'trenes', 'metro', 'metro-bilbao', 'paradas', 'taxis', 'wifi']],
+    ['cultura', 'Cultura y visita', []],
+  ];
+  const grupoDe = category => {
+    if (category.id.startsWith('aparcamientos-')) return 'esencial';
+    for (const [id, , ids] of GRUPOS_MAPA) if (ids.includes(category.id)) return id;
+    return { salud: 'esencial', movilidad: 'coche-bici', transporte: 'tramites', cotidiano: 'barrio', publicos: 'tramites', ocio: 'deporte' }[category.grupo] || 'barrio';
+  };
+  function cuentaGrupos() {
+    document.querySelectorAll('#sv-categories > details[data-grupo]').forEach(group => {
+      const n = group.querySelectorAll('input[type=checkbox]:checked').length;
+      const badge = group.querySelector('.sv-group-count');
+      if (badge) badge.textContent = n ? ' · ' + n + (n === 1 ? ' activo' : ' activos') : '';
+    });
+  }
   function renderCategories() {
     const box = $('sv-categories'); box.replaceChildren();
     const groups = new Map();
+    for (const [id, nombre] of GRUPOS_MAPA) {
+      const group = el('details'); group.dataset.grupo = id;
+      const summary = el('summary', nombre); summary.append(el('span', '', 'sv-group-count'));
+      group.append(summary); groups.set(id, group); box.append(group);
+    }
+    // Gasolineras y recarga viven en «Lo esencial» como un check más.
+    const fuelLabel = el('label', null, 'sv-category'), fuelInput = el('input');
+    fuelInput.type = 'checkbox'; fuelInput.id = 'sv-fuel-check'; fuelInput.checked = fuelMode;
+    fuelLabel.append(fuelInput, document.createTextNode('Gasolineras · precios'));
+    fuelInput.addEventListener('change', () => { showFuel(fuelInput.checked); cuentaGrupos(); });
+    groups.get('esencial').append(fuelLabel);
+    const charging = el('label', null, 'sv-category'), chargeInput = el('input');
+    chargeInput.type = 'checkbox'; chargeInput.id = 'sv-charging'; chargeInput.checked = chargingEnabled;
+    charging.append(chargeInput, document.createTextNode('Cargadores eléctricos · registro oficial'));
+    chargeInput.addEventListener('change', () => {
+      chargingEnabled = chargeInput.checked; cuentaGrupos();
+      if (!chargingEnabled) window.setChargersVisible?.(false);
+      else window.loadChargers?.(() => { if (chargingEnabled) window.setChargersVisible?.(true); });
+    });
+    groups.get('esencial').append(charging);
     for (const category of categories.filter(c => c.total > 0 || c.disponibilidad)) {
-      let group = groups.get(category.grupo);
-      if (!group) { group = el('details'); group.append(el('summary', category.grupoNombre)); groups.set(category.grupo, group); box.append(group); }
+      const group = groups.get(grupoDe(category));
       const label = el('label', null, 'sv-category'), input = el('input');
       input.type = 'checkbox'; input.value = category.id; input.checked = selected.has(category.id);
       input.addEventListener('change', () => {
         input.checked ? selected.add(category.id) : selected.delete(category.id);
-        navigation++; favoritesOnly = false; focusedId = ''; updateUrl(); syncControls(); saveCategories(); load(true);
+        navigation++; favoritesOnly = false; focusedId = ''; updateUrl(); syncControls(); saveCategories(); load(true); cuentaGrupos();
         if (input.checked && category.id === 'bicis-zaragoza') chooseTown('50297');
         if (input.checked && category.id === METRO_CATEGORY.id) chooseTown('48020');
         if (input.checked && fuenteAparcamiento(category.id)) chooseTown(fuenteAparcamiento(category.id).municipio);
@@ -188,15 +229,11 @@ import { crearAvisosDisponibilidad } from './servicios-disponibilidad.js';
       });
       label.append(input, document.createTextNode(category.nombre)); group.append(label);
     }
-    const charging = el('label', null, 'sv-category'), input = el('input'); input.type = 'checkbox'; input.id = 'sv-charging'; input.checked = chargingEnabled;
-    charging.append(input, document.createTextNode('Puntos de recarga · registro oficial'));
-    input.addEventListener('change', () => {
-      chargingEnabled = input.checked;
-      if (!chargingEnabled) window.setChargersVisible?.(false);
-      else window.loadChargers?.(() => { if (chargingEnabled) window.setChargersVisible?.(true); });
-    });
-    box.append(charging, el('p', 'Las recargas muestran ubicaciones y características publicadas, no plazas libres en tiempo real.', 'sv-help'));
-    syncControls();
+    // Grupos cerrados salvo el que contenga algo marcado (al llegar desde
+    // una sección, ese grupo se ve abierto; en móvil queda limpio).
+    groups.forEach(group => { group.open = !!group.querySelector('input[type=checkbox]:checked'); });
+    box.append(el('p', 'Las recargas muestran ubicaciones y características publicadas, no plazas libres en tiempo real.', 'sv-help'));
+    cuentaGrupos(); syncControls();
   }
   function syncControls() {
     $('sv-category-count').textContent = '(' + selected.size + ')';
@@ -969,6 +1006,18 @@ import { crearAvisosDisponibilidad } from './servicios-disponibilidad.js';
     $('sv-view-fuel').addEventListener('click', () => showFuel(true)); $('sv-view-services').addEventListener('click', () => showFuel(false));
     const verLista = lista => { document.getElementById('sidebar')?.classList.toggle('open', lista); $('sv-show-list').setAttribute('aria-pressed', String(lista)); $('sv-show-map').setAttribute('aria-pressed', String(!lista)); if (lista) $('sv-results').scrollIntoView({ block: 'start' }); };
     $('sv-show-list').addEventListener('click', () => verLista(true)); $('sv-show-map').addEventListener('click', () => verLista(false));
+    $('sv-category-search')?.addEventListener('input', event => {
+      const q = event.target.value.normalize('NFD').replace(/\u0300-\u036f/g, '').toLowerCase().trim();
+      document.querySelectorAll('#sv-categories > details[data-grupo]').forEach(group => {
+        let visible = 0;
+        group.querySelectorAll('.sv-category').forEach(label => {
+          const hit = !q || label.textContent.normalize('NFD').replace(/\u0300-\u036f/g, '').toLowerCase().includes(q);
+          label.hidden = !hit; if (hit) visible++;
+        });
+        group.hidden = !!q && !visible;
+        if (q && visible) group.open = true;
+      });
+    });
     if (url.searchParams.get('gasolina') === '1') showFuel(true);
     $('sv-more').addEventListener('click', () => {
       shown += 60;

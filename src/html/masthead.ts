@@ -1,4 +1,4 @@
-// Una sola cabecera para Cerca de ti, Mi día y las seis secciones.
+// Una sola cabecera editorial para Inicio, Mapa, Mi día y las seis secciones.
 // El buscador conserva su formulario GET para funcionar sin JavaScript.
 import { PORTAL_TOKENS } from './ui-theme'
 import { APP_VERSION } from '../lib/version'

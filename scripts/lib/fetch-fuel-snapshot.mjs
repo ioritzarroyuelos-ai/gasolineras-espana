@@ -8,6 +8,9 @@ const MAX_AGE_MS = 24 * 60 * 60 * 1000
 const STATION_URLS = [
   'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/',
   'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/',
+  // El Ministerio no responde a las IP de GitHub desde el 9 dic; el Worker
+  // data-clock reenvía la misma captura oficial sin tocarla.
+  'https://espana-util-data-clock.ioritz-arroyuelos.workers.dev/fuel-snapshot',
 ]
 
 async function download(url) {
@@ -48,7 +51,7 @@ export async function fetchFuelSnapshot({
   read = download, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
   clock = Date.now, warn = console.warn, previousAt = NaN,
 } = {}) {
-  const sources = [STATION_URLS[0], STATION_URLS[1], STATION_URLS[0]]
+  const sources = [STATION_URLS[0], STATION_URLS[1], STATION_URLS[2]]
   let lastError
   for (const [i, url] of sources.entries()) {
     try {

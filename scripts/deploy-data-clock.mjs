@@ -62,7 +62,7 @@ export async function deployDataClock(env=process.env,io={}) {
   await verificarCIExacto(env,api)
   const root=resolve(import.meta.dirname,'..'), config=resolve(root,'wrangler.data-clock.jsonc')
   const raw=JSON.parse(readFileSync(config,'utf8'))
-  if (raw.name!=='espana-util-data-clock' || raw.workers_dev!==false || raw.preview_urls!==false) throw Error('Destino del reloj no válido')
+  if (raw.name!=='espana-util-data-clock' || raw.workers_dev!==true || raw.preview_urls!==false) throw Error('Destino del reloj no válido')
   const exists=await (io.exists||clockExists)(env)
   const temp=resolve(root,'.tmp','data-clock-bootstrap.jsonc')
   mkdirSync(resolve(root,'.tmp'),{recursive:true})

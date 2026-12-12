@@ -113,7 +113,7 @@ test('el filtro de plazas elimina partes vencidos y no filtra otras categorías 
   await ready(page)
   await card(page, 'parking-madrid-72').getByRole('button', { name: 'Guardar favorito: Aparcamiento de prueba 72', exact: true }).click()
   await page.getByLabel('Con plazas libres confirmadas', { exact: true }).check()
-  await page.locator('#sv-category-box > summary').click()
+  await page.locator('#sv-category-box').evaluate((node: HTMLDetailsElement) => { node.open = true }) // los checks ya vienen abiertos
   await page.locator('#sv-categories details').filter({ has: page.locator('input[value="banos"]') }).locator('summary').click()
   await page.locator('#sv-categories input[value="banos"]').check()
   await expect(card(page, 'osm-node-99001')).toBeVisible()

@@ -86,7 +86,7 @@ test('recargas conserva la elección y no se enciende por una respuesta antigua'
   await page.route('**/data/chargers.json', pending.handler)
   await page.goto('/cerca?municipio=48027&categorias=banos')
   await expect(page.locator('.sv-card')).toHaveCount(1)
-  await page.locator('#sv-category-box > summary').click()
+  await page.locator('#sv-category-box').evaluate((node: HTMLDetailsElement) => { node.open = true }) // los checks ya vienen abiertos
   await page.locator('#sv-charging').check()
   const oldRequest = await pending.received
   await selectService(page, 'Agua potable')

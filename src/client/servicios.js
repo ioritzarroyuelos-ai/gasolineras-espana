@@ -603,7 +603,7 @@ import { crearAvisosDisponibilidad } from './servicios-disponibilidad.js';
     $('sv-results').setAttribute('aria-busy', 'false');
     fuelMode = show; $('fuel-content').hidden = !show;
     document.body.classList.toggle('sv-fuel-mode', show);
-    $('sv-view-fuel').setAttribute('aria-pressed', String(show)); $('sv-view-services').setAttribute('aria-pressed', String(!show));
+    $('sv-view-fuel').setAttribute('aria-pressed', String(show)); $('sv-view-services').setAttribute('aria-pressed', String(!show)); const fc = $('sv-fuel-check'); if (fc) fc.checked = show; cuentaGrupos();
     $('sv-results').hidden = show;
     if (!show) { $('loading')?.classList.remove('show'); window.closeStationDetail?.(); refreshMetro(true); }
     if (m && layer) show ? m.removeLayer(layer) : m.addLayer(layer);

@@ -967,6 +967,9 @@ import { crearAvisosDisponibilidad } from './servicios-disponibilidad.js';
     ['sv-open', 'sv-free', 'sv-accessible', 'sv-parking-free', 'sv-parking-pmr'].forEach(id => $(id).addEventListener('change', () => { shown = 60; render(); }));
     $('sv-guardias-turno').addEventListener('change', () => { navigation++; focusedId = ''; load(true); });
     $('sv-view-fuel').addEventListener('click', () => showFuel(true)); $('sv-view-services').addEventListener('click', () => showFuel(false));
+    const verLista = lista => { document.getElementById('sidebar')?.classList.toggle('open', lista); $('sv-show-list').setAttribute('aria-pressed', String(lista)); $('sv-show-map').setAttribute('aria-pressed', String(!lista)); if (lista) $('sv-results').scrollIntoView({ block: 'start' }); };
+    $('sv-show-list').addEventListener('click', () => verLista(true)); $('sv-show-map').addEventListener('click', () => verLista(false));
+    if (url.searchParams.get('gasolina') === '1') showFuel(true);
     $('sv-more').addEventListener('click', () => {
       shown += 60;
       if (shown > filteredRecords().length && nextPages.size && !loading) { loading = true; $('sv-results').setAttribute('aria-busy', 'true'); fetchPages([...nextPages], controller.signal, revision); }

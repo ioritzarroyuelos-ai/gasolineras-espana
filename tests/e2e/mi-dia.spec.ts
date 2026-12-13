@@ -25,9 +25,9 @@ test('Mi día guarda selección y orden, y comparte los marcadores con Cerca de 
   expect(await page.evaluate(key => localStorage.getItem(key), clave)).toBe(guardado)
 
   await page.goto('/')
-  await expect(page.locator('[data-dia-toggle="tiempo"]')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('[data-dia-toggle="tiempo"]:visible')).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('[data-dia-toggle="farmacias"]')).toHaveAttribute('aria-pressed', 'true')
-  await page.locator('[data-dia-toggle="tiempo"]').click()
+  await page.locator('[data-dia-toggle="tiempo"]:visible').click()
   await page.locator('[data-dia-toggle="farmacias"]').click()
   await page.goto('/mi-dia')
   await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'tiempo', 'deportes'])

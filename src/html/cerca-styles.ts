@@ -61,6 +61,7 @@ a{color:var(--eu-accent);text-underline-offset:4px}button,input,select{font:inhe
 // Formato de ordenador aprobado: solo pantalla ancha; el móvil no cambia.
 export const ESCRITORIO_CSS = `
 .eu-hoy,.eu-mapa-panel{display:none}
+@media(max-width:1023px){.eu-home-grid [data-dia-module="tiempo"]{display:none}}
 @media(min-width:1024px){
 body.eu-landing .masthead{position:fixed;inset:0 auto 0 0;width:264px;height:100vh;overflow-y:auto;padding:22px 18px;border-right:1px solid var(--eu-line);border-bottom:0}
 body.eu-landing .masthead .mh-inner{flex-direction:column;align-items:flex-start;gap:14px}
@@ -91,5 +92,6 @@ body.eu-landing .eu-hero{display:none}
 .eu-mapa-grupos a{display:block;padding:7px 0;font-size:14px;font-weight:650;text-decoration:none}
 .eu-mapa-grupos a:hover{text-decoration:underline}
 body.eu-landing .eu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.eu-landing .masthead .user-dropdown{left:0;right:auto}
 }
 `

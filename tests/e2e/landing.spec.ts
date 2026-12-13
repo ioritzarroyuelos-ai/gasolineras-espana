@@ -15,7 +15,7 @@ test.describe('Portada España Útil (/)', () => {
 
     for (const seccion of ['tiempo', 'gasolineras', 'farmacias', 'itv', 'politica', 'deportes']) {
       await expect(page.locator('.mh-nav a[href="/' + seccion + '/"]')).toBeVisible()
-      await expect(page.locator('[data-dia-module="' + seccion + '"]')).toBeVisible()
+      await expect(page.locator('[data-dia-module="' + seccion + '"]:visible')).toBeVisible()
     }
     await expect(page.locator('.mh-nav a[href="/mi-dia"]')).toBeVisible()
     await expect(page.locator('#btn-login')).toBeVisible()

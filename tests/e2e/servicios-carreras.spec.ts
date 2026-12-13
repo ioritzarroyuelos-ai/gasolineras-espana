@@ -87,17 +87,39 @@ test('recargas conserva la elección y no se enciende por una respuesta antigua'
   await page.goto('/cerca?municipio=48027&categorias=banos')
   await expect(page.locator('.sv-card')).toHaveCount(1)
   await page.locator('#sv-category-box').evaluate((node: HTMLDetailsElement) => { node.open = true }) // los checks ya vienen abiertos
-  await page.locator('#sv-charging').check()
+  const charging = page.locator('input[value="cargadores-electricos"]')
+  await charging.check()
   const oldRequest = await pending.received
   await selectService(page, 'Agua potable')
-  await expect(page.locator('#sv-charging')).toBeChecked()
-  await page.locator('#sv-charging').uncheck()
-  await settleResponse(page, oldRequest, { ts: meta.consultado, chargers: [[43.169, -2.632, 'Recarga de prueba', 'Prueba', 50]] })
-  await expect(page.locator('#sv-charging')).not.toBeChecked()
+  await expect(charging).not.toBeChecked()
+  await settleResponse(page, oldRequest, { ts: meta.consultado, chargers: [[43.169, -2.632, 'Recarga de prueba', 'Prueba', 50, 'CCS', 2, 'dgt']] })
+  await expect(charging).not.toBeChecked()
+  await expect(page.locator('.sv-card')).toContainText('Fuente vigente')
+  await expect(page.locator('.sv-card')).not.toContainText('Recarga de prueba')
   expect(await page.evaluate(() => {
     const w = window as any
     return !!w.chargersMain && w.map.hasLayer(w.chargersMain)
   })).toBe(false)
+})
+
+test('cargadores eléctricos: tarjeta en la lista con operador, potencia, conector y cómo llegar', async ({ page }) => {
+  await page.route('**/data/chargers.json', route => route.fulfill({ json: {
+    ts: meta.consultado,
+    chargers: [[43.169, -2.632, 'Recarga de prueba', 'Operador Prueba', 150, 'CCS,T2', 4, 'dgt']],
+  } }))
+  await page.goto('/cerca?municipio=48027&categorias=cargadores-electricos')
+  const card = page.locator('.sv-card')
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText('Recarga de prueba')
+  await expect(card).toContainText('Operador: Operador Prueba')
+  await expect(card).toContainText('Hasta 150 kW')
+  await expect(card).toContainText('Conector: CCS, T2')
+  await expect(card).toContainText('en línea recta')
+  await expect(card).toContainText('No indica si está libre o funcionando, ni su precio')
+  await expect(card).toContainText('Fuente: MITERD · DGT (datos oficiales)')
+  await expect(card.getByRole('link', { name: /Cómo llegar/ })).toBeVisible()
+  await expect(page.locator('#sv-source')).toContainText('registro oficial del MITERD')
+  await expect(page.locator('#sv-source').getByRole('link', { name: /REVE/ })).toBeVisible()
 })
 
 test('una descarga de gasolina tardía no mueve el mapa después de volver a servicios', async ({ page }) => {

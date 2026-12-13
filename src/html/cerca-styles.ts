@@ -74,7 +74,7 @@ body.eu-landing .eu-main,body.eu-landing .eu-footer{margin-left:264px;max-width:
 body.eu-landing .eu-main{padding:28px 36px 56px}
 body.eu-landing .eu-hero{display:none}
 .eu-hoy{display:block;margin:0 0 22px}
-.eu-hoy h1{font-size:30px;margin:0 0 14px;letter-spacing:-.03em}
+.eu-hoy h2{font-size:30px;margin:0 0 14px;letter-spacing:-.03em}
 .eu-hoy-fila{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--eu-line);border-radius:6px;background:var(--eu-surface);overflow:hidden}
 .eu-hoy-dato{padding:16px 18px;border-left:1px solid var(--eu-line);text-decoration:none;color:var(--eu-ink);min-height:104px}
 .eu-hoy-dato:first-child{border-left:0}

@@ -152,10 +152,10 @@ function franjaHoy(data: LandingData): string {
   const query = m ? '?municipio=' + m.ine : ''
   const dato = (href: string, etiqueta: string, valor: string, detalle: string) =>
     `<a class="eu-hoy-dato" href="${esc(href)}"><small>${esc(etiqueta)}</small><b>${valor}</b><span>${esc(detalle)}</span></a>`
-  return `<section class="eu-hoy" aria-labelledby="hoy-titulo"><h1 id="hoy-titulo">Hoy en ${esc(m?.nombre || 'tu municipio')}</h1><div class="eu-hoy-fila">`
+  return `<section class="eu-hoy" aria-labelledby="hoy-titulo"><h2 id="hoy-titulo">Hoy en ${esc(m?.nombre || 'tu municipio')}</h2><div class="eu-hoy-fila">`
     + dato(m?.tiempo.url || t?.url || '/tiempo/', 'El tiempo', t ? esc(t.tmax ?? '—') + '°' : '—', t ? 'Máxima de hoy · mínima ' + (t.tmin ?? '—') + '° · ' + (t.cielo || t.fuente || 'AEMET') : 'Sin resumen vigente para hoy; consulta la previsión')
     + dato(m?.gas.url || '/gasolineras/', 'Gasolina 95', precio ? esc(precio.toFixed(3).replace('.', ',')) + ' <small>€/L</small>' : '—', m ? (precio ? 'La más barata publicada en tu municipio' : 'Precios pendientes de actualizar') : 'Media nacional del Ministerio')
-    + dato(m?.farmacias.url || '/farmacias/guardia', 'Farmacia de guardia', m?.farmacias.count ? esc(m.farmacias.count) : '—', m?.farmacias.count ? 'En el turno publicado; llama antes de ir' : 'Consulta turnos y horarios oficiales')
+    + dato(m?.farmacias.url || '/farmacias/guardia', 'Farmacia de guardia', m?.farmacias.count ? esc(String(m.farmacias.count)) : '—', m?.farmacias.count ? 'En el turno publicado; llama antes de ir' : 'Consulta turnos y horarios oficiales')
     + dato('/cerca' + query + (query ? '&' : '?') + 'categorias=cargadores-electricos', 'Cargadores eléctricos', 'Mapa', 'Operador, conector y potencia; sin disponibilidad en directo')
     + dato(m?.tiempo.url || '/tiempo/', 'Aviso del día', 'AEMET', 'Consulta los avisos vigentes para tu zona')
     + '</div></section>'

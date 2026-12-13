@@ -9,8 +9,8 @@ test.describe('Portada España Útil (/)', () => {
     await page.goto('/')
     await expect(page).toHaveTitle(/España Útil/i)
 
-    await expect(page.locator('.eu-hoy h1')).toBeVisible()
-    await expect(page.locator('.eu-hoy h1')).toHaveText(/Hoy en /)
+    await expect(page.locator('.eu-hoy h2')).toBeVisible()
+    await expect(page.locator('.eu-hoy h2')).toHaveText(/Hoy en /)
     await expect(page.locator('.mh-title')).toHaveText(/España Útil/i)
 
     for (const seccion of ['tiempo', 'gasolineras', 'farmacias', 'itv', 'politica', 'deportes']) {

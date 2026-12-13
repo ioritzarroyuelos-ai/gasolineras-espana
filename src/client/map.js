@@ -2007,8 +2007,11 @@ function loadChargers(done) {
   if (chargersData) { if (done) done(); return; }
   if (chargersLoading) return;
   chargersLoading = true;
-  fetch('/data/chargers.json', { cache: 'no-cache' })
-    .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  // En /cerca, servicios.js ya descarga el mismo snapshot para la lista y
+  // comparte la promesa: una sola bajada para mapa y lista.
+  var shared = window.EUChargersJson;
+  (shared && typeof shared.then === 'function' ? shared : fetch('/data/chargers.json', { cache: 'no-cache' })
+    .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }))
     .then(function(d) {
       chargersUpdatedAt = (d && d.ts) || '';
       chargersData = (d && d.chargers) || [];

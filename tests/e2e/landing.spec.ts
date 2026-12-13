@@ -9,9 +9,8 @@ test.describe('Portada España Útil (/)', () => {
     await page.goto('/')
     await expect(page).toHaveTitle(/España Útil/i)
 
-    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Hoy lo tienes\s+más cerca\./)
+    await expect(page.locator('.eu-hoy h1')).toBeVisible()
+    await expect(page.locator('.eu-hoy h1')).toHaveText(/Hoy en /)
     await expect(page.locator('.mh-title')).toHaveText(/España Útil/i)
 
     for (const seccion of ['tiempo', 'gasolineras', 'farmacias', 'itv', 'politica', 'deportes']) {
@@ -64,6 +63,19 @@ test.describe('Portada España Útil (/)', () => {
     const bodyPadding = await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom))
     expect(barBox).not.toBeNull()
     expect(bodyPadding).toBeGreaterThanOrEqual(barBox!.height)
+  })
+
+  test('ordenador: barra lateral, franja de hoy y panel de mapa; sin héroe', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/')
+    await expect(page.locator('.eu-hero')).toBeHidden()
+    await expect(page.locator('.eu-hoy-dato')).toHaveCount(5)
+    await expect(page.locator('.eu-mapa-panel')).toBeVisible()
+    const navBox = await page.locator('.mh-nav').boundingBox()
+    const mainBox = await page.locator('.eu-main').boundingBox()
+    expect(navBox).not.toBeNull()
+    expect(mainBox).not.toBeNull()
+    expect(navBox!.x + navBox!.width).toBeLessThanOrEqual(mainBox!.x + 1)
   })
 
   test('shortcut PWA viejo (/?action=cheapest) redirige a /gasolineras/mapa', async ({ page }) => {

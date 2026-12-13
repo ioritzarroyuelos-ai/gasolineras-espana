@@ -822,6 +822,9 @@ import { CARGADORES_CATEGORIA, cargadoresDesdeSnapshot } from '../../scripts/lib
   function syncChargingLayer() {
     if (fuelMode) return;
     if (!selected.has(CARGADORES_CATEGORIA) || favoritesOnly) { window.setChargersVisible?.(false); return; }
+    // Arranca (o reutiliza) la descarga compartida antes de pedir la capa:
+    // map.js la aprovecha y chargers.json se baja una sola vez.
+    fetchChargers().catch(() => {});
     window.loadChargers?.(() => { if (!fuelMode && !favoritesOnly && selected.has(CARGADORES_CATEGORIA)) window.setChargersVisible?.(true); });
   }
   function chargingDetails(poi, popup) {
@@ -846,11 +849,13 @@ import { CARGADORES_CATEGORIA, cargadoresDesdeSnapshot } from '../../scripts/lib
   }
   function fetchChargers() {
     if (!chargingPromise) {
-      chargingPromise = json('/data/chargers.json').then(data => {
+      const raw = json('/data/chargers.json');
+      window.EUChargersJson = raw;
+      chargingPromise = raw.then(data => {
         const parsed = cargadoresDesdeSnapshot(data);
         if (!parsed) throw Error('invalid_chargers');
         return parsed;
-      }).catch(error => { chargingPromise = null; throw error; });
+      }).catch(error => { chargingPromise = null; if (window.EUChargersJson === raw) delete window.EUChargersJson; throw error; });
     }
     return chargingPromise;
   }

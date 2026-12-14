@@ -71,7 +71,7 @@ interface Meta {
 function envoltorio(m: Meta, cuerpo: string): string {
   return '<!DOCTYPE html><html lang="es"><head>'
     + '<meta charset="utf-8" />'
-    + '<meta name="viewport" content="width=device-width, initial-scale=1" />'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />'
     + '<title>' + esc(m.title) + '</title>'
     + '<meta name="description" content="' + esc(m.desc) + '" />'
     + '<link rel="canonical" href="' + esc(m.canonical) + '" />'

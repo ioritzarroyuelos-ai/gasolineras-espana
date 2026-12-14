@@ -283,16 +283,16 @@ window.__onTsExpired=function(){ window.__TS_TOKEN__ = ''; };
           '@context': 'https://schema.org',
           '@type': 'ItemList',
           name: geoLabel
-            ? 'Gasolineras mas baratas en ' + geoLabel
-            : 'Gasolineras mas baratas',
+            ? 'Gasolineras más baratas en ' + geoLabel
+            : 'Gasolineras más baratas',
           numberOfItems: seo.topStations.length,
           itemListOrder: 'https://schema.org/ItemListOrderAscending',
           itemListElement: seo.topStations.map((st, idx) => {
             const fuelName: Record<string, string> = {
               '95':          'Gasolina 95 E5',
               '98':          'Gasolina 98 E5',
-              'diesel':      'Gasoleo A',
-              'diesel_plus': 'Gasoleo Premium',
+              'diesel':      'Gasóleo A',
+              'diesel_plus': 'Gasóleo Premium',
             }
             return {
               '@type': 'ListItem',
@@ -534,13 +534,13 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
         <select id="sel-combustible" class="form-select">
           <option value="Precio Gasolina 95 E5">Gasolina 95 E5</option>
           <option value="Precio Gasolina 98 E5">Gasolina 98 E5</option>
-          <option value="Precio Gasoleo A">Gasoleo A (Diesel)</option>
-          <option value="Precio Gasoleo Premium">Gasoleo Premium</option>
-          <option value="Precio Gases licuados del petroleo">GLP (Autogas)</option>
+          <option value="Precio Gasóleo A">Gasóleo A (diésel)</option>
+          <option value="Precio Gasóleo Premium">Gasóleo Premium</option>
+          <option value="Precio Gases licuados del petroleo">GLP (autogás)</option>
           <option value="Precio Gas Natural Comprimido">Gas Natural (GNC)</option>
           <option value="Precio Gas Natural Licuado">Gas Natural (GNL)</option>
-          <option value="Precio Hidrogeno">Hidrogeno</option>
-          <option value="Precio Diesel Renovable">Diesel Renovable</option>
+          <option value="Precio Hidrógeno">Hidrógeno</option>
+          <option value="Precio Diésel renovable">Diésel renovable</option>
         </select>
         <p id="fuel-unit-note" class="form-help" hidden>Este combustible se vende por kilogramo. No calculamos su coste en litros.</p>
       </div>
@@ -649,7 +649,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
     <div id="loading" role="status" aria-live="polite">
       <div class="loading-box">
         <div class="spinner" aria-hidden="true"></div>
-        <p class="loading-line-1">Cargando gasolineras...</p>
+        <p class="loading-line-1">Cargando gasolineras…</p>
         <p class="loading-line-2">Datos oficiales del Ministerio</p>
       </div>
     </div>
@@ -661,7 +661,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
       <div class="legend-item"><span class="legend-dot dot-green" aria-hidden="true"></span> Más barato</div>
       <div class="legend-item"><span class="legend-dot dot-orange" aria-hidden="true"></span> Intermedio</div>
       <div class="legend-item"><span class="legend-dot dot-red" aria-hidden="true"></span> Más caro</div>
-      <div class="legend-item u-mb-0"><span class="legend-dot dot-gray" aria-hidden="true"></span> No vende este combustible</div>
+      <div class="legend-item u-mb-0"><span class="legend-dot dot-gray" aria-hidden="true"></span> Sin precio para este combustible</div>
       </div>
     </details>
   </div>
@@ -759,7 +759,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
       </div>
     </div>
     <div class="modal-footer">
-      <button id="btn-compare-clear" class="btn-ghost">Quitar seleccion</button>
+      <button id="btn-compare-clear" class="btn-ghost">Quitar selección</button>
       <button id="btn-compare-done" class="btn-primary">Cerrar</button>
     </div>
   </div>
@@ -882,9 +882,9 @@ ${hasSeoSummary ? `
   <table>
     <thead><tr>
       <th>Combustible</th>
-      <th>Más barato</th>
+      <th>Más barato en este listado</th>
       <th>Medio</th>
-      <th>Más caro</th>
+      <th>Más caro en este listado</th>
     </tr></thead>
     <tbody>
       ${(() => {

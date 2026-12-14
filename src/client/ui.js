@@ -1207,7 +1207,7 @@ async function navigateToFav(f) {
   }
   if (!f.provinciaId) {
     // Atajo 2: reverse geocode por lat/lng y mapear nombre -> codigo INE.
-    showToast('Resolviendo ubicacion de la favorita…', 'info');
+    showToast('Resolviendo ubicación de la favorita…', 'info');
     var provName = await reverseProvinciaFromLatLng(favLat, favLng);
     var provId = provName ? provinciaIdByName(provName) : '';
     if (provId) {
@@ -1265,7 +1265,7 @@ async function navigateToFav(f) {
     clearFavProvinceHints(f.id);
     f.provinciaId = '';
     f.municipioId = '';
-    showToast('Re-resolviendo ubicacion de la favorita…', 'info');
+    showToast('Volviendo a resolver la ubicación de la favorita…', 'info');
     var provName2 = await reverseProvinciaFromLatLng(favLat, favLng);
     var provId2 = provName2 ? provinciaIdByName(provName2) : '';
     if (provId2 && provId2 !== oldProvId) {

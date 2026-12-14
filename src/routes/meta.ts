@@ -290,7 +290,7 @@ ${entries.join('\n')}
 // la ruta es quien genera el nonce via genNonce() y lo pasa a ambos sitios.
 function legalPage(title: string, bodyHtml: string, nonce: string, canonical = ''): string {
   return `<!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>${title} · ${BRAND}</title>
 <meta name="robots" content="index,follow"/>
 <meta name="description" content="${title} de ${BRAND}"/>

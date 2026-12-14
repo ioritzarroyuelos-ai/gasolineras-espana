@@ -152,24 +152,24 @@ function franjaHoy(data: LandingData): string {
   const query = m ? '?municipio=' + m.ine : ''
   const dato = (href: string, etiqueta: string, valor: string, detalle: string) =>
     `<a class="eu-hoy-dato" href="${esc(href)}"><small>${esc(etiqueta)}</small><b>${valor}</b><span>${esc(detalle)}</span></a>`
-  return `<section class="eu-hoy" aria-labelledby="hoy-titulo"><h2 id="hoy-titulo">Hoy en ${esc(m?.nombre || 'tu municipio')}</h2><div class="eu-hoy-fila">`
+  return `<section class="eu-hoy" aria-labelledby="hoy-titulo"><h2 id="hoy-titulo">Hoy en ${esc(m?.nombre || 'España')}</h2><div class="eu-hoy-fila">`
     + dato(m?.tiempo.url || t?.url || '/tiempo/', 'El tiempo', t ? esc(t.tmax ?? '—') + '°' : '—', t ? 'Máxima de hoy · mínima ' + (t.tmin ?? '—') + '° · ' + (t.cielo || t.fuente || 'AEMET') : 'Sin resumen vigente para hoy; consulta la previsión')
     + dato(m?.gas.url || '/gasolineras/', 'Gasolina 95', precio ? esc(precio.toFixed(3).replace('.', ',')) + ' <small>€/L</small>' : '—', m ? (precio ? 'La más barata publicada en tu municipio' : 'Precios pendientes de actualizar') : 'Media nacional del Ministerio')
     + dato(m?.farmacias.url || '/farmacias/guardia', 'Farmacia de guardia', m?.farmacias.count ? esc(String(m.farmacias.count)) : '—', m?.farmacias.count ? 'En el turno publicado; llama antes de ir' : 'Consulta turnos y horarios oficiales')
     + dato('/cerca' + query + (query ? '&' : '?') + 'categorias=cargadores-electricos', 'Cargadores eléctricos', 'Mapa', 'Operador, conector y potencia; sin disponibilidad en directo')
-    + dato(m?.tiempo.url || '/tiempo/', 'Aviso del día', 'AEMET', 'Consulta los avisos vigentes para tu zona')
+    + dato(m?.tiempo.url || '/tiempo/', 'Aviso del día', 'AEMET', m ? 'Consulta los avisos vigentes para tu zona' : 'Consulta los avisos vigentes por zona')
     + '</div></section>'
 }
 function panelMapa(data: LandingData): string {
   const query = data.localidad ? '?municipio=' + data.localidad.ine : ''
   const grupo = (titulo: string, enlaces: [string, string][]) =>
     `<div><h3>${esc(titulo)}</h3>${enlaces.map(([href, texto]) => `<a href="${esc(href)}">${esc(texto)}</a>`).join('')}</div>`
-  return `<section class="eu-mapa-panel" aria-labelledby="mapa-panel-titulo"><div class="eu-mapa-caja"><h2 id="mapa-panel-titulo">Mapa de tu zona</h2><p class="eu-muted">Un solo mapa para todo, con checks por categorías y Mapa|Lista.</p><div class="eu-mapa-grupos">`
+  return `<section class="eu-mapa-panel" aria-labelledby="mapa-panel-titulo"><div class="eu-mapa-caja"><h2 id="mapa-panel-titulo">Mapa de tu zona</h2><p class="eu-muted">Un solo mapa para todo, con categorías marcables y vista de mapa o lista.</p><div class="eu-mapa-grupos">`
     + grupo('Lo esencial', [['/cerca' + query + (query ? '&' : '?') + 'gasolina=1', 'Gasolineras'], ['/cerca' + query + (query ? '&' : '?') + 'categorias=farmacias-guardia', 'Farmacias de guardia'], ['/cerca' + query + (query ? '&' : '?') + 'categorias=cargadores-electricos', 'Cargadores eléctricos']])
-    + grupo('Coche y bici', [['/cerca' + query + (query ? '&' : '?') + 'categorias=itv', 'ITV'], ['/cerca' + query, 'Aparcamientos y más']])
-    + grupo('Barrio y familia', [['/cerca' + query, 'Servicios cerca de ti'], ['/servicios/', 'Todas las secciones']])
+    + grupo('Coche y bici', [['/cerca' + query + (query ? '&' : '?') + 'categorias=itv', 'ITV'], ['/cerca' + query + (query ? '&' : '?') + 'categorias=aparcamientos', 'Aparcamientos']])
+    + grupo('Barrio y familia', [['/cerca' + query + (query ? '&' : '?') + 'categorias=banos,agua-potable', 'Baños y agua potable'], ['/servicios/', 'Todas las secciones']])
     + `</div><a class="eu-button" href="/cerca${query}">Abrir el mapa →</a></div>`
-    + `<div class="eu-mapa-caja"><h2>Hoy, en corto</h2><p class="eu-muted">Deportes y política con su fecha y su fuente, en las tarjetas de abajo.</p><div class="eu-direct"><a href="/deportes/">Deportes hoy</a><a href="/politica/">Política del día</a><a href="/mi-dia${query}">Lo que te afecta · Mi día</a></div></div></section>`
+    + `<div class="eu-mapa-caja"><h2>Hoy, en corto</h2><p class="eu-muted">Deportes y política con su fecha y su fuente, en las tarjetas de abajo.</p><div class="eu-direct"><a href="/deportes/">Deportes hoy</a><a href="/politica/">Política del día</a><a href="/mi-dia${query}">Mi día</a></div></div></section>`
 }
 
 export function buildLandingPage(nonce = '', reqUrl = 'https://webapp-3ft.pages.dev/', data: LandingData = {}): string {
@@ -177,7 +177,7 @@ export function buildLandingPage(nonce = '', reqUrl = 'https://webapp-3ft.pages.
   try { origin = new URL(reqUrl).origin } catch { /* Origen de respaldo. */ }
   const day = data.vista === 'mi-dia', canonical = origin + (day ? '/mi-dia' : '/')
   const title = day ? 'Mi día · Tu información a mano | España Útil' : 'España Útil · El tiempo, gasolineras y mucho más cerca de ti'
-  const desc = 'El tiempo, gasolineras, farmacias de guardia, ITV, elecciones y deportes. Información con fuentes y fechas, sin registro y gratis. Organiza tu propio Mi día.'
+  const desc = 'El tiempo, gasolineras, farmacias de guardia, ITV, elecciones y deportes. Información con fuentes y fechas, sin registro obligatorio y gratis. Organiza tu propio Mi día.'
   const query = data.localidad ? '?municipio=' + data.localidad.ine : ''
   const schema = { '@context': 'https://schema.org', '@graph': [
     { '@type': 'WebSite', '@id': origin + '/#website', name: BRAND, url: origin, description: desc, inLanguage: 'es-ES', publisher: { '@id': origin + '/#organization' } },
@@ -187,7 +187,7 @@ export function buildLandingPage(nonce = '', reqUrl = 'https://webapp-3ft.pages.
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light"><meta name="theme-color" content="#0b5563"><title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${esc(canonical)}"><meta name="robots" content="${day ? 'noindex,follow' : 'index,follow,max-image-preview:large'}"><meta name="google-site-verification" content="qzv_20xQiNesXM4hX5ZqYozonYMqZhY-Wop2Tndu81w"><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta property="og:type" content="website"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(canonical)}">${ogSocialTags(origin)}<meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="generator" content="España Útil v${APP_VERSION}">${jsonLdScript(schema, nonce)}<style nonce="${esc(nonce)}">${PORTAL_BASE_CSS}${MASTHEAD_CSS}${CERCA_CSS}${LOCALIDAD_CSS}${ESCRITORIO_CSS}</style></head><body class="eu-landing">${mastheadHtml(day ? 'mi-dia' : 'inicio')}
   <main class="eu-main"${day ? ' data-mi-dia' : ''}>
     ${day ? '' : franjaHoy(data) + favoritosInicio()}
-    ${day ? `<a class="eu-link" href="/${query}">← Volver a Cerca de ti</a><div class="eu-day-head"><div><p class="eu-eyebrow">Tu espacio personal</p><h1>Tu día. <span>A tu manera.</span></h1><p>Lo que te interesa, en el orden que tú eliges. Con Google se guarda en tu cuenta; sin sesión, en este navegador.</p></div><button hidden id="mi-dia-personalizar" class="eu-button secondary" type="button" aria-expanded="false" aria-controls="mi-dia-ajustes">${icono('ajustes')} Personalizar Mi día</button></div>${ajustes()}`
+    ${day ? `<a class="eu-link" href="/${query}">← Volver al inicio</a><div class="eu-day-head"><div><p class="eu-eyebrow">Tu espacio personal</p><h1>Tu día. <span>A tu manera.</span></h1><p>Lo que te interesa, en el orden que tú eliges. Con Google se guarda en tu cuenta; sin sesión, en este navegador.</p></div><button hidden id="mi-dia-personalizar" class="eu-button secondary" type="button" aria-expanded="false" aria-controls="mi-dia-ajustes">${icono('ajustes')} Personalizar Mi día</button></div>${ajustes()}`
       : `<section class="eu-hero" aria-labelledby="portada-titulo"><div class="eu-intro"><p class="eu-eyebrow">Tu zona. Tus planes. Tu día.</p><h1 id="portada-titulo">Hoy lo tienes <span>más cerca.</span></h1><p>El tiempo, gasolineras, farmacias, ITV, política y deportes. Todo a mano para que sigas con tu día.</p><div class="eu-actions"><a class="eu-button" href="/cerca${query}">Ver qué tengo cerca →</a><a class="eu-link" href="/mi-dia${query}">Organizar Mi día</a><a class="eu-link" href="#cerca-servicios">Explorar los servicios ↓</a></div></div>${tarjetaTiempo(data, false)}</section>`}
     ${localidadHtml(data.localidad, data.encontrados, data.query, day ? '/mi-dia' : '/')}${day ? '' : panelMapa(data)}
     ${day ? '<section class="eu-home-favorites" aria-label="Lugares favoritos">' + favoritosLugares() + '</section>' : ''}

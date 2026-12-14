@@ -92,8 +92,8 @@ export function buildGasolinerasLanding(
       const s = data.stats![fc]
       return '<div class="pcard">'
         + '<div class="pcard-fuel">' + esc(FUEL_LABEL[fc]) + '</div>'
-        + '<div class="pcard-avg">' + s.avg.toFixed(3) + ' €/L</div>'
-        + '<div class="pcard-range">de ' + s.min.toFixed(3) + '€ a ' + s.max.toFixed(3) + '€</div>'
+        + '<div class="pcard-avg">' + s.avg.toFixed(3).replace('.', ',') + ' €/L</div>'
+        + '<div class="pcard-range">de ' + s.min.toFixed(3).replace('.', ',') + ' €/L a ' + s.max.toFixed(3).replace('.', ',') + ' €/L</div>'
         + '</div>'
     }).join('')
 

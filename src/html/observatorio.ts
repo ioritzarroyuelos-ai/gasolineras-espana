@@ -138,7 +138,7 @@ export function buildObservatorioPage(nonce: string, d: ObservatorioPageData): s
   }).replace(/</g, '\\u003c')
 
   return '<!DOCTYPE html><html lang="es"><head>'
-    + '<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />'
+    + '<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />'
     + '<title>' + title + '</title>'
     + '<meta name="description" content="' + desc + '" />'
     + '<link rel="canonical" href="' + esc(d.canonical) + '" />'

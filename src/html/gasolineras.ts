@@ -166,6 +166,7 @@ export function buildGasolinerasLanding(
     .sugs a:hover, .sugs a.active { background:var(--c-brand-soft); }
     .sug-msg { color:var(--c-muted); font-size:14px; }
     .hint { font-size:13px; color:var(--c-muted); margin:10px 0 0; }
+.search .a-primary { margin-top:10px; padding:12px 16px; border:0; border-radius:6px; background:var(--eu-accent); color:#fff; font:inherit; font-weight:650; min-height:44px; cursor:pointer; }
     .acciones { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0 0; }
     .acciones button { display:inline-flex; align-items:center; gap:8px; padding:12px 16px;
       border-radius:10px; font-weight:600; font-size:15px; border:none; cursor:pointer;
@@ -204,7 +205,7 @@ export function buildGasolinerasLanding(
         placeholder="Madrid, Alcorcón, Getafe…"
         role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugs" />
       <ul id="sugs" class="sugs" role="listbox" aria-label="Municipios" hidden></ul>
-      <button type="submit" class="a-primary" style="margin-top:10px;padding:12px 16px;border:0;border-radius:6px;background:var(--eu-accent);color:#fff;font:inherit;font-weight:650;min-height:44px;cursor:pointer">Buscar municipio</button>
+      <button type="submit" class="a-primary">Buscar municipio</button>
     </form>
     <p class="hint">Escribe al menos 2 letras y elige una sugerencia, o pulsa Buscar municipio.</p>
 

@@ -83,9 +83,14 @@ describe('ficha municipal que recibe el navegador', () => {
     const fuentes = doc.querySelectorAll('.fuente')
     expect(fuentes.map(f => f.querySelector('a')?.getAttribute('href'))).toEqual([
       expect.stringContaining('/municipios/durango-id48027'),
+      '/cerca?categorias=calidad-aire',
       expect.stringContaining('/municipios/horas/durango-id48027'),
     ])
-    for (const f of fuentes) expect(f.text).toMatch(/Actualizado.*22:45/)
+    for (const f of [fuentes[0], fuentes[2]]) expect(f.text).toMatch(/Actualizado.*22:45/)
+    // Sin respuesta de MITECO, el panel de aire se declara pendiente y no
+    // inventa un índice.
+    expect(doc.querySelector('section[aria-labelledby=aire]')?.text).toMatch(/Calidad del aire.*Índice pendiente de actualizar/)
+    expect(fuentes[1].text).toContain('Índice oficial de MITECO')
   })
 
   it('en Canarias sigue siendo viernes y las horas del respaldo tienen su propio crédito y hora de consulta', async () => {
@@ -104,7 +109,7 @@ describe('ficha municipal que recibe el navegador', () => {
     expect(doc.querySelector('.lluvia li')?.text).toMatch(/23:00.*sáb.*7.*00:00.*60 %/)
     const fila = doc.querySelector('table tbody tr')!
     expect(fila.text).toMatch(/sáb.*7.*00:00.*17°.*0 km\/h/)
-    const [diaria, horaria] = doc.querySelectorAll('.fuente')
+    const [diaria, , horaria] = doc.querySelectorAll('.fuente')
     expect(diaria.text).toMatch(/AEMET.*Actualizado.*21:45/)
     expect(horaria.text).toMatch(/Open-Meteo.*Consultado.*23:30/)
     const enlace = new URL(horaria.querySelector('a')!.getAttribute('href')!)
@@ -124,7 +129,7 @@ describe('ficha municipal que recibe el navegador', () => {
     const dias = doc.querySelector('.dias')!
     expect(dias.text).toMatch(/dom.*8.*20°/)
     expect(dias.text).toContain('Probabilidad máxima de lluvia por hora 65 %')
-    expect(doc.querySelector('.fuente')?.text).toMatch(/Open-Meteo.*Consultado.*00:30/)
+    expect(doc.querySelectorAll('.fuente').at(-1)?.text).toMatch(/Open-Meteo.*Consultado.*00:30/)
   })
 
   it('el enlace del parte horario abre directamente A Coruña también cuando falta el parte diario', async () => {
@@ -137,7 +142,7 @@ describe('ficha municipal que recibe el navegador', () => {
         AEMET_MUNICIPIOS+'horas/'+canonica)
     })
     expect(doc.querySelector('.panel a')?.getAttribute('href')).toBe(AEMET_MUNICIPIOS+canonica)
-    expect(doc.querySelector('.fuente a')?.getAttribute('href')).toBe(AEMET_MUNICIPIOS+'horas/'+canonica)
+    expect(doc.querySelectorAll('.fuente a').at(-1)?.getAttribute('href')).toBe(AEMET_MUNICIPIOS+'horas/'+canonica)
   })
 
   it('comprueba el dominio y el municipio antes de aceptar la dirección del parte', () => {

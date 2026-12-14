@@ -111,7 +111,7 @@ function fuentes(parte: Prediccion | ParteHoras, m: MunicipioLista, oficial: str
   const esAemet = parte.fuente === 'AEMET'
   const link = esAemet ? oficial : 'https://open-meteo.com/en/docs?latitude='+encodeURIComponent(String(m.lat))+'&longitude='+encodeURIComponent(String(m.lng))
   return '<p class="fuente"><a href="'+esc(link)+'">'+esc(parte.fuente)+'</a>'
-    +(fecha?' · '+(parte.elaborado?'Actualizado':'Consultado')+' el '+esc(fecha)+' (hora local)':'')+'</p>'
+    +(fecha?' · '+(parte.elaborado?'Predicción elaborada':'Consultado')+' el '+esc(fecha)+' (hora local)':'')+'</p>'
 }
 
 function etiquetaLluvia(fuente:Prediccion['fuente']) {
@@ -213,7 +213,7 @@ export interface AireMunicipio {
 // de MITECO con su hora visible. Sin parte comprobable se dice, no se rellena.
 function calidadAireZona(aire: AireMunicipio | null | undefined, zona: string) {
   if (aire === undefined) return ''
-  const enlace = '<a href="/cerca?categorias=calidad-aire">Ver estaciones en el mapa</a> · <a href="https://ica.miteco.es">Índice oficial de MITECO</a>'
+  const enlace = '<a href="/cerca?categorias=calidad-aire">Ver estaciones de calidad del aire en el mapa</a> · <a href="https://ica.miteco.es">Índice oficial de MITECO</a>'
   if (!aire || aire.estado !== 'actual' || !aire.estacion) {
     return '<section class="panel" aria-labelledby="aire"><h2 id="aire">Calidad del aire</h2>'
       + '<p>Índice pendiente de actualizar. La última hora publicada por MITECO no es comprobable ahora; esto no significa que el aire esté limpio.</p>'

@@ -185,11 +185,17 @@ app.get('/api/health', async c => {
   let snapshotAgeMs: number | null = null
   let stale = true
 
-  if (meta?.fetchedAt) {
-    const t = Date.parse(meta.fetchedAt)
+  const ministry = meta?.ministryDate?.match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2}):(\d{2})$/)
+  const ministryAt = ministry ? Date.UTC(+ministry[3], +ministry[2] - 1, +ministry[1], +ministry[4], +ministry[5], +ministry[6]) : NaN
+  if (meta?.fetchedAt || Number.isFinite(ministryAt)) {
+    const fetched = meta?.fetchedAt ? Date.parse(meta.fetchedAt) : NaN
+    // La fecha que ve el usuario es la del Ministerio: si los precios
+    // servidos son recientes no anunciamos atraso aunque la copia interna
+    // (fetchedAt) sea vieja o falte.
+    const t = Math.max(Number.isFinite(fetched) ? fetched : -Infinity, Number.isFinite(ministryAt) ? ministryAt : -Infinity)
     if (Number.isFinite(t)) {
       snapshotAgeMs = now - t
-      stale = snapshotAgeMs < -300_000 || snapshotAgeMs > SNAPSHOT_STALE_MS
+      stale = snapshotAgeMs < -7_500_000 || snapshotAgeMs > SNAPSHOT_STALE_MS
     }
   } else {
     // Sin meta significa que no hay snapshot: lo consideramos stale por

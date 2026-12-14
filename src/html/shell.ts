@@ -534,13 +534,13 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
         <select id="sel-combustible" class="form-select">
           <option value="Precio Gasolina 95 E5">Gasolina 95 E5</option>
           <option value="Precio Gasolina 98 E5">Gasolina 98 E5</option>
-          <option value="Precio Gasóleo A">Gasóleo A (diésel)</option>
-          <option value="Precio Gasóleo Premium">Gasóleo Premium</option>
+          <option value="Precio Gasoleo A">Gasóleo A (diésel)</option>
+          <option value="Precio Gasoleo Premium">Gasóleo Premium</option>
           <option value="Precio Gases licuados del petroleo">GLP (autogás)</option>
           <option value="Precio Gas Natural Comprimido">Gas Natural (GNC)</option>
           <option value="Precio Gas Natural Licuado">Gas Natural (GNL)</option>
-          <option value="Precio Hidrógeno">Hidrógeno</option>
-          <option value="Precio Diésel renovable">Diésel renovable</option>
+          <option value="Precio Hidrogeno">Hidrógeno</option>
+          <option value="Precio Diesel Renovable">Diésel renovable</option>
         </select>
         <p id="fuel-unit-note" class="form-help" hidden>Este combustible se vende por kilogramo. No calculamos su coste en litros.</p>
       </div>
@@ -870,14 +870,14 @@ ${hasSeoSummary ? `
   <!-- Breadcrumb visible — complementa al BreadcrumbList del JSON-LD dandole
        al usuario navegacion ascendente (Inicio / Provincia). -->
   <nav class="page-breadcrumb" aria-label="Migas de pan">
-    <a href="/gasolineras/">Inicio</a>
+    <a href="/">Inicio</a> · <a href="/gasolineras/">Gasolineras</a>
     ${seo?.provinciaName && seo?.provinciaSlug ? ' &rsaquo; ' + (seo?.municipioName
       ? '<a href="/gasolineras/' + seo.provinciaSlug + '">' + seo.provinciaName + '</a>'
       : '<span aria-current="page">' + seo.provinciaName + '</span>') : ''}
     ${seo?.municipioName ? ' &rsaquo; <span aria-current="page">' + seo.municipioName + '</span>' : ''}
   </nav>
   <h1 id="seo-h1">Precios de combustible en ${geoLabelH}</h1>
-  <p>Esta página muestra los precios oficiales publicados de las gasolineras de ${geoLabelH}, según el <a href="https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/help" rel="noopener">dataset público del Ministerio para la Transición Ecológica</a>. Actualizado diariamente. Los rangos siguientes se calculan sobre el último snapshot disponible.</p>
+  <p>Esta página muestra los precios oficiales publicados de las gasolineras de ${geoLabelH}, según el <a href="https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/help" rel="noopener">dataset público del Ministerio para la Transición Ecológica</a>. Se actualiza a diario. Los rangos siguientes se calculan sobre la última captura oficial disponible.</p>
   <div class="seo-table-scroll" role="region" aria-label="Resumen de precios por combustible" tabindex="0">
   <table>
     <thead><tr>

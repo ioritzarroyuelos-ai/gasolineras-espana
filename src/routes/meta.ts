@@ -311,7 +311,7 @@ ${canonical ? `<link rel="canonical" href="${canonical}"/>` : ''}
 </head><body>
 ${mastheadHtml()}
 <main class="legal-main">
-<a class="back" href="/">← Volver a Cerca de ti</a>
+<a class="back" href="/">← Volver al inicio</a>
 ${bodyHtml}
 <footer>
 <p><a href="/">Inicio</a> · <a href="/acerca">Acerca y fuentes</a> · <a href="/privacidad">Privacidad</a></p>
@@ -346,17 +346,16 @@ app.get('/status', async c => {
 app.get('/acerca', c => {
   const nonce = genNonce()
   const site = canonicalSite(c.env.PUBLIC_ORIGIN, resolveScheme(c), resolveHost(c))
-  const html = legalPage('Acerca de España Útil · metodología y fuentes', `
+  const html = legalPage('Acerca de España Útil', `
 <h1>Acerca de España Útil</h1>
 <p><strong>España Útil</strong> reúne en un solo sitio información práctica de fuentes públicas
 de España: el tiempo por municipio, los precios de las gasolineras, las farmacias de
-guardia, las estaciones de ITV y las elecciones con sus sondeos. Todo <strong>gratis,
-sin registro y sin publicidad</strong>.</p>
+guardia, las estaciones de ITV, cargadores eléctricos, calidad del aire, deportes, política y servicios cerca de ti. Todo <strong>gratis,
+sin registro obligatorio y sin publicidad</strong>.</p>
 
 <h2>Cómo trabajamos</h2>
-<p>No inventamos datos ni los estimamos: tomamos la información de <strong>fuentes
-oficiales y públicas</strong>, la normalizamos y la presentamos de forma legible.
-Cada página indica de dónde sale el dato y, cuando aplica, su fecha de actualización.
+<p>No inventamos datos: tomamos la información de <strong>fuentes
+officialmente publicadas y públicas</strong> y la presentamos de forma legible. Cuando una fuente publica una estimación —por ejemplo, llegadas de metro— la etiquetamos como estimada. Indicamos la fuente y la fecha del dato en cada servicio.
 El código y los procesos que descargan los datos se ejecutan de forma automática varias
 veces al día.</p>
 
@@ -384,7 +383,7 @@ Durante la veda electoral no se difunden sondeos, conforme a la ley.</p>
 <h2>Contacto y correcciones</h2>
 <p>Si detectas un dato incorrecto o quieres proponer una mejora, puedes reportarlo
 desde la propia web (en las páginas de gasolineras hay un aviso de precio incorrecto)
-o abrir una incidencia en el repositorio del proyecto. Revisamos los avisos a mano.</p>
+o <a href="https://github.com/ioritzarroyuelos-ai/gasolineras-espana/issues" rel="noopener">abrir una incidencia en el repositorio del proyecto</a>. Revisamos los avisos a mano.</p>
 `, nonce, site.origin + '/acerca')
   return c.html(html, 200, {
     ...pageHeaders(nonce, false),
@@ -499,7 +498,7 @@ guardamos tus coordenadas asociadas a ti.</p>
 <p>En Servicios cerca de ti, tus municipios guardados son códigos municipales, sin dirección de casa ni GPS preciso. El servidor recibe la zona aproximada del mapa para devolver lugares; las coordenadas GPS precisas y el cálculo de distancias permanecen en el navegador. Si buscas una dirección o código postal, enviamos el texto a CartoCiudad a través de nuestro servidor para obtener los resultados. No incorporamos ese texto a tus preferencias ni al historial de consultas.</p>
 
 <h2>Historial de consultas de servicios (opcional)</h2>
-<p>Está desactivado al empezar. Si lo activas, este navegador recuerda hasta 20 consultas de municipios y categorías de los últimos 30 días. No almacena el GPS ni búsquedas de texto libre. El historial no se envía a tu cuenta ni a otros dispositivos y se mantiene separado para cada cuenta en este navegador. Puedes borrarlo o desactivarlo en Servicios cerca de ti; al desactivarlo se vacía.</p>
+<p>Está desactivado al empezar. Si lo activas, este navegador recuerda hasta 20 consultas de municipios y categorías de los últimos 30 días. No almacena el GPS ni búsquedas de texto libre. El historial no se envía a tu cuenta ni a otros dispositivos y se mantiene separado para cada cuenta en este navegador. Puedes borrarlo o desactivarlo en Todas; al desactivarlo se vacía.</p>
 
 <h2>Avisos de disponibilidad (opcional)</h2>
 <p>Si eliges esta opción y marcas su permiso específico, guardamos el identificador de tu chat de Telegram, el lugar público elegido, el tipo de disponibilidad, la modalidad, la hora o vencimiento y la versión y fecha de tu consentimiento. Se gestionan en Cloudflare Durable Objects con almacenamiento SQLite. No necesitamos una sesión de Google, matrícula ni tu posición GPS; vincular el bot o guardar un favorito no activa estos avisos.</p>
@@ -541,7 +540,7 @@ servicios:</p>
   <li><strong>Cloudflare</strong>: alojamiento, red y bases de datos donde se
       ejecuta y guarda todo lo anterior.</li>
   <li><strong>Mapa</strong>: al abrir el mapa, tu navegador pide las imágenes a
-      <code>OpenFreeMap</code> y al <code>IGN</code> (vista satélite), que reciben tu IP.</li>
+      <code>OpenFreeMap</code>, <code>CARTO</code> e <code>IGN</code> (vista satélite), que reciben tu IP.</li>
   <li><strong>jsDelivr</strong>: sirve iconos y tipografías; recibe tu IP al cargar la web.</li>
   <li><strong>Google</strong>: solo si usas el inicio de sesión; entonces Google
       gestiona la autenticación y tu foto de perfil.</li>

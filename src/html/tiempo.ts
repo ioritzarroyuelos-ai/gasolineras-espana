@@ -3,6 +3,7 @@ import { withAccountHeaders } from '../lib/runtime'
 import { AEMET_MUNICIPIOS, urlMunicipioAemet, zonaTiempo } from '../../scripts/lib/tiempo.mjs'
 import { fechaHoraLocal, instanteLocal } from '../../scripts/lib/fechas.mjs'
 import type { AvisosTiempo } from '../lib/tiempo-avisos'
+import { AIRE_CONTAMINANTES } from '../../scripts/lib/calidad-aire.mjs'
 import type { ResultadoTiempo } from '../lib/tiempo-municipios'
 import { mastheadHtml, MASTHEAD_CSS } from './masthead'
 import { PORTAL_BASE_CSS } from './ui-theme'
@@ -202,7 +203,32 @@ function semana(dias:DiaPrediccion[],fuente:Prediccion['fuente']) {
     +(d.viento!=null?'<small>Viento máx. '+cantidad(d.viento,' km/h')+'</small>':'')+'</div></li>').join('')+'</ul></section>'
 }
 
-export function buildTiempoMunicipioPage(nonce:string, d:{municipio:MunicipioLista;pred:Prediccion|null;horas:ParteHoras|null;avisos:AvisosTiempo;canonical:string;ahora?:Date}) {
+export interface AireMunicipio {
+  estado: 'actual' | 'sin_actualizar'
+  fechaDatos: string
+  estacion: { nombre: string; etiqueta: string; parcial: boolean; debidoA: string[]; tipo: string; distanciaKm: number } | null
+}
+
+// Calidad del aire de la estación ICA más cercana: dato horario provisional
+// de MITECO con su hora visible. Sin parte comprobable se dice, no se rellena.
+function calidadAireZona(aire: AireMunicipio | null | undefined, zona: string) {
+  if (aire === undefined) return ''
+  const enlace = '<a href="/cerca?categorias=calidad-aire">Ver estaciones en el mapa</a> · <a href="https://ica.miteco.es">Índice oficial de MITECO</a>'
+  if (!aire || aire.estado !== 'actual' || !aire.estacion) {
+    return '<section class="panel" aria-labelledby="aire"><h2 id="aire">Calidad del aire</h2>'
+      + '<p>Índice pendiente de actualizar. La última hora publicada por MITECO no es comprobable ahora; esto no significa que el aire esté limpio.</p>'
+      + '<p class="fuente">' + enlace + '</p></section>'
+  }
+  const e = aire.estacion
+  const distancia = e.distanciaKm < 1 ? Math.round(e.distanciaKm * 1000) + ' m' : e.distanciaKm.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' km'
+  const debido = e.debidoA.map(c => AIRE_CONTAMINANTES[c] || c).join(', ')
+  return '<section class="panel" aria-labelledby="aire"><h2 id="aire">Calidad del aire · ' + esc(e.etiqueta) + (e.parcial ? ' (parcial)' : '') + '</h2>'
+    + '<p>Estación más cercana: <strong>' + esc(e.nombre) + '</strong>' + (e.tipo ? ' (de ' + esc(e.tipo) + ')' : '') + ', a ' + esc(distancia) + ' en línea recta.'
+    + (debido ? ' Índice debido a ' + esc(debido) + '.' : '') + '</p>'
+    + '<p class="fuente">ICA de MITECO · medición del ' + esc(fechaYHora(aire.fechaDatos, zona)) + ' (hora local) · dato horario provisional, sin validar. No incluye polen. ' + enlace + '</p></section>'
+}
+
+export function buildTiempoMunicipioPage(nonce:string, d:{municipio:MunicipioLista;pred:Prediccion|null;horas:ParteHoras|null;avisos:AvisosTiempo;canonical:string;ahora?:Date;aire?:AireMunicipio|null}) {
   const {municipio:m,pred,horas,avisos,canonical}=d
   const zona=zonaTiempo(m.ine)
   const ahora = d.ahora ?? new Date()
@@ -220,6 +246,7 @@ export function buildTiempoMunicipioPage(nonce:string, d:{municipio:MunicipioLis
     +(avisos.avisos.length?avisosZona(avisos,zona,ahora):'')
     +(dia&&pred?resumenHoy(dia,pred,m,oficial):'<section class="panel"><h2>Hoy · '+esc(fechaLarga(hoy))+'</h2><p>Previsión pendiente de actualizar. <a href="'+esc(oficial)+'">Consultar el parte oficial</a></p></section>')
     +(!avisos.avisos.length?avisosZona(avisos,zona,ahora):'')
+    +calidadAireZona(d.aire,zona)
     +proximasHoras(horas,m,hoy,oficialHoras)
     +(pred ? semana(pred.dias.filter(v=>v.fecha.slice(0,10)>hoy),pred.fuente) : '')
     +(pred && !dia ? fuentes(pred,m,oficial) : '')

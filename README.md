@@ -118,6 +118,7 @@ Las consultas y publicaciones periódicas se ejecutan en GitHub Actions. Un coor
 | CI verde en `main` | `deploy.yml` | `workflow_run(CI)` | Aplica migraciones D1, publica el artefacto validado y comprueba su revisión, datos y seis secciones en producción. |
 | 07:00 y 19:00 UTC | `fetch-prices.yml` | Coordinador o manual | Snapshot del Ministerio → PR con pruebas → CI de main → Deploy si cambia. |
 | Diario 05:15 UTC | `fetch-chargers.yml` | Coordinador o manual | Comprueba el directorio oficial de recarga eléctrica. |
+| Cada hora (bajo demanda) | Worker · `/api/calidad-aire` | Consulta del mapa único o de la ficha de Tiempo | Descarga el ICA horario provisional de MITECO (CC BY 4.0), con caché de 10 minutos; si la hora del dato caduca (3 h), los índices se ocultan. Sin polen: no hay fuente oficial nacional horaria. |
 | Diario 05:45 UTC | `fetch-guardias.yml` | Coordinador o manual | Consulta las fuentes de guardias y señala los fallos parciales después de publicar las lecturas válidas. |
 | Cada 3 horas | `fetch-tiempo.yml` | Coordinador o manual | Renueva la precarga meteorológica; las fichas también consultan la fuente bajo demanda. |
 | Diario 04:17 UTC | `fetch-itv.yml` | Coordinador o manual | Revisa directorios, canales de cita y documentos de tarifas. |

@@ -6,7 +6,8 @@ import { runDailyIngest, runWeeklyPurge } from './lib/history-cron'
 // middleware /api/* (originAllowed/ALLOWED_ORIGINS/apiLimiter/clientKey/slog), el cron
 // (authorizeCron) y el handler de errores (slog). El resto de la infra la importan
 // directamente los modulos de ruta. Los tipos del snapshot se re-exportan para ellos.
-import { slog, clientKey, apiLimiter, ALLOWED_ORIGINS, authorizeCron } from './lib/runtime'
+import { slog, clientKey, apiLimiter, ALLOWED_ORIGINS, authorizeCron, genNonce, pageHeaders } from './lib/runtime'
+import { paginaNoEncontrada } from './html/no-encontrado'
 import type { MinistryResponse } from './lib/runtime'
 export type { MinistryResponse, StationRecord } from './lib/runtime'
 // Sub-apps de ruta (src/routes/*): cada registerXRoutes registra su grupo sobre `app`.
@@ -217,6 +218,12 @@ registerDeportesRoutes(app)
 // Paths estaticos exactos (sin :param, sin catch-all) -> orden neutro.
 registerMetaRoutes(app)
 
+// Alias con los nombres visibles de la barra inferior: /mapa y /todas.
+app.get('/mapa', c => c.redirect('/cerca' + new URL(c.req.url).search, 301))
+app.get('/mapa/', c => c.redirect('/cerca' + new URL(c.req.url).search, 301))
+app.get('/todas', c => c.redirect('/servicios/' + new URL(c.req.url).search, 301))
+app.get('/todas/', c => c.redirect('/servicios/' + new URL(c.req.url).search, 301))
+
 // ---- API ----
 
 // ---- Auth (Google Sign-In + sesion JWT + sync KV) ----
@@ -293,10 +300,17 @@ app.onError((err, c) => {
   return c.json({ error: 'internal' }, 500, { 'Cache-Control': 'no-store' })
 })
 
-// 404 generico: cualquier ruta no registrada devuelve JSON estandar. Evita que
-// Hono renderice una pagina por defecto (potencialmente con detalles del route
-// tree) o que el Worker caiga en rutas de assets con fallback incontrolado.
+// 404: quien navega (Accept: text/html) recibe una página con la cabecera
+// común y enlaces a las secciones; la API y el resto conservan el JSON
+// estándar, sin detalles del route tree ni fallback de assets.
 app.notFound(c => {
+  const accept = c.req.header('accept') || ''
+  if (!c.req.path.startsWith('/api/') && accept.includes('text/html')) {
+    const nonce = genNonce()
+    return c.html(paginaNoEncontrada(nonce), 404, {
+      ...pageHeaders(nonce, false), 'Cache-Control': 'no-store',
+    })
+  }
   return c.json({ error: 'not_found' }, 404, { 'Cache-Control': 'no-store' })
 })
 

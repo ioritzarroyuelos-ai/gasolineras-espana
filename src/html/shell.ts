@@ -659,7 +659,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
       <summary>Colores de precios</summary>
       <div class="legend-content">
       <div class="legend-item"><span class="legend-dot dot-green" aria-hidden="true"></span> Más barato</div>
-      <div class="legend-item"><span class="legend-dot dot-orange" aria-hidden="true"></span> Intermedio</div>
+      <div class="legend-item"><span class="legend-dot dot-orange" aria-hidden="true"></span> Intermedio en este listado</div>
       <div class="legend-item"><span class="legend-dot dot-red" aria-hidden="true"></span> Más caro</div>
       <div class="legend-item u-mb-0"><span class="legend-dot dot-gray" aria-hidden="true"></span> Sin precio para este combustible</div>
       </div>
@@ -672,7 +672,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
 <!-- Se abre desde el boton estrella del panel. Solo contiene la lista de
      gasolineras favoritas. Al hacer click en una, el modal cierra y el
      cliente navega (provincia + municipio + texto de busqueda) para dejar en
-     el mapa unicamente esa estacion. Las alertas se gestionan por Telegram
+     el mapa únicamente esa estación. Las alertas se gestionan por Telegram
      en el panel que aparece debajo de la lista. -->
 <div id="modal-favs" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="favs-title">
   <div class="modal">
@@ -776,7 +776,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
     <div class="modal-header modal-header-row">
       <div>
         <h2 id="history-title">&#x1F4C8; Historial de precios</h2>
-        <p id="history-subtitle">Evolucion de los ultimos dias para esta estacion.</p>
+        <p id="history-subtitle">Evolución de los últimos días para esta estación.</p>
       </div>
       <button id="btn-history-close" class="modal-close-x" aria-label="Cerrar">&times;</button>
     </div>
@@ -794,7 +794,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
 <!-- Chip flotante de estado del comparador: aparece cuando el usuario anade
      la 1a estacion y desaparece al cerrar el modal o cuando borra la seleccion. -->
 <div id="compare-chip" class="compare-chip" role="status" aria-live="polite" aria-hidden="true">
-  <span id="compare-chip-text">&#x2696;&#xFE0F; 1 estacion seleccionada</span>
+  <span id="compare-chip-text">&#x2696;&#xFE0F; 1 estación seleccionada</span>
   <button type="button" id="compare-chip-clear" class="compare-chip-x" aria-label="Cancelar comparativa">&times;</button>
 </div>
 
@@ -907,7 +907,7 @@ ${hasSeoSummary ? `
     </tbody>
   </table>
   </div>
-  <p class="seo-note">${seo?.stationCount ? seo.stationCount + ' estaciones activas en ' + geoLabelH + '. ' : ''}Usa el mapa o la lista de arriba para filtrar por municipio, horario, marca o distancia.</p>
+  <p class="seo-note">${seo?.stationCount ? seo.stationCount + ' estaciones activas en ' + geoLabelH + '. ' : ''}Usa el mapa o la lista de esta página para filtrar por municipio, horario, marca o distancia.</p>
 ${seo?.topStations && seo.topStations.length ? `
   <h2>Gasolineras más baratas en ${geoLabelH} (gasolina 95)</h2>
   <p>Estaciones con la gasolina 95 más barata del ámbito, según el último dato oficial del Ministerio:</p>

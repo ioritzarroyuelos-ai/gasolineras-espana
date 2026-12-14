@@ -23,6 +23,7 @@ import { registerServiciosItvRoutes } from './routes/servicios-itv'
 import { registerServiciosGuardiasRoutes } from './routes/servicios-guardias'
 import { registerBicisRoutes } from './routes/bicis'
 import { registerTraficoRoutes } from './routes/trafico'
+import { registerCalidadAireRoutes } from './routes/calidad-aire'
 import { registerCamarasRoutes } from './routes/camaras'
 import { registerTransporteRoutes } from './routes/transporte'
 import { registerServiciosPublicosRoutes } from './routes/servicios-publicos'
@@ -171,6 +172,7 @@ registerServiciosItvRoutes(app)
 registerServiciosGuardiasRoutes(app)
 registerBicisRoutes(app)
 registerTraficoRoutes(app)
+registerCalidadAireRoutes(app)
 registerCamarasRoutes(app)
 registerTransporteRoutes(app)
 registerServiciosPublicosRoutes(app)

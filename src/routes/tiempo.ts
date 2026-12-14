@@ -2,6 +2,9 @@ import type { Context, Hono } from 'hono'
 import type { Env } from '../index'
 import { canonicalBase, cfCache, genNonce, loadSnapshot, MUNI_INDEX_TTL } from '../lib/runtime'
 import { consultaAvisos } from '../lib/tiempo-avisos'
+import { cargaCalidadAire, type AireIO } from '../lib/calidad-aire'
+import { estacionAireCercana } from '../../scripts/lib/calidad-aire.mjs'
+import type { AireMunicipio } from '../html/tiempo'
 import { buscaTiempo, catalogoTiempo, preparaBuscadorTiempo, rutaMunicipioTiempo, type IndiceBusquedaTiempo } from '../lib/tiempo-municipios'
 import { construyeIndiceMunicipios, frescuraTiempo, horasVigentes, prediccionVigente, resuelveHoras, resuelvePrediccion } from '../../scripts/lib/tiempo.mjs'
 import type { MunicipioLista, ParteHoras, Prediccion } from '../../scripts/lib/tiempo.mjs'
@@ -58,6 +61,29 @@ async function prediccionDiaria(c: Contexto, m: MunicipioLista) {
   return await parteEnCache<Prediccion>(c,m.ine+'/dias',prediccionVigente,() => resuelvePrediccion({
     ...m, provincia:m.provinciaNombre, lat:m.lat ?? NaN, lng:m.lng ?? NaN,
   })) ?? copia
+}
+
+// Estación ICA más cercana al municipio; si MITECO no responde o el dato
+// caducó, la ficha lo dice en vez de mostrar un índice viejo.
+async function aireMunicipio(m: MunicipioLista): Promise<AireMunicipio | null> {
+  if (m.lat == null || m.lng == null) return null
+  let cache: AireIO['cache']
+  try { if (typeof caches !== 'undefined') cache = await caches.open('calidad-aire-v1') } catch {}
+  const parte = await cargaCalidadAire({ cache }).catch(() => null)
+  if (!parte) return null
+  const cercana = parte.estado === 'actual' ? estacionAireCercana(parte.items, m.lat, m.lng) : null
+  return {
+    estado: parte.estado,
+    fechaDatos: parte.fechaDatos,
+    estacion: cercana ? {
+      nombre: cercana.item.nombre,
+      etiqueta: cercana.item.etiqueta,
+      parcial: cercana.item.parcial,
+      debidoA: cercana.item.debidoA,
+      tipo: cercana.item.tipo,
+      distanciaKm: cercana.distanciaKm,
+    } : null,
+  }
 }
 
 export function registerTiempoRoutes(app: Hono<{ Bindings: Env }>): void {
@@ -122,14 +148,15 @@ export function registerTiempoRoutes(app: Hono<{ Bindings: Env }>): void {
     const m = lugar.municipio
     const ruta = '/tiempo/'+m.provinciaSlug+'/'+m.slug
     if (lugar.redirigir) return c.redirect(ruta,301)
-    const [pred,horas,avisos] = await Promise.all([
+    const [pred,horas,avisos,aire] = await Promise.all([
       prediccionDiaria(c,m),
       parteEnCache<ParteHoras>(c,m.ine+'/horas',p=>horasVigentes(p,m.ine),()=>resuelveHoras({
         ...m, provincia:m.provinciaNombre, lat:m.lat ?? NaN, lng:m.lng ?? NaN,
       })),
       consultaAvisos(m.ine,{slug:m.slug,cache:cfCache() ?? undefined,origenCache:c.req.url}),
+      aireMunicipio(m),
     ])
     const nonce = genNonce()
-    return new Response(buildTiempoMunicipioPage(nonce,{municipio:m,pred,horas,avisos,canonical:canonicalBase(c)+ruta}),{headers:tiempoHeaders(nonce)})
+    return new Response(buildTiempoMunicipioPage(nonce,{municipio:m,pred,horas,avisos,aire,canonical:canonicalBase(c)+ruta}),{headers:tiempoHeaders(nonce)})
   })
 }

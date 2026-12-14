@@ -122,6 +122,28 @@ test('cargadores eléctricos: tarjeta en la lista con operador, potencia, conect
   await expect(page.locator('#sv-source').getByRole('link', { name: /REVE/ })).toBeVisible()
 })
 
+test('calidad del aire: tarjeta en la lista con índice, hora, provisional y fuente', async ({ page }) => {
+  const ahora = new Date()
+  const fechaDatos = new Date(ahora.getTime() - 3600000).toISOString()
+  await page.route('**/api/calidad-aire', route => route.fulfill({ json: {
+    schema: 1, estado: 'actual', fechaDatos, caduca: new Date(ahora.getTime() + 7200000).toISOString(),
+    consultado: ahora.toISOString(), evaluadoEn: ahora.toISOString(), total: 1, sinDatos: 3, parciales: 1,
+    items: [{ id: 'aire-4802001', codigo: '4802001', nombre: 'BILBAO PRUEBA', tipo: 'tráfico', lat: 43.169, lon: -2.632,
+      indice: 2, etiqueta: 'Razonablemente buena', parcial: true, debidoA: ['NO2'], fecha: fechaDatos }],
+  } }))
+  await page.goto('/cerca?municipio=48027&categorias=calidad-aire')
+  const card = page.locator('.sv-card')
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText('BILBAO PRUEBA')
+  await expect(card).toContainText('Índice: Razonablemente buena · parcial')
+  await expect(card).toContainText('Debido a: dióxido de nitrógeno (NO2)')
+  await expect(card).toContainText('Dato provisional, sin validar')
+  await expect(card).toContainText('no incluye polen')
+  await expect(page.locator('#sv-source')).toContainText('Índice Nacional de Calidad del Aire de MITECO')
+  await expect(page.locator('#sv-source')).toContainText('No incluye polen')
+  await expect(page.locator('input[value="calidad-aire"]')).toBeChecked()
+})
+
 test('una descarga de gasolina tardía no mueve el mapa después de volver a servicios', async ({ page }) => {
   const pending = heldReply()
   await page.route('**/data/stations.json', pending.handler)

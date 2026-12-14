@@ -74,9 +74,9 @@ export function serviciosLocalidad(m: Localidad, now = Date.now()): ServicioLoca
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: m.farmacias.zona }).format(new Date(now))
   const dia = p?.dias.find(d => d.fecha.slice(0, 10) === hoy)
   return [
-    { titulo: 'Gasolineras', url: m.gas.url, detalle: m.gas.count ? (fresco(m.gas.ts, 24) && m.gas.min95 ? 'Gasolina 95 desde ' + m.gas.min95.toFixed(3).replace('.', ',') + ' €/L · ' : '') + m.gas.count + ' estaciones' + (fresco(m.gas.ts, 24) ? '' : ' · precios pendientes de actualizar') : 'Consultar la provincia' },
+    { titulo: 'Gasolineras', url: m.gas.url, detalle: m.gas.count ? (fresco(m.gas.ts, 24) && m.gas.min95 ? 'Gasolina 95 desde ' + m.gas.min95.toFixed(3).replace('.', ',') + ' €/L · ' : '') + m.gas.count.toLocaleString('es-ES') + (m.gas.count === 1 ? ' estación' : ' estaciones') + (fresco(m.gas.ts, 24) ? '' : ' · precios pendientes de actualizar') : 'Consultar la provincia' },
     { titulo: 'Farmacias de guardia', url: m.farmacias.url, detalle: m.farmacias.count && frescuraGuardia(m.farmacias.ts, new Date(now), m.farmacias.zona).esHoy ? 'Consultar las farmacias y sus horarios' : 'Consultar turnos y fuentes oficiales' },
     { titulo: 'El tiempo', url: m.tiempo.url, detalle: p && dia ? `Máx. ${dia.tmax ?? '—'}° · Mín. ${dia.tmin ?? '—'}° · ${dia.cielo || p.fuente}` : 'Consultar la predicción del municipio' },
-    { titulo: 'ITV', url: m.itv.url, detalle: m.itv.count ? m.itv.count + ' estaciones' + (fresco(m.itv.ts, 40 * 24) ? '' : ' · directorio pendiente de actualizar') : 'Consultar estaciones en la provincia' },
+    { titulo: 'ITV', url: m.itv.url, detalle: m.itv.count ? m.itv.count.toLocaleString('es-ES') + (m.itv.count === 1 ? ' estación' : ' estaciones') + (fresco(m.itv.ts, 40 * 24) ? '' : ' · directorio pendiente de actualizar') : 'Consultar estaciones en la provincia' },
   ]
 }

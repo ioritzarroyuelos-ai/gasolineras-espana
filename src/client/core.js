@@ -539,7 +539,7 @@ function predictBadgeHTML(predict) {
     label = 'Precio típico';
   }
   var conf = predict.confidence === 'high' ? '' : (predict.confidence === 'mid' ? ' · muestra media' : ' · poca muestra');
-  var tip = 'Percentil ' + predict.percentile + ' en ' + predict.sampleCount + ' observaciones (mismo dia de la semana). Tipico: ' + predict.tipicalEurL.toFixed(3) + ' €/L.';
+  var tip = 'Percentil ' + predict.percentile + ' en ' + predict.sampleCount + ' observaciones (mismo día de la semana). Típico: ' + predict.tipicalEurL.toFixed(3).replace('.', ',') + ' €/L.';
   return '<span class="' + cls + '" title="' + esc(tip) + '" aria-label="' + esc(label + ' — ' + tip) + '">' + emoji + ' ' + label + conf + '</span>';
 }
 

@@ -223,7 +223,7 @@ function calidadAireZona(aire: AireMunicipio | null | undefined, zona: string) {
   const distancia = e.distanciaKm < 1 ? Math.round(e.distanciaKm * 1000) + ' m' : e.distanciaKm.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' km'
   const debido = e.debidoA.map(c => AIRE_CONTAMINANTES[c] || c).join(', ')
   return '<section class="panel" aria-labelledby="aire"><h2 id="aire">Calidad del aire · ' + esc(e.etiqueta) + (e.parcial ? ' (parcial)' : '') + '</h2>'
-    + '<p>Estación más cercana: <strong>' + esc(e.nombre) + '</strong>' + (e.tipo ? ' (de ' + esc(e.tipo) + ')' : '') + ', a ' + esc(distancia) + ' en línea recta.'
+    + '<p>Estación más cercana: <strong>' + esc(e.nombre) + '</strong>' + (e.tipo ? ' (estación ' + esc(e.tipo) + ')' : '') + ', a ' + esc(distancia) + ' en línea recta.'
     + (debido ? ' Índice debido a ' + esc(debido) + '.' : '') + '</p>'
     + '<p class="fuente">ICA de MITECO · medición del ' + esc(fechaYHora(aire.fechaDatos, zona)) + ' (hora local) · dato horario provisional, sin validar. No incluye polen. ' + enlace + '</p></section>'
 }

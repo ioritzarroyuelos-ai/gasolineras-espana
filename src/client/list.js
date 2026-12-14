@@ -63,7 +63,7 @@ function renderCompareChip() {
   chip.setAttribute('aria-hidden', 'false');
   if (txt) {
     txt.textContent = n === 1
-      ? '⚖️ 1 estacion seleccionada — anade otra'
+      ? '⚖️ 1 estación seleccionada: añade otra'
       : '⚖️ 2 estaciones — pulsa para comparar';
   }
 }
@@ -228,7 +228,7 @@ function renderCompareModal() {
   // de 2-cols y evitar que la unica columna ocupe el ancho completo.
   if (stations.length === 1) {
     // Estilos en styles.ts (.compare-col--empty).
-    cols += '<div class="compare-col compare-col--empty"><div>➕<br>Anade otra estacion<br>desde el mapa o lista<br>para comparar</div></div>';
+    cols += '<div class="compare-col compare-col--empty"><div>➕<br>Añade otra estación<br>desde el mapa o lista<br>para comparar</div></div>';
   }
   body.innerHTML = summaryHtml + cols;
 }
@@ -317,7 +317,7 @@ function cardHTML(s, i, fuel, fuelLabel) {
     if (price >= listPriceStats.p90) {
       var overMed = ((price / listPriceStats.med - 1) * 100);
       var pctTxt = overMed >= 1 ? ' (+' + overMed.toFixed(0) + '% vs mediana)' : '';
-      anomalyHtml = '<span class="anomaly-chip anomaly-chip--expensive" title="Precio entre el 10% mas caro del listado actual' + pctTxt + '">💸 Caro para el listado</span>';
+      anomalyHtml = '<span class="anomaly-chip anomaly-chip--expensive" title="Precio entre el 10 % más caro del listado actual' + pctTxt + '">💸 Caro para el listado</span>';
     }
   }
 
@@ -411,11 +411,11 @@ function appendPage() {
     return;
   }
   var frag = slice.map(function(s, j) { return cardHTML(s, listOffset + j, fuel, fuelLabel); }).join('');
-  // Ship 25.3: insertamos las cards ANTES del sentinel para que "Cargando mas..."
+  // Ship 25.3: insertamos las cards ANTES del sentinel para que "Cargando más…"
   // quede siempre al FINAL de la lista (comportamiento estandar de infinite
   // scroll). Antes se usaba list.insertAdjacentHTML('beforeend'), que metia
   // las cards DESPUES del sentinel — este se quedaba pegado arriba del todo
-  // y el usuario veia "Cargando mas..." al principio de la lista (confuso).
+  // y el usuario veia "Cargando más…" al principio de la lista (confuso).
   if (sentinel) {
     sentinel.insertAdjacentHTML('beforebegin', frag);
   } else {
@@ -480,7 +480,7 @@ function renderList(stations) {
   // Reset estado virtual
   listStations = stations;
   listOffset = 0;
-  list.innerHTML = '<div id="list-sentinel" class="list-sentinel">Cargando mas...</div>';
+  list.innerHTML = '<div id="list-sentinel" class="list-sentinel">Cargando más…</div>';
   appendPage(); // primera pagina
 
   // IntersectionObserver para cargar al llegar al final

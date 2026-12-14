@@ -1890,6 +1890,21 @@ export function getStyles(nonce: string = ''): string {
     ${MASTHEAD_CSS}
     /* La cabecera sigue el botón de tema del mapa, nunca el tema del sistema. */
     body.dark .masthead{--mh-paper:#101c18;--mh-ink:#eaf4ee;--mh-muted:#a7beb2;--mh-brand-dark:#83d6af;--mh-brand-soft:#203c2e;--mh-rule:#344b3f}
+    /* Barra inferior móvil (56px + safe-area) también en el mapa: #app-body
+       resta su altura, así la hoja (#sidebar), la ficha, la leyenda, el botón
+       satélite y Canarias —anclados al borde inferior de #app-body— quedan
+       justo encima de la barra sin hueco ni solape. Los elementos fijos a la
+       ventana (toasts y chip de comparar) se desplazan 56px + safe-area.
+       El padding-bottom genérico de body no aplica al mapa (masthead.ts). */
+    @media (max-width: 650px) {
+      #app-body {
+        height: calc(100vh - var(--map-chrome-height, 142px) - 56px - env(safe-area-inset-bottom, 0px));
+        height: calc(100dvh - var(--map-chrome-height, 142px) - 56px - env(safe-area-inset-bottom, 0px));
+      }
+      .app-toast, .sw-update-toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+      .compare-chip { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+      .sidebar-content, #station-detail-content { padding-bottom: 0; }
+    }
     /* Resumen SEO + listado de municipios (bajo el app). Antes iban con style=""
        inline, que la CSP (sin unsafe-inline en style-src) BLOQUEA -> se veian sin
        estilo. Movido a clases/selectores (H3). */

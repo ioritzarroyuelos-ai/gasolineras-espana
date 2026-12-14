@@ -92,8 +92,7 @@
   }
   for (const button of bookmarks) button.addEventListener('click', () => {
     const id = button.dataset.diaToggle;
-    if (!configured) state.visible = [];
-    setVisible(id, !state.visible.includes(id));
+    setVisible(id, !(configured && state.visible.includes(id)));
   });
   for (const checkbox of document.querySelectorAll('[data-dia-visible]')) {
     checkbox.addEventListener('change', () => setVisible(checkbox.dataset.diaVisible, checkbox.checked));

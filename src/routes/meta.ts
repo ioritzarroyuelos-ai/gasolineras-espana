@@ -129,6 +129,7 @@ app.get('/sitemap.xml', async c => {
   entries.push(`  <url><loc>${base}/servicios/</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`)
   for (const id of ['refugios-cataluna', 'salas-estudio-madrid']) entries.push(`  <url><loc>${base}/servicios/${id}</loc><changefreq>daily</changefreq><priority>0.7</priority></url>`)
   entries.push(`  <url><loc>${base}/trafico/cataluna</loc><changefreq>hourly</changefreq><priority>0.7</priority></url>`)
+  entries.push(`  <url><loc>${base}/festivos/</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>`)
 
   // Indice y provincias de guardia: son el camino de enlaces hasta las 1.289
   // paginas de municipio, que hasta ahora eran huerfanas.
@@ -371,6 +372,7 @@ veces al día.</p>
   <li><strong>Bicicletas</strong>: <a href="https://bizi.zaragoza.es/es/mapa-de-disponibilidad" rel="noopener">Bizi Zaragoza</a>, con datos de disponibilidad que caducan por estación. No equivale a cobertura de todas las redes españolas.</li>
   <li><strong>Tráfico y cámaras de Cataluña</strong>: Servei Català de Trànsit. <a href="/trafico/cataluna">Parte, fechas, condiciones de reutilización y límites</a>. Las cámaras enlazan a la fuente original; no copiamos sus imágenes ni atribuimos una hora que la fuente no publica.</li>
   <li><strong>Refugios climáticos de Cataluña</strong>: catálogo municipal publicado por la Generalitat. <a href="/servicios/refugios-cataluna">Fichas, fechas, fuente y condiciones de reutilización</a>. Identifica equipamientos; no confirma que estén activados ni abiertos.</li>
+  <li><strong>Festivos y calendario laboral</strong>: relación anual de fiestas laborales publicada en el <a href="https://www.boe.es/" rel="noopener">Boletín Oficial del Estado</a> por la Dirección General de Trabajo (2026: BOE-A-2025-21667; 2027: BOE-A-2026-21254). Incluye las fiestas nacionales y autonómicas; las dos fiestas locales de cada municipio se publican en el boletín de su comunidad o provincia y todavía no están incluidas. <a href="/festivos/">Calendario por municipio</a>.</li>
   <li><strong>Salas de estudio de Madrid</strong>: catálogo del Ayuntamiento de Madrid, CC BY 4.0. <a href="/servicios/salas-estudio-madrid">Listado completo, horarios publicados y excepciones</a>. No informa de plazas libres. Ambos directorios se comprueban diariamente y conservan las fechas originales.</li>
 </ul>
 

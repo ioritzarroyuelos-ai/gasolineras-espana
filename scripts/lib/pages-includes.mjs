@@ -5,7 +5,7 @@ import { RUTAS_CON_VEDA } from './politica-catalogo.mjs'
 // no existe. El test coteja esta lista con las rutas Hono reales.
 const SECTIONS = [
   'mi-dia', 'gasolineras', 'farmacias', 'tiempo', 'itv', 'servicios',
-  'politica', 'deportes', 'trafico', 'transporte',
+  'politica', 'deportes', 'trafico', 'transporte', 'festivos',
 ]
 
 export const pagesWorkerIncludes = [

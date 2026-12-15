@@ -10,6 +10,32 @@ describe('SEO Lote 1 — builders', () => {
     expect(html).toMatch(/<title>Gasolineras en Madrid: precios \| España Útil<\/title>/)
   })
 
+  it('gasolineras: municipio con una sola estación trae lista y selectores de su ruta', () => {
+    const html = buildPage('n1', 'https://webapp-3ft.pages.dev/gasolineras/bizkaia/durango', {
+      seo: {
+        provinciaId: '48', provinciaSlug: 'bizkaia', provinciaName: 'Bizkaia',
+        municipioId: '7488', municipioSlug: 'durango', municipioName: 'Durango',
+        stationCount: 1,
+        stats: { '95': { min: 1.219, avg: 1.219, max: 1.219, count: 1 } },
+        topStations: [{
+          id: '1', name: 'ALCAMPO', address: 'CARRETERA ELORRIO KM. S/N',
+          municipio: 'Durango', provincia: 'BIZKAIA', lat: 43.17, lon: -2.63,
+          price: 1.219, fuelCode: '95',
+        }],
+      },
+    })
+    // Sin depender del JS: resumen, precio y estación en el HTML.
+    expect(html).toContain('Precios de combustible en Durango, Bizkaia')
+    expect(html).toContain('ALCAMPO')
+    expect(html).toContain('1 estación activa en Durango, Bizkaia')
+    // Panel inicial acorde con la ruta, no vacío ni deshabilitado en --Todos--.
+    expect(html).toContain('<option value="48" selected>Bizkaia</option>')
+    expect(html).toContain('<option value="7488" selected>Durango</option>')
+    expect(html).not.toContain('id="sel-municipio" class="form-select" disabled')
+    expect(html).toContain('Cargando gasolineras de Durango, Bizkaia')
+    expect(html).not.toContain('<p>Selecciona una provincia</p>')
+  })
+
   it('gasolineras: el mapa (sin geo) mantiene la marca en el title', () => {
     const html = buildPage('n1', 'https://webapp-3ft.pages.dev/gasolineras/mapa', { mapTool: true })
     expect(html).toContain('España Útil')

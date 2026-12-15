@@ -60,7 +60,7 @@ describe('respaldo al agotar funciones de Pages', () => {
 
   it('entrega un 404 propio para que una API ausente no reciba la portada con 200', () => {
     const page = pagesFallbackFiles(null).find(f => f.file === '404.html')
-    expect(page?.content).toContain('Página no disponible')
+    expect(page?.content).toContain('Esta página no existe')
     expect(page?.content).toContain('content="noindex"')
     expect(page?.content).not.toContain('Estás viendo la versión básica')
   })

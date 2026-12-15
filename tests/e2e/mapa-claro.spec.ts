@@ -265,8 +265,8 @@ for (const width of [390, 320]) {
     await expect(page.locator('.mh-nav')).toBeHidden()
     await expect(page.locator('.mh-bottom a.mh-on')).toHaveText('Gasolina')
     await expect(page.locator('#btn-login')).toBeVisible()
-    // #app-body termina donde empieza la barra inferior móvil (56px).
-    await expect.poll(() => page.locator('#app-body').evaluate(el => Math.abs(el.getBoundingClientRect().bottom + window.scrollY + 56 - window.innerHeight))).toBeLessThanOrEqual(1)
+    // #app-body termina donde empieza la barra inferior móvil (58px con su borde).
+    await expect.poll(() => page.locator('#app-body').evaluate(el => Math.abs(el.getBoundingClientRect().bottom + window.scrollY + 58 - window.innerHeight))).toBeLessThanOrEqual(1)
     const encuadre = await page.evaluate(() => ({
       cabecera: document.querySelector('.masthead')!.getBoundingClientRect().height,
       mapa: document.querySelector('#map-container')!.getBoundingClientRect().height,
@@ -298,7 +298,7 @@ for (const width of [390, 320]) {
           const observador = new MutationObserver(() => {
             observador.disconnect()
             const mapa = document.querySelector('#app-body')!.getBoundingClientRect()
-            resolve(Math.round(mapa.bottom + window.scrollY + 56 - window.innerHeight))
+            resolve(Math.round(mapa.bottom + window.scrollY + 58 - window.innerHeight))
           })
           observador.observe(document.querySelector('#trend-strip')!, { attributes: true, attributeFilter: ['hidden'] })
         }),
@@ -329,7 +329,7 @@ for (const width of [390, 320]) {
           const observador = new MutationObserver(() => {
             observador.disconnect()
             const mapa = document.querySelector('#app-body')!.getBoundingClientRect()
-            resolve(Math.round(mapa.bottom + window.scrollY + 56 - window.innerHeight))
+            resolve(Math.round(mapa.bottom + window.scrollY + 58 - window.innerHeight))
           })
           observador.observe(document.querySelector('#stale-banner')!, { attributes: true, attributeFilter: ['class'] })
         }),
@@ -410,7 +410,7 @@ test('móvil 320px: la tabla con letra grande conserva sus columnas y se desplaz
   await page.locator('.seo-summary').evaluate(element => { (element as HTMLElement).style.fontFamily = 'Verdana, sans-serif' })
   await page.locator('.seo-summary table').evaluate(element => { (element as HTMLElement).style.fontSize = '20px' })
   const region = page.getByRole('region', { name: 'Resumen de precios por combustible' })
-  await expect(region.locator('th')).toHaveText(['Combustible', 'Más barato', 'Medio', 'Más caro'])
+  await expect(region.locator('th')).toHaveText(['Combustible', 'Más barato en este listado', 'Medio', 'Más caro en este listado'])
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   expect(await region.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
   await region.focus()

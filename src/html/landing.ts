@@ -13,6 +13,7 @@ import { ogSocialTags } from './seo'
 import { prediccionVigente, zonaTiempo } from '../../scripts/lib/tiempo.mjs'
 import { fechaHoraLocal, instanteLocal } from '../../scripts/lib/fechas.mjs'
 import { bloqueAtrasado, fechaConsultaDeporte, etiquetaEstadoDeporte, type CompeticionDeportiva } from '../lib/deportes'
+import { faltaFestivo, hoyLocal, proximoFestivo } from '../lib/festivos'
 
 export interface LandingTiempo {
   nombre: string; url: string; tmax: number | null; tmin: number | null; cielo: string
@@ -145,6 +146,13 @@ function favoritosInicio(): string {
 }
 
 
+function datoFestivo(m: LandingData['localidad']): string {
+  const p = proximoFestivo(m?.ine, hoyLocal(m?.ine))
+  const href = '/festivos/' + (m ? '?municipio=' + m.ine : '')
+  if (!p) return `<a class="eu-hoy-dato" href="${esc(href)}"><small>Próximo festivo</small><b>—</b><span>Calendario oficial pendiente de publicar en el BOE</span></a>`
+  const fecha = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(p.fecha + 'T00:00:00Z'))
+  return `<a class="eu-hoy-dato" href="${esc(href)}"><small>Próximo festivo</small><b>${esc(fecha)}</b><span>${esc(p.nombre)} · ${esc(faltaFestivo(p.dias))}${m ? '' : ' en toda España'}</span></a>`
+}
 function franjaHoy(data: LandingData): string {
   const m = data.localidad, t = tiempoLocal(data), g = data.gasolina
   const age = Date.now() - Date.parse(m?.gas.ts || '')
@@ -157,7 +165,7 @@ function franjaHoy(data: LandingData): string {
     + dato(m?.gas.url || '/gasolineras/', 'Gasolina 95', precio ? esc(precio.toFixed(3).replace('.', ',')) + ' <small>€/L</small>' : '—', m ? (precio ? 'La más barata publicada en tu municipio' : 'Precios pendientes de actualizar') : 'Media nacional del Ministerio')
     + dato(m?.farmacias.url || '/farmacias/guardia', 'Farmacia de guardia', m?.farmacias.count ? esc(String(m.farmacias.count)) : '—', m?.farmacias.count ? 'En el turno publicado; llama antes de ir' : 'Consulta turnos y horarios oficiales')
     + dato('/cerca' + query + (query ? '&' : '?') + 'categorias=cargadores-electricos', 'Cargadores eléctricos', 'Mapa', 'Operador, conector y potencia; sin disponibilidad en directo')
-    + dato(m?.tiempo.url || '/tiempo/', 'Aviso del día', 'AEMET', m ? 'Consulta los avisos vigentes para tu zona' : 'Consulta los avisos vigentes por zona')
+    + datoFestivo(m)
     + '</div></section>'
 }
 function panelMapa(data: LandingData): string {

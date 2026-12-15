@@ -112,7 +112,7 @@ export function buildPage(
   // provincia/municipio con datos. Cuando esta, NO emitimos el H1 sr-only de
   // arriba: si no, la pagina tendria dos H1 con textos distintos (senal diluida).
   const hasSeoSummary = !!(geoLabel && seo?.stats
-    && ((seo.stats['95'] && seo.stats['95'].count >= 3) || (seo.stats['diesel'] && seo.stats['diesel'].count >= 3)))
+    && ((seo.stats['95'] && seo.stats['95'].count >= 1) || (seo.stats['diesel'] && seo.stats['diesel'].count >= 1)))
   // Title: "Gasolineras en X: precios | España Útil" — mantiene el intent
   // ("precios") y añade la marca al final (coherente con el resto de verticales).
   const pageTitle = opts.servicesTool ? 'Servicios cerca de ti · Mapa | ' + BRAND : geoLabel
@@ -123,7 +123,7 @@ export function buildPage(
   // ("precio gasolina madrid"). Recortada a <=~155 car. para no truncarse en SERP.
   const stats95 = seo?.stats?.['95']
   const pageDesc = opts.servicesTool ? 'Encuentra servicios cercanos en un mismo mapa: gasolineras, recarga, baños, agua, aparcamientos y más. Filtros, favoritos, fuentes y fechas.' : geoLabel
-    ? (stats95 && stats95.count >= 3
+    ? (stats95 && stats95.count >= 1
         ? 'Precios de gasolina y diésel en ' + geoLabel +
           '. Gasolina 95 desde ' + stats95.min.toFixed(3) + '€' +
           (seo?.stationCount ? ' · ' + seo.stationCount + ' estaciones' : '') +
@@ -511,13 +511,15 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
         <label class="form-label" for="sel-provincia">Provincia</label>
         <select id="sel-provincia" class="form-select">
           <option value="">-- Selecciona --</option>
+          ${seo?.provinciaId && seo?.provinciaName ? `<option value="${escapeHtml(seo.provinciaId)}" selected>${escapeHtml(seo.provinciaName)}</option>` : ''}
         </select>
       </div>
 
       <div class="form-group">
         <label class="form-label" for="sel-municipio">Municipio</label>
-        <select id="sel-municipio" class="form-select" disabled>
+        <select id="sel-municipio" class="form-select"${seo?.municipioId ? '' : ' disabled'}>
           <option value="">-- Todos --</option>
+          ${seo?.municipioId && seo?.municipioName ? `<option value="${escapeHtml(seo.municipioId)}" selected>${escapeHtml(seo.municipioName)}</option>` : ''}
         </select>
       </div>
       <div class="form-group" id="area-group" hidden>
@@ -565,7 +567,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
     <!-- STATS -->
     <div id="stats-bar">
       <div class="stats-flex">
-        <span class="u-c-slate">${icon('map-marker', 'u-c-green u-mr-4')}<strong id="stat-n">0</strong> gasolineras</span>
+        <span class="u-c-slate">${icon('map-marker', 'u-c-green u-mr-4')}<strong id="stat-n">${seo?.stationCount || 0}</strong> gasolineras</span>
         <span class="stat-chip">&#x2193; <span id="stat-min">--</span></span>
         <span class="stat-chip yellow">&#x2248; <span id="stat-avg">--</span></span>
         <span class="stat-chip red">&#x2191; <span id="stat-max">--</span></span>
@@ -584,8 +586,8 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
     <div id="station-list" aria-label="Lista de gasolineras" aria-live="polite" aria-busy="false">
       <div class="empty-state">
         <div class="icon" aria-hidden="true">&#x1F5FA;&#xFE0F;</div>
-        <p>Selecciona una provincia</p>
-        <small>Se cargarán todas las gasolineras con sus precios actualizados</small>
+        <p>${geoLabel ? 'Cargando gasolineras de ' + geoLabelH + '…' : 'Selecciona una provincia'}</p>
+        <small>${geoLabel ? 'Precios oficiales del Ministerio, actualizados a diario' : 'Se cargarán todas las gasolineras con sus precios actualizados'}</small>
       </div>
     </div>
 
@@ -894,7 +896,7 @@ ${hasSeoSummary ? `
           'diesel':      'Gasóleo A',
           'diesel_plus': 'Gasóleo Premium',
         }
-        return Object.keys(seo!.stats!).filter(k => seo!.stats![k].count >= 3).map(fuelCode => {
+        return Object.keys(seo!.stats!).filter(k => seo!.stats![k].count >= 1).map(fuelCode => {
           const s = seo!.stats![fuelCode]
           return '<tr>'
             + '<td>' + (labels[fuelCode] || fuelCode) + '</td>'
@@ -907,7 +909,7 @@ ${hasSeoSummary ? `
     </tbody>
   </table>
   </div>
-  <p class="seo-note">${seo?.stationCount ? seo.stationCount + ' estaciones activas en ' + geoLabelH + '. ' : ''}Usa el mapa o la lista de esta página para filtrar por municipio, horario, marca o distancia.</p>
+  <p class="seo-note">${seo?.stationCount ? seo.stationCount + (seo.stationCount === 1 ? ' estación activa en ' : ' estaciones activas en ') + geoLabelH + '. ' : ''}Usa el mapa o la lista de esta página para filtrar por municipio, horario, marca o distancia.</p>
 ${seo?.topStations && seo.topStations.length ? `
   <h2>Gasolineras más baratas en ${geoLabelH} (gasolina 95)</h2>
   <p>Estaciones con la gasolina 95 más barata del ámbito, según el último dato oficial del Ministerio:</p>

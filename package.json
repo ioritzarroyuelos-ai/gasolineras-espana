@@ -24,9 +24,9 @@
   "dependencies": {
     "gtfs-realtime-bindings": "3.0.0",
     "hono": "^5.0.1",
-    "node-html-parser": "^9.0.17",
+    "node-html-parser": "^9.0.20",
     "pdf-parse": "^2.4.5",
-    "read-excel-file": "^9.3.25",
+    "read-excel-file": "^9.3.26",
     "zod": "^4.6.7"
   },
   "devDependencies": {

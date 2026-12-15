@@ -355,7 +355,7 @@ sin registro obligatorio y sin publicidad</strong>.</p>
 
 <h2>Cómo trabajamos</h2>
 <p>No inventamos datos: tomamos la información de <strong>fuentes
-oficiales y públicas y públicas</strong> y la presentamos de forma legible. Cuando una fuente publica una estimación —por ejemplo, llegadas de metro— la etiquetamos como estimada. Indicamos la fuente y la fecha del dato en cada servicio.
+oficiales y públicas</strong> y la presentamos de forma legible. Cuando una fuente publica una estimación —por ejemplo, llegadas de metro— la etiquetamos como estimada. Indicamos la fuente y la fecha del dato en cada servicio.
 El código y los procesos que descargan los datos se ejecutan de forma automática varias
 veces al día.</p>
 

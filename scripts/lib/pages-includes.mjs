@@ -9,7 +9,8 @@ const SECTIONS = [
 ]
 
 export const pagesWorkerIncludes = [
-  '/', '/api/*', '/cerca', '/cerca/', '/precios-carburantes', '/status',
+  '/', '/api/*', '/cerca', '/cerca/', '/mapa', '/mapa/', '/todas', '/todas/',
+  '/precios-carburantes', '/status',
   '/acerca', '/privacidad', '/robots.txt', '/sitemap.xml',
   '/sitemap-deportes.xml', '/sitemap-guardias.xml', '/sitemap-tiempo.xml',
   ...SECTIONS.flatMap(section => ['/' + section, '/' + section + '/*']),

@@ -28,6 +28,10 @@ describe('SEO Lote 1 — builders', () => {
     expect(html).toContain('Precios de combustible en Durango, Bizkaia')
     expect(html).toContain('ALCAMPO')
     expect(html).toContain('1 estación activa en Durango, Bizkaia')
+    // Meta descripción y barra de estadísticas en singular con una sola estación.
+    expect(html).toContain('· 1 estación. Datos oficiales del Ministerio.')
+    expect(html).not.toContain('1 estaciones')
+    expect(html).toContain('<span id="stat-n-label">gasolinera</span>')
     // Panel inicial acorde con la ruta, no vacío ni deshabilitado en --Todos--.
     expect(html).toContain('<option value="48" selected>Bizkaia</option>')
     expect(html).toContain('<option value="7488" selected>Durango</option>')

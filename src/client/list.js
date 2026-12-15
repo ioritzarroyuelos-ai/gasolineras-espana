@@ -473,6 +473,8 @@ function renderList(stations) {
 
   document.getElementById('stats-bar').style.display = 'block';
   document.getElementById('stat-n').textContent = stations.length;
+  var statLabel = document.getElementById('stat-n-label');
+  if (statLabel) statLabel.textContent = stations.length === 1 ? 'gasolinera' : 'gasolineras';
   document.getElementById('stat-min').textContent = sMin ? sMin.toFixed(3) + ' €' : 'N/D';
   document.getElementById('stat-avg').textContent = sAvg ? sAvg.toFixed(3) + ' €' : 'N/D';
   document.getElementById('stat-max').textContent = sMax ? sMax.toFixed(3) + ' €' : 'N/D';

@@ -8,7 +8,7 @@ for (const width of [320, 390, 1280]) test('directorio distingue fuente y territ
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message))
   const response = await page.goto('/servicios/')
   expect(response?.status()).toBe(200)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Un mapa para lo que necesitas.')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Todo España Útil, en un sitio.')
   await expect(page.locator('.sd-source-card')).toHaveCount(10)
   const madrid = page.locator('.sd-source-card').filter({ has: page.getByRole('link', { name: 'Aparcamientos de Madrid →', exact: true }) })
   await expect(madrid).toContainText('Madrid · ciudad')

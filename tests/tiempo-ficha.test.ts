@@ -86,7 +86,7 @@ describe('ficha municipal que recibe el navegador', () => {
       '/cerca?categorias=calidad-aire',
       expect.stringContaining('/municipios/horas/durango-id48027'),
     ])
-    for (const f of [fuentes[0], fuentes[2]]) expect(f.text).toMatch(/Actualizado.*22:45/)
+    for (const f of [fuentes[0], fuentes[2]]) expect(f.text).toMatch(/Predicción elaborada.*22:45/)
     // Sin respuesta de MITECO, el panel de aire se declara pendiente y no
     // inventa un índice.
     expect(doc.querySelector('section[aria-labelledby=aire]')?.text).toMatch(/Calidad del aire.*Índice pendiente de actualizar/)
@@ -110,7 +110,7 @@ describe('ficha municipal que recibe el navegador', () => {
     const fila = doc.querySelector('table tbody tr')!
     expect(fila.text).toMatch(/sáb.*7.*00:00.*17°.*0 km\/h/)
     const [diaria, , horaria] = doc.querySelectorAll('.fuente')
-    expect(diaria.text).toMatch(/AEMET.*Actualizado.*21:45/)
+    expect(diaria.text).toMatch(/AEMET.*Predicción elaborada.*21:45/)
     expect(horaria.text).toMatch(/Open-Meteo.*Consultado.*23:30/)
     const enlace = new URL(horaria.querySelector('a')!.getAttribute('href')!)
     expect(enlace.hostname).toBe('open-meteo.com')

@@ -283,16 +283,16 @@ window.__onTsExpired=function(){ window.__TS_TOKEN__ = ''; };
           '@context': 'https://schema.org',
           '@type': 'ItemList',
           name: geoLabel
-            ? 'Gasolineras mas baratas en ' + geoLabel
-            : 'Gasolineras mas baratas',
+            ? 'Gasolineras más baratas en ' + geoLabel
+            : 'Gasolineras más baratas',
           numberOfItems: seo.topStations.length,
           itemListOrder: 'https://schema.org/ItemListOrderAscending',
           itemListElement: seo.topStations.map((st, idx) => {
             const fuelName: Record<string, string> = {
               '95':          'Gasolina 95 E5',
               '98':          'Gasolina 98 E5',
-              'diesel':      'Gasoleo A',
-              'diesel_plus': 'Gasoleo Premium',
+              'diesel':      'Gasóleo A',
+              'diesel_plus': 'Gasóleo Premium',
             }
             return {
               '@type': 'ListItem',
@@ -534,13 +534,13 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
         <select id="sel-combustible" class="form-select">
           <option value="Precio Gasolina 95 E5">Gasolina 95 E5</option>
           <option value="Precio Gasolina 98 E5">Gasolina 98 E5</option>
-          <option value="Precio Gasoleo A">Gasoleo A (Diesel)</option>
-          <option value="Precio Gasoleo Premium">Gasoleo Premium</option>
-          <option value="Precio Gases licuados del petroleo">GLP (Autogas)</option>
+          <option value="Precio Gasoleo A">Gasóleo A (diésel)</option>
+          <option value="Precio Gasoleo Premium">Gasóleo Premium</option>
+          <option value="Precio Gases licuados del petroleo">GLP (autogás)</option>
           <option value="Precio Gas Natural Comprimido">Gas Natural (GNC)</option>
           <option value="Precio Gas Natural Licuado">Gas Natural (GNL)</option>
-          <option value="Precio Hidrogeno">Hidrogeno</option>
-          <option value="Precio Diesel Renovable">Diesel Renovable</option>
+          <option value="Precio Hidrogeno">Hidrógeno</option>
+          <option value="Precio Diesel Renovable">Diésel renovable</option>
         </select>
         <p id="fuel-unit-note" class="form-help" hidden>Este combustible se vende por kilogramo. No calculamos su coste en litros.</p>
       </div>
@@ -649,7 +649,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
     <div id="loading" role="status" aria-live="polite">
       <div class="loading-box">
         <div class="spinner" aria-hidden="true"></div>
-        <p class="loading-line-1">Cargando gasolineras...</p>
+        <p class="loading-line-1">Cargando gasolineras…</p>
         <p class="loading-line-2">Datos oficiales del Ministerio</p>
       </div>
     </div>
@@ -659,9 +659,9 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
       <summary>Colores de precios</summary>
       <div class="legend-content">
       <div class="legend-item"><span class="legend-dot dot-green" aria-hidden="true"></span> Más barato</div>
-      <div class="legend-item"><span class="legend-dot dot-orange" aria-hidden="true"></span> Intermedio</div>
+      <div class="legend-item"><span class="legend-dot dot-orange" aria-hidden="true"></span> Intermedio en este listado</div>
       <div class="legend-item"><span class="legend-dot dot-red" aria-hidden="true"></span> Más caro</div>
-      <div class="legend-item u-mb-0"><span class="legend-dot dot-gray" aria-hidden="true"></span> No vende este combustible</div>
+      <div class="legend-item u-mb-0"><span class="legend-dot dot-gray" aria-hidden="true"></span> Sin precio para este combustible</div>
       </div>
     </details>
   </div>
@@ -672,7 +672,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
 <!-- Se abre desde el boton estrella del panel. Solo contiene la lista de
      gasolineras favoritas. Al hacer click en una, el modal cierra y el
      cliente navega (provincia + municipio + texto de busqueda) para dejar en
-     el mapa unicamente esa estacion. Las alertas se gestionan por Telegram
+     el mapa únicamente esa estación. Las alertas se gestionan por Telegram
      en el panel que aparece debajo de la lista. -->
 <div id="modal-favs" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="favs-title">
   <div class="modal">
@@ -759,7 +759,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
       </div>
     </div>
     <div class="modal-footer">
-      <button id="btn-compare-clear" class="btn-ghost">Quitar seleccion</button>
+      <button id="btn-compare-clear" class="btn-ghost">Quitar selección</button>
       <button id="btn-compare-done" class="btn-primary">Cerrar</button>
     </div>
   </div>
@@ -776,7 +776,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
     <div class="modal-header modal-header-row">
       <div>
         <h2 id="history-title">&#x1F4C8; Historial de precios</h2>
-        <p id="history-subtitle">Evolucion de los ultimos dias para esta estacion.</p>
+        <p id="history-subtitle">Evolución de los últimos días para esta estación.</p>
       </div>
       <button id="btn-history-close" class="modal-close-x" aria-label="Cerrar">&times;</button>
     </div>
@@ -794,7 +794,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
 <!-- Chip flotante de estado del comparador: aparece cuando el usuario anade
      la 1a estacion y desaparece al cerrar el modal o cuando borra la seleccion. -->
 <div id="compare-chip" class="compare-chip" role="status" aria-live="polite" aria-hidden="true">
-  <span id="compare-chip-text">&#x2696;&#xFE0F; 1 estacion seleccionada</span>
+  <span id="compare-chip-text">&#x2696;&#xFE0F; 1 estación seleccionada</span>
   <button type="button" id="compare-chip-clear" class="compare-chip-x" aria-label="Cancelar comparativa">&times;</button>
 </div>
 
@@ -870,21 +870,21 @@ ${hasSeoSummary ? `
   <!-- Breadcrumb visible — complementa al BreadcrumbList del JSON-LD dandole
        al usuario navegacion ascendente (Inicio / Provincia). -->
   <nav class="page-breadcrumb" aria-label="Migas de pan">
-    <a href="/gasolineras/">Inicio</a>
+    <a href="/">Inicio</a> · <a href="/gasolineras/">Gasolineras</a>
     ${seo?.provinciaName && seo?.provinciaSlug ? ' &rsaquo; ' + (seo?.municipioName
       ? '<a href="/gasolineras/' + seo.provinciaSlug + '">' + seo.provinciaName + '</a>'
       : '<span aria-current="page">' + seo.provinciaName + '</span>') : ''}
     ${seo?.municipioName ? ' &rsaquo; <span aria-current="page">' + seo.municipioName + '</span>' : ''}
   </nav>
   <h1 id="seo-h1">Precios de combustible en ${geoLabelH}</h1>
-  <p>Esta página muestra los precios oficiales publicados de las gasolineras de ${geoLabelH}, según el <a href="https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/help" rel="noopener">dataset público del Ministerio para la Transición Ecológica</a>. Actualizado diariamente. Los rangos siguientes se calculan sobre el último snapshot disponible.</p>
+  <p>Esta página muestra los precios oficiales publicados de las gasolineras de ${geoLabelH}, según el <a href="https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/help" rel="noopener">dataset público del Ministerio para la Transición Ecológica</a>. Se actualiza a diario. Los rangos siguientes se calculan sobre la última captura oficial disponible.</p>
   <div class="seo-table-scroll" role="region" aria-label="Resumen de precios por combustible" tabindex="0">
   <table>
     <thead><tr>
       <th>Combustible</th>
-      <th>Más barato</th>
+      <th>Más barato en este listado</th>
       <th>Medio</th>
-      <th>Más caro</th>
+      <th>Más caro en este listado</th>
     </tr></thead>
     <tbody>
       ${(() => {
@@ -907,7 +907,7 @@ ${hasSeoSummary ? `
     </tbody>
   </table>
   </div>
-  <p class="seo-note">${seo?.stationCount ? seo.stationCount + ' estaciones activas en ' + geoLabelH + '. ' : ''}Usa el mapa o la lista de arriba para filtrar por municipio, horario, marca o distancia.</p>
+  <p class="seo-note">${seo?.stationCount ? seo.stationCount + ' estaciones activas en ' + geoLabelH + '. ' : ''}Usa el mapa o la lista de esta página para filtrar por municipio, horario, marca o distancia.</p>
 ${seo?.topStations && seo.topStations.length ? `
   <h2>Gasolineras más baratas en ${geoLabelH} (gasolina 95)</h2>
   <p>Estaciones con la gasolina 95 más barata del ámbito, según el último dato oficial del Ministerio:</p>

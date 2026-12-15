@@ -173,7 +173,7 @@ export function getStyles(nonce: string = ''): string {
     .form-select:disabled { background: #f1f5f9; color: #94a3b8; cursor: not-allowed; }
     .form-group { margin-bottom: 10px; }
     /* Pequena anotacion junto al label (p.ej. "opcional"). Ship 8. */
-    .form-hint { font-weight: 400; font-size: 10px; color: #94a3b8; text-transform: none; letter-spacing: 0; margin-left: 4px; }
+    .form-hint { font-weight: 400; font-size: 12px; color: #475569; text-transform: none; letter-spacing: 0; margin-left: 4px; }
     body.dark .form-hint { color: #64748b; }
 
     /* ===== BOTONES ===== */
@@ -184,20 +184,20 @@ export function getStyles(nonce: string = ''): string {
     }
     .btn-primary:hover { background: #166534; }
     .btn-primary:active { background: #14532d; }
-    .btn-icon { background:none; border:none; cursor:pointer; color:#0b5563; font-size:15px; padding:4px; transition:color 0.15s; }
+    .btn-icon { background:none; border:none; cursor:pointer; color:#0b5563; font-size:15px; padding:10px; min-width:44px; min-height:44px; transition:color 0.15s; }
     .btn-icon:hover { color: #15803d; }
 
     /* ===== BADGES PRECIO ===== */
     .badge { display:inline-block; border-radius:9999px; padding:2px 9px; font-weight:700; font-size:12px; color:#fff; white-space:nowrap; }
     .badge-green  { background: #0b5563; }
-    .badge-yellow { background: #d97706; }
+    .badge-yellow { background: #92400e; }
     .badge-red    { background: #dc2626; }
-    .badge-gray   { background: #9ca3af; }
+    .badge-gray   { background: #4b5563; }
 
     /* ===== STAT CHIPS ===== */
     .stat-chip { background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; border-radius:6px; padding:2px 8px; font-size:11px; font-weight:600; }
-    .stat-chip.red    { background:#fef2f2; color:#dc2626; border-color:#fecaca; }
-    .stat-chip.yellow { background:#fffbeb; color:#d97706; border-color:#fde68a; }
+    .stat-chip.red    { background:#fef2f2; color:#991b1b; border-color:#fecaca; }
+    .stat-chip.yellow { background:#fffbeb; color:#92400e; border-color:#fde68a; }
 
     /* ===== TARJETAS LISTA ===== */
     .station-card { cursor:pointer; transition:background 0.12s; border-bottom:1px solid #f1f5f9; padding:10px 12px; }
@@ -398,9 +398,9 @@ export function getStyles(nonce: string = ''): string {
     body.dark .btn-favs-open:hover { background: #245437; }
     .form-help { display: block; font-size: 12px; line-height: 1.45; color: #475569; margin-top: 4px; }
     #refuel-litres-group[hidden], #fuel-unit-note[hidden], #area-group[hidden], #search-origin-note[hidden] { display: none !important; }
-    .btn-refresh { border: 1px solid #cbd5e1; background: #fff; color: #166534; border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+    .btn-refresh { border: 1px solid #cbd5e1; background: #fff; color: #0b5563; border-radius: 6px; padding: 10px 12px; min-height:44px; font: inherit; font-size: 12px; cursor: pointer; }
     .btn-refresh:disabled { opacity: .6; cursor: wait; }
-    .filter-toggle { display: flex; align-items: center; gap: 7px; border: 0; background: transparent; color: #166534; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; min-height: 40px; }
+    .filter-toggle { display: flex; align-items: center; gap: 7px; border: 0; background: transparent; color: #166534; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; min-height: 44px; }
     .filter-toggle-state { font-size: 11px; color: #475569; font-weight: 400; }
     #filter-fields[hidden] { display: none !important; }
     #btn-toggle-sidebar:focus-visible, .filter-toggle:focus-visible, .sheet-handle:focus-visible { outline: 3px solid #2563eb; outline-offset: -3px; }
@@ -1019,7 +1019,7 @@ export function getStyles(nonce: string = ''): string {
     body.dark .popup-nav-title { color: #e2e8f0; }
     #station-detail-content .popup-nav-btn { min-height: 44px; display: flex; justify-content: center; align-items: center; }
     #station-detail-content .popup-actions { flex-wrap: wrap; }
-    #station-detail-content .popup-actions button { min-height: 40px; }
+    #station-detail-content .popup-actions button { min-height: 44px; }
     #station-detail-content .popup-price-main--green, #station-detail-content .popup-h24 { color: #15803d; }
     #station-detail-content .popup-price-main--yellow { color: #92400e; }
     #station-detail-content .popup-alert-btn, #station-detail-content .hist-toggle.active { background: #15803d; color: #fff; border-color: #15803d; }
@@ -1890,6 +1890,21 @@ export function getStyles(nonce: string = ''): string {
     ${MASTHEAD_CSS}
     /* La cabecera sigue el botón de tema del mapa, nunca el tema del sistema. */
     body.dark .masthead{--mh-paper:#101c18;--mh-ink:#eaf4ee;--mh-muted:#a7beb2;--mh-brand-dark:#83d6af;--mh-brand-soft:#203c2e;--mh-rule:#344b3f}
+    /* Barra inferior móvil (58px con su borde + safe-area) también en el mapa: #app-body
+       resta su altura, así la hoja (#sidebar), la ficha, la leyenda, el botón
+       satélite y Canarias —anclados al borde inferior de #app-body— quedan
+       justo encima de la barra sin hueco ni solape. Los elementos fijos a la
+       ventana (toasts y chip de comparar) se desplazan por encima de la barra.
+       El padding-bottom genérico de body no aplica al mapa (masthead.ts). */
+    @media (max-width: 650px) {
+      #app-body {
+        height: calc(100vh - var(--map-chrome-height, 142px) - 58px - env(safe-area-inset-bottom, 0px));
+        height: calc(100dvh - var(--map-chrome-height, 142px) - 58px - env(safe-area-inset-bottom, 0px));
+      }
+      .app-toast, .sw-update-toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+      .compare-chip { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+      .sidebar-content, #station-detail-content { padding-bottom: 0; }
+    }
     /* Resumen SEO + listado de municipios (bajo el app). Antes iban con style=""
        inline, que la CSP (sin unsafe-inline en style-src) BLOQUEA -> se veian sin
        estilo. Movido a clases/selectores (H3). */

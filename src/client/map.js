@@ -1185,7 +1185,7 @@ function horarioCard(h) {
 // Version completa para el popup (cada tramo en su linea)
 function horarioPopup(h) {
   if (!h) return '<span class="popup-muted">Horario no disponible</span>';
-  if (is24H(h)) return '<span class="popup-h24">&#x2665; Abierto 24 horas todos los dias</span>';
+  if (is24H(h)) return '<span class="popup-h24">&#x2665; Abierto 24 horas todos los días</span>';
   var segs = h.split(';').map(function(s){ return s.trim(); }).filter(Boolean);
   return segs.map(function(seg) {
     var parts = seg.match(/^([^:]+):\s*(.+)$/);
@@ -1475,7 +1475,7 @@ function renderHistoryBody(body, points, medianPoints, currentPrice, fuelLabel, 
 
   var legend = medianPoints
     ? '<div class="hist-legend">'
-      + '<span><span class="hist-legend-swatch hist-legend-price"></span>Esta estacion</span>'
+      + '<span><span class="hist-legend-swatch hist-legend-price"></span>Esta estación</span>'
       + '<span><span class="hist-legend-swatch hist-legend-median"></span>Mediana provincial</span>'
       + '</div>'
     : '';
@@ -1707,7 +1707,7 @@ function buildPopup(s) {
     + (inCompare ? '⚖️ En comparativa' : '⚖️ Comparar')
     + '</button>'
     + '  <button data-pop-share="' + esc(id) + '" aria-label="Compartir gasolinera">📤 Compartir</button>'
-    + '  <button data-pop-copy="' + esc((s['Direccion']||'') + ', ' + (s['Municipio']||'')) + '" aria-label="Copiar direccion">📋 Copiar</button>'
+    + '  <button data-pop-copy="' + esc((s['Direccion']||'') + ', ' + (s['Municipio']||'')) + '" aria-label="Copiar dirección">📋 Copiar</button>'
     + '</div>';
 
   // Ship 27: boton "Activar alerta" por Telegram. Usa el combustible

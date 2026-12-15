@@ -1,12 +1,12 @@
 {
   "name": "España Útil",
   "short_name": "España Útil",
-  "description": "Precios oficiales de gasolineras en España con fecha de actualización. Mapa, comparador, favoritos y modo offline.",
-  "start_url": "/gasolineras/mapa",
-  "scope": "/gasolineras/",
+  "description": "Tiempo, gasolineras, farmacias de guardia, ITV, deportes y servicios cerca de ti, con fuentes y fechas.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#14532d",
-  "theme_color": "#16a34a",
+  "background_color": "#eef1f2",
+  "theme_color": "#0b5563",
   "orientation": "any",
   "icons": [
     { "src": "/static/favicon.svg",  "sizes": "any",     "type": "image/svg+xml", "purpose": "any maskable" },
@@ -17,14 +17,14 @@
     {
       "name": "Cerca de mí",
       "short_name": "Cerca",
-      "description": "Gasolineras cercanas a tu ubicación",
-      "url": "/gasolineras/#cerca-de-mi",
+      "description": "Mapa único de servicios cerca de ti",
+      "url": "/cerca",
       "icons": [{ "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Más baratas cerca",
-      "short_name": "Más barata",
-      "description": "Ordenadas por precio ascendente cerca de tu ubicación",
+      "name": "Buscar gasolineras",
+      "short_name": "Gasolina",
+      "description": "Busca gasolineras por municipio y compara precios oficiales",
       "url": "/gasolineras/",
       "icons": [{ "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },

@@ -76,7 +76,7 @@ const CSS = PORTAL_BASE_CSS + ' :root{color-scheme:light;--vd:var(--eu-accent);-
 interface Meta { title: string; desc: string; canonical: string; nonce: string; jsonLd?: string; breadcrumb?: string; noindex?: boolean }
 
 function envoltorio(m: Meta, cuerpo: string): string {
-  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">'
     + '<title>' + esc(m.title) + '</title><meta name="description" content="' + esc(m.desc) + '">'
     + '<link rel="canonical" href="' + esc(m.canonical) + '"><meta name="theme-color" content="#0b5563">'
     + '<meta property="og:title" content="' + esc(m.title) + '"><meta property="og:description" content="' + esc(m.desc) + '">'

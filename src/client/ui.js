@@ -464,7 +464,7 @@ function showMapLoadFailure() {
   var btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'map-load-failed-btn';
-  btn.textContent = 'Recargar pagina';
+  btn.textContent = 'Recargar página';
   btn.addEventListener('click', function() { location.reload(); });
   box.appendChild(title);
   box.appendChild(hint);
@@ -652,7 +652,7 @@ async function handlePopupAlertClick(btn) {
       } else if (res && res.error === 'token_caducado') {
         showToast('El enlace caduco (>10 min). Prueba otra vez', 'warning');
       } else {
-        showToast('No se pudo activar — intentalo mas tarde', 'error');
+        showToast('No se pudo activar — inténtalo más tarde', 'error');
       }
     } else {
       // Ya vinculado: toggle directo.
@@ -668,11 +668,11 @@ async function handlePopupAlertClick(btn) {
       } else if (r && r.error === 'subscription_limit') {
         showToast('Puedes tener hasta 100 avisos de gasolineras y combustibles. Desactiva alguno para añadir otro.', 'warning');
       } else {
-        showToast('No se pudo cambiar la alerta — intentalo mas tarde', 'error');
+        showToast('No se pudo cambiar la alerta — inténtalo más tarde', 'error');
       }
     }
   } catch (_) {
-    showToast('No se pudo cambiar la alerta — intentalo mas tarde', 'error');
+    showToast('No se pudo cambiar la alerta — inténtalo más tarde', 'error');
   } finally {
     btn.disabled = false;
   }
@@ -1207,7 +1207,7 @@ async function navigateToFav(f) {
   }
   if (!f.provinciaId) {
     // Atajo 2: reverse geocode por lat/lng y mapear nombre -> codigo INE.
-    showToast('Resolviendo ubicacion de la favorita…', 'info');
+    showToast('Resolviendo ubicación de la favorita…', 'info');
     var provName = await reverseProvinciaFromLatLng(favLat, favLng);
     var provId = provName ? provinciaIdByName(provName) : '';
     if (provId) {
@@ -1265,7 +1265,7 @@ async function navigateToFav(f) {
     clearFavProvinceHints(f.id);
     f.provinciaId = '';
     f.municipioId = '';
-    showToast('Re-resolviendo ubicacion de la favorita…', 'info');
+    showToast('Volviendo a resolver la ubicación de la favorita…', 'info');
     var provName2 = await reverseProvinciaFromLatLng(favLat, favLng);
     var provId2 = provName2 ? provinciaIdByName(provName2) : '';
     if (provId2 && provId2 !== oldProvId) {
@@ -1281,7 +1281,7 @@ async function navigateToFav(f) {
     // usuario pueda mirar las de la provincia actual si ya esta), avisamos,
     // y dejamos el mapa centrado en la favorita como hicimos en paso 0.
     applyFilters();
-    showToast('No encontramos "' + (f.rotulo || 'esta favorita') + '" en los datos actuales. El mapa esta centrado en su ubicacion.', 'warning');
+    showToast('No encontramos "' + (f.rotulo || 'esta favorita') + '" en los datos actuales. El mapa está centrado en tu ubicación.', 'warning');
     return;
   }
 
@@ -1593,7 +1593,7 @@ function hideTelegramLinkPromptDialog() {
         } else if (res2.error === 'token_caducado') {
           showToast('El enlace caduco (>10 min). Prueba de nuevo.', 'warning');
         } else {
-          showToast('No se pudo activar — intentalo mas tarde', 'error');
+          showToast('No se pudo activar — inténtalo más tarde', 'error');
         }
       }
     } finally {

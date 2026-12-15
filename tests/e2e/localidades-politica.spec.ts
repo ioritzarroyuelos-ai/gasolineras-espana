@@ -31,7 +31,8 @@ test('busca municipio, recuerda la selección entre secciones y permite olvidarl
   await page.locator('#municipio-resultados').getByRole('link', { name: 'Madrid · Madrid', exact: true }).click()
   await expect(page.locator('#localidad-titulo')).toHaveText('Tu municipio: Madrid')
   await expect(page.locator('#localidad-servicios a')).toHaveCount(4)
-  await expect(page.locator('#municipio-elegido')).toBeVisible()
+  // Un solo «Tu municipio» visible: el título; el chip se oculta con buscador.
+  await expect(page.locator('#municipio-elegido')).toBeHidden()
   expect(await page.evaluate(() => localStorage.getItem('espana-util-municipio'))).toBe('28079')
   const links = await page.locator('#localidad-servicios a').evaluateAll(all => all.map(a => a.getAttribute('href')!))
   for (const url of links) { const r = await page.request.get(url); expect(r.status(), url).toBe(200) }

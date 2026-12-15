@@ -97,7 +97,7 @@ function bloqueCombustible(
   return '<section class="o-bloque">'
     + '<h2>' + esc(titulo) + '</h2>'
     + '<p class="o-dato"><span class="o-precio">' + eur(f.nacional) + ' &euro;/L</span> '
-    + '<span class="o-mu">precio medio nacional</span></p>'
+    + '<span class="o-mu">mediana nacional</span></p>'
     + (vars ? '<ul class="o-vars">' + vars + '</ul>' : '')
     + '<p class="o-destacado">Entre la provincia m&aacute;s barata (<a href="/gasolineras/' + esc(barata.slug) + '">'
     + esc(barata.name) + '</a>, ' + eur(barata.precio) + ' &euro;/L) y la m&aacute;s cara (<a href="/gasolineras/'
@@ -128,7 +128,7 @@ export function buildObservatorioPage(nonce: string, d: ObservatorioPageData): s
     '@context': 'https://schema.org',
     '@type': 'Dataset',
     name: 'Precios de carburante en Espana por provincia y marca',
-    description: 'Precio medio (mediana) de gasolina 95 y diesel en Espana, agregado por provincia y por marca a partir de los datos oficiales del Ministerio para la Transicion Ecologica.',
+    description: 'Mediana del precio de gasolina 95 y diésel en España, por provincia y por marca, a partir de los datos oficiales del Ministerio para la Transición Ecológica.',
     creator: { '@type': 'Organization', name: 'España Útil' },
     isBasedOn: 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/',
     // ISO 8601 (antes iba el crudo "DD/MM/YYYY HH:mm:SS" -> aviso en Search Console).
@@ -138,7 +138,7 @@ export function buildObservatorioPage(nonce: string, d: ObservatorioPageData): s
   }).replace(/</g, '\\u003c')
 
   return '<!DOCTYPE html><html lang="es"><head>'
-    + '<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />'
+    + '<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />'
     + '<title>' + title + '</title>'
     + '<meta name="description" content="' + desc + '" />'
     + '<link rel="canonical" href="' + esc(d.canonical) + '" />'
@@ -191,10 +191,10 @@ export function buildObservatorioPage(nonce: string, d: ObservatorioPageData): s
     + '<p class="o-metodo"><strong>Metodolog&iacute;a.</strong> Se usa la <strong>mediana</strong>, no la media: '
     + 'unas pocas estaciones de autopista muy caras desplazan la media de una provincia y dar&iacute;an una cifra enga&ntilde;osa. '
     + 'Se excluyen las provincias con menos de 3 estaciones y las marcas con menos de 40. '
-    + 'La variaci&oacute;n compara el precio medio de hoy con el de hace 7, 30 y 90 d&iacute;as, a partir de nuestro '
+    + 'La variaci&oacute;n compara la mediana de hoy con el de hace 7, 30 y 90 d&iacute;as, a partir de nuestro '
     + 'hist&oacute;rico propio. Fuente del dato diario: Ministerio para la Transici&oacute;n Ecol&oacute;gica y el Reto Demogr&aacute;fico. '
     + 'Puedes reutilizar estas cifras citando y enlazando a esta p&aacute;gina.</p>'
-    + '<p><a href="/gasolineras/">Ver el mapa de gasolineras</a></p>'
+    + '<p><a href="/gasolineras/mapa">Ver el mapa de gasolineras</a></p>'
     + '</main>'
     + '<footer>Datos oficiales del Ministerio para la Transici&oacute;n Ecol&oacute;gica. '
     + '<a href="/">España Útil</a> &middot; <a href="/privacidad">Privacidad</a></footer>'

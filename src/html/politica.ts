@@ -34,12 +34,12 @@ main>section+section{padding-top:clamp(18px,3vw,30px);border-top:1px solid var(-
 .el:hover{transform:translateY(-2px);box-shadow:0 10px 24px #17372b0b}.territorios a:hover{background:var(--bg)}.el-name{font-size:21px;font-weight:700}
 .el-fecha{color:var(--mu);font-size:14px}.el .go{margin-top:auto;color:var(--vd);font-size:14px;font-weight:650;text-decoration:none}
 .el .go::after{content:"";position:absolute;inset:0;border-radius:6px}.el .go:focus-visible::after{outline:2px solid var(--vd)}
-.el .decreto{position:relative;z-index:1}.decreto{font-size:14px}.el .el-name{margin:0}.el small{color:var(--mu)}
+.el a:not(.go){position:relative;z-index:1}.el .decreto{position:relative;z-index:1}.decreto{font-size:14px}.el .el-name{margin:0}.el small{color:var(--mu)}
 .nota-sondeos,.pm-source{font-size:14px;color:var(--mu);margin:4px 0 12px}
 .fechas-sondeos{font-size:14px;list-style:none;padding:0;margin:6px 0 12px}.fechas-sondeos li{margin:2px 0}
 .territorios{margin-top:14px}.territorios summary{width:fit-content;color:var(--vd);cursor:pointer;padding:10px 0;font-weight:650}
 .territorios ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));column-gap:18px;padding:0;margin:8px 0 0;list-style:none}
-.territorios a{display:block;padding:10px 4px;border-top:1px solid var(--bd)}
+.territorios a{display:flex;align-items:center;min-height:44px;padding:10px 4px;border-top:1px solid var(--bd)}
 .breadcrumb{font-size:14px;margin-bottom:12px}
 .referencias{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:8px 0 18px}
 .referencias>span{font-weight:600;font-size:14px}.referencias .opciones{display:inline-flex;flex-wrap:wrap;gap:4px}
@@ -71,7 +71,7 @@ interface Meta {
 function envoltorio(m: Meta, cuerpo: string): string {
   return '<!DOCTYPE html><html lang="es"><head>'
     + '<meta charset="utf-8" />'
-    + '<meta name="viewport" content="width=device-width, initial-scale=1" />'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />'
     + '<title>' + esc(m.title) + '</title>'
     + '<meta name="description" content="' + esc(m.desc) + '" />'
     + '<link rel="canonical" href="' + esc(m.canonical) + '" />'

@@ -28,7 +28,7 @@ for (const width of [1280, 390, 320]) test('Metro Bilbao: 42 estaciones accesibl
   await expect(page.locator('.mt-arrival')).toHaveCount(2)
   await expect(page.locator('.mt-arrival small').first()).toContainText('Parte de las')
   await expect(page.locator('.mt-station img')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Ver estaciones en el mapa' })).toHaveAttribute('href', '/cerca?municipio=48020&categorias=metro-bilbao')
+  await expect(page.getByRole('link', { name: 'Ver estaciones de Metro Bilbao en el mapa' })).toHaveAttribute('href', '/cerca?municipio=48020&categorias=metro-bilbao')
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   expect((await new AxeBuilder({ page }).include('.mt-main').analyze()).violations).toEqual([])
   await page.screenshot({ path: info.outputPath('metro-' + width + '.png'), fullPage: false })

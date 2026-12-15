@@ -71,14 +71,19 @@ test('ITV: accesibilidad y ausencia de errores de navegador', async ({ page }) =
   expect(errors).toEqual([])
 })
 
-test('la navegación móvil conserva las nueve secciones y las hace accesibles con teclado', async ({ page }) => {
+test('la navegación móvil es la barra inferior en todas las secciones', async ({ page }) => {
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/itv/')
-    const nav = page.getByRole('navigation', { name: 'Secciones' })
-    const links = nav.getByRole('link')
-    await expect(links).toHaveCount(9)
-    await expect(nav.locator('[aria-current="page"]')).toBeInViewport({ ratio: 1 })
+    // La navegación superior antigua no reaparece en secciones compactas.
+    await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeHidden()
+    const barra = page.getByRole('navigation', { name: 'Acceso rápido' })
+    const links = barra.getByRole('link')
+    await expect(barra).toBeVisible()
+    await expect(links).toHaveCount(5)
+    // ITV vive bajo «Todas» en la barra inferior.
+    await expect(barra.locator('a.mh-on')).toHaveText('Todas')
+    await expect(barra.locator('a.mh-on')).toHaveAttribute('aria-current', 'true')
     expect(await page.evaluate(() => window.scrollY)).toBe(0)
     await links.first().focus()
     for (let i = 0; i < await links.count(); i++) {
@@ -87,10 +92,10 @@ test('la navegación móvil conserva las nueve secciones y las hace accesibles c
       await expect(links.nth(i)).toBeInViewport({ ratio: 1 })
       expect((await links.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
-    expect(await nav.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
     expect((await page.locator('.masthead').boundingBox())!.height).toBeLessThan(200)
     expect(await page.evaluate(() => window.scrollY)).toBe(0)
   }
 })
+
 

@@ -47,7 +47,7 @@ interface Meta { title: string; desc: string; canonical: string; nonce: string; 
 function envoltorio(m: Meta, cuerpo: string): string {
   return '<!DOCTYPE html><html lang="es"><head>'
     + '<meta charset="utf-8" />'
-    + '<meta name="viewport" content="width=device-width, initial-scale=1" />'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />'
     + '<title>' + esc(m.title) + '</title>'
     + '<meta name="description" content="' + esc(m.desc) + '" />'
     + '<link rel="canonical" href="' + esc(m.canonical) + '" />'
@@ -111,7 +111,7 @@ function fuentes(parte: Prediccion | ParteHoras, m: MunicipioLista, oficial: str
   const esAemet = parte.fuente === 'AEMET'
   const link = esAemet ? oficial : 'https://open-meteo.com/en/docs?latitude='+encodeURIComponent(String(m.lat))+'&longitude='+encodeURIComponent(String(m.lng))
   return '<p class="fuente"><a href="'+esc(link)+'">'+esc(parte.fuente)+'</a>'
-    +(fecha?' · '+(parte.elaborado?'Actualizado':'Consultado')+' el '+esc(fecha)+' (hora local)':'')+'</p>'
+    +(fecha?' · '+(parte.elaborado?'Predicción elaborada':'Consultado')+' el '+esc(fecha)+' (hora local)':'')+'</p>'
 }
 
 function etiquetaLluvia(fuente:Prediccion['fuente']) {
@@ -213,7 +213,7 @@ export interface AireMunicipio {
 // de MITECO con su hora visible. Sin parte comprobable se dice, no se rellena.
 function calidadAireZona(aire: AireMunicipio | null | undefined, zona: string) {
   if (aire === undefined) return ''
-  const enlace = '<a href="/cerca?categorias=calidad-aire">Ver estaciones en el mapa</a> · <a href="https://ica.miteco.es">Índice oficial de MITECO</a>'
+  const enlace = '<a href="/cerca?categorias=calidad-aire">Ver estaciones de calidad del aire en el mapa</a> · <a href="https://ica.miteco.es">Índice oficial de MITECO</a>'
   if (!aire || aire.estado !== 'actual' || !aire.estacion) {
     return '<section class="panel" aria-labelledby="aire"><h2 id="aire">Calidad del aire</h2>'
       + '<p>Índice pendiente de actualizar. La última hora publicada por MITECO no es comprobable ahora; esto no significa que el aire esté limpio.</p>'
@@ -223,7 +223,7 @@ function calidadAireZona(aire: AireMunicipio | null | undefined, zona: string) {
   const distancia = e.distanciaKm < 1 ? Math.round(e.distanciaKm * 1000) + ' m' : e.distanciaKm.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' km'
   const debido = e.debidoA.map(c => AIRE_CONTAMINANTES[c] || c).join(', ')
   return '<section class="panel" aria-labelledby="aire"><h2 id="aire">Calidad del aire · ' + esc(e.etiqueta) + (e.parcial ? ' (parcial)' : '') + '</h2>'
-    + '<p>Estación más cercana: <strong>' + esc(e.nombre) + '</strong>' + (e.tipo ? ' (de ' + esc(e.tipo) + ')' : '') + ', a ' + esc(distancia) + ' en línea recta.'
+    + '<p>Estación más cercana: <strong>' + esc(e.nombre) + '</strong>' + (e.tipo ? ' (estación ' + esc(e.tipo) + ')' : '') + ', a ' + esc(distancia) + ' en línea recta.'
     + (debido ? ' Índice debido a ' + esc(debido) + '.' : '') + '</p>'
     + '<p class="fuente">ICA de MITECO · medición del ' + esc(fechaYHora(aire.fechaDatos, zona)) + ' (hora local) · dato horario provisional, sin validar. No incluye polen. ' + enlace + '</p></section>'
 }

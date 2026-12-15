@@ -45,7 +45,7 @@ export function buildGasolinerasLanding(
   const stats95 = data.stats?.['95']
   const desc = stats95 && stats95.count >= 3
     ? 'Encuentra la gasolinera más barata cerca de ti. Gasolina 95 desde '
-      + stats95.min.toFixed(3) + '€ (media ' + stats95.avg.toFixed(3) + '€). '
+      + stats95.min.toFixed(3).replace('.', ',') + ' €/L (media ' + stats95.avg.toFixed(3).replace('.', ',') + ' €/L). '
       + 'Busca por municipio o usa tu ubicación. Datos oficiales del Ministerio.'
     : 'Encuentra la gasolinera más barata cerca de ti: busca por municipio o usa tu ubicación. '
       + 'Precios oficiales del Ministerio.'
@@ -92,8 +92,8 @@ export function buildGasolinerasLanding(
       const s = data.stats![fc]
       return '<div class="pcard">'
         + '<div class="pcard-fuel">' + esc(FUEL_LABEL[fc]) + '</div>'
-        + '<div class="pcard-avg">' + s.avg.toFixed(3) + ' €/L</div>'
-        + '<div class="pcard-range">de ' + s.min.toFixed(3) + '€ a ' + s.max.toFixed(3) + '€</div>'
+        + '<div class="pcard-avg">' + s.avg.toFixed(3).replace('.', ',') + ' €/L</div>'
+        + '<div class="pcard-range">de ' + s.min.toFixed(3).replace('.', ',') + ' €/L a ' + s.max.toFixed(3).replace('.', ',') + ' €/L</div>'
         + '</div>'
     }).join('')
 
@@ -129,7 +129,7 @@ export function buildGasolinerasLanding(
   <meta property="og:image" content="${esc(origin)}/static/og.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="España Útil · datos oficiales de España al instante" />
+  <meta property="og:image:alt" content="España Útil · datos oficiales de España, con fecha y fuente" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${esc(title)}" />
   <meta name="twitter:description" content="${esc(desc)}" />
@@ -166,6 +166,7 @@ export function buildGasolinerasLanding(
     .sugs a:hover, .sugs a.active { background:var(--c-brand-soft); }
     .sug-msg { color:var(--c-muted); font-size:14px; }
     .hint { font-size:13px; color:var(--c-muted); margin:10px 0 0; }
+.search .a-primary { margin-top:10px; padding:12px 16px; border:0; border-radius:6px; background:var(--eu-accent); color:#fff; font:inherit; font-weight:650; min-height:44px; cursor:pointer; }
     .acciones { display:flex; flex-wrap:wrap; gap:10px; margin:18px 0 0; }
     .acciones button { display:inline-flex; align-items:center; gap:8px; padding:12px 16px;
       border-radius:10px; font-weight:600; font-size:15px; border:none; cursor:pointer;
@@ -198,17 +199,18 @@ export function buildGasolinerasLanding(
     <p class="lead">Busca tu municipio y te llevamos a las gasolineras de tu zona con los precios
       oficiales, actualizados a diario.</p>
 
-    <div class="search">
+    <form class="search" action="/servicios/" method="get" role="search">
       <label for="q">¿En qué municipio?</label>
-      <input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
-        placeholder="Madrid, Alcorcón, Getafe..."
+      <input id="q" name="q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+        placeholder="Madrid, Alcorcón, Getafe…"
         role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugs" />
       <ul id="sugs" class="sugs" role="listbox" aria-label="Municipios" hidden></ul>
-    </div>
-    <p class="hint">Empieza a escribir el nombre de tu municipio.</p>
+      <button type="submit" class="a-primary">Buscar municipio</button>
+    </form>
+    <p class="hint">Escribe al menos 2 letras y elige una sugerencia, o pulsa Buscar municipio.</p>
 
     <div class="acciones" id="cerca-de-mi">
-      <button type="button" id="btn-geoloc" class="a-primary">📍 Usar mi ubicación</button>
+      <button type="button" id="btn-geoloc" class="a-primary">Usar mi ubicación</button>
     </div>
     <p id="geo-status" class="geo-status" role="status" aria-live="polite" hidden></p>
 
@@ -312,7 +314,7 @@ export function buildGasolinerasLanding(
       geoStatus.hidden = !t;
       geoStatus.classList.toggle('err', !!isErr);
     }
-    function resetGeoBtn() { if (geoBtn) { geoBtn.disabled = false; geoBtn.textContent = '📍 Usar mi ubicación'; } }
+    function resetGeoBtn() { if (geoBtn) { geoBtn.disabled = false; geoBtn.textContent = 'Usar mi ubicación'; } }
     if (geoBtn) {
       geoBtn.addEventListener('click', function () {
         if (!navigator.geolocation) { setGeoStatus('Tu navegador no permite geolocalización. Usa el buscador.', true); return; }

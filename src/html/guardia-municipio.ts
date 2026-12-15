@@ -85,7 +85,7 @@ document.getElementById('g-cerca').addEventListener('click',function(){
       card.distance=6371*2*Math.asin(Math.sqrt(Math.min(1,h)));
       var label=card.querySelector('.g-distancia');
       if(!label){label=document.createElement('p');label.className='g-distancia';card.appendChild(label);}
-      label.textContent=card.distance.toFixed(1)+' km en línea recta';
+      label.textContent=card.distance.toFixed(1).replace('.',',')+' km en línea recta';
     });
     cards.sort(function(a,b){return a.distance-b.distance;}).forEach(function(card){document.getElementById('g-resultados').appendChild(card);});
     message.textContent='Ordenadas por distancia aproximada. Las fichas sin coordenadas verificadas aparecen al final. Tu ubicación no se guarda.';button.disabled=false;
@@ -335,7 +335,7 @@ const CSS_INDICE = PORTAL_BASE_CSS +
 export function envoltorioIndice(nonce: string, title: string, desc: string, canonical: string, cuerpo: string, noindex = false, script = '', datos = ''): string {
   return '<!DOCTYPE html><html lang="es"><head>'
     + '<meta charset="utf-8" />'
-    + '<meta name="viewport" content="width=device-width, initial-scale=1" />'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover" />'
     + '<title>' + esc(title) + '</title>'
     + '<meta name="description" content="' + esc(desc) + '" />'
     + (noindex ? '<meta name="robots" content="noindex,follow" />' : '<meta name="robots" content="index,follow,max-image-preview:large" />')

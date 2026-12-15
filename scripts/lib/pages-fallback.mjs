@@ -42,10 +42,12 @@ ${url === '/' || url === '/status' ? '<li><a href="/farmacias/">Consultar farmac
   files.push({
     file: '404.html',
     content: `<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>Página no disponible · España Útil</title>
-</head><body><main><h1>Página no disponible</h1><p>Esta dirección no está disponible en este momento.</p>
-<p><a href="/">Volver a la portada de España Útil</a></p></main></body></html>\n`,
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex"><title>Página no encontrada · España Útil</title>
+<style>body{margin:0;background:#eef1f2;color:#102a30;font:1rem/1.6 system-ui,sans-serif}main{max-width:42rem;margin:6vh auto;padding:1.5rem}a{color:#0b5563}.mh-bottom{display:none}@media(max-width:650px){body{padding-bottom:74px}.mh-bottom{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid #102a30;padding-bottom:env(safe-area-inset-bottom,0px)}.mh-bottom a{display:flex;align-items:center;justify-content:center;min-height:56px;font-size:12px;font-weight:700;color:#43565c;text-decoration:none}}</style>
+</head><body><main><h1>Esta página no existe</h1><p>Puede que el enlace esté mal escrito o que la página se haya movido. Desde aquí llegas a todo lo demás:</p>
+<p><a href="/">Hoy</a> · <a href="/gasolineras/">Gasolina</a> · <a href="/farmacias/">Farmacia</a> · <a href="/cerca">Mapa</a> · <a href="/servicios/">Todas</a></p></main>
+<nav class="mh-bottom" aria-label="Acceso rápido"><a href="/">Hoy</a><a href="/gasolineras/">Gasolina</a><a href="/farmacias/">Farmacia</a><a href="/cerca">Mapa</a><a href="/servicios/">Todas</a></nav></body></html>\n`,
   })
   return files
 }

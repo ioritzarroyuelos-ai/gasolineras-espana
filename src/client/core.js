@@ -294,7 +294,7 @@ function showToast(msg, type) {
       b.setAttribute('role', 'status');
       b.setAttribute('aria-label', 'Edad de los datos de precios');
       b.title = 'Datos del Ministerio actualizados ' + label + ' (' + raw + ')';
-      b.textContent = '🕛 ' + label;
+      b.textContent = 'Precios: ' + label;
       // Estilos en styles.ts (.freshness-badge + variante).
       b.className = 'freshness-badge ' + (stale ? 'freshness-badge--stale' : 'freshness-badge--fresh');
       // Colgado de #app-body (position:relative) para quedar sobre el mapa, bajo
@@ -536,10 +536,10 @@ function predictBadgeHTML(predict) {
   } else {
     cls = 'predict-badge predict-badge--neutral';
     emoji = '🟡';
-    label = 'Precio tipico';
+    label = 'Precio típico';
   }
   var conf = predict.confidence === 'high' ? '' : (predict.confidence === 'mid' ? ' · muestra media' : ' · poca muestra');
-  var tip = 'Percentil ' + predict.percentile + ' en ' + predict.sampleCount + ' observaciones (mismo dia de la semana). Tipico: ' + predict.tipicalEurL.toFixed(3) + ' €/L.';
+  var tip = 'Percentil ' + predict.percentile + ' en ' + predict.sampleCount + ' observaciones (mismo día de la semana). Típico: ' + predict.tipicalEurL.toFixed(3).replace('.', ',') + ' €/L.';
   return '<span class="' + cls + '" title="' + esc(tip) + '" aria-label="' + esc(label + ' — ' + tip) + '">' + emoji + ' ' + label + conf + '</span>';
 }
 

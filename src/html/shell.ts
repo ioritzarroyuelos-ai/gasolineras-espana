@@ -126,7 +126,7 @@ export function buildPage(
     ? (stats95 && stats95.count >= 1
         ? 'Precios de gasolina y diésel en ' + geoLabel +
           '. Gasolina 95 desde ' + stats95.min.toFixed(3) + '€' +
-          (seo?.stationCount ? ' · ' + seo.stationCount + ' estaciones' : '') +
+          (seo?.stationCount ? ' · ' + seo.stationCount + (seo.stationCount === 1 ? ' estación' : ' estaciones') : '') +
           '. Datos oficiales del Ministerio.'
         : 'Precios actualizados de gasolina y diésel en ' + geoLabel + '. Mapa, comparador y favoritos con datos oficiales del Ministerio.'
       )
@@ -567,7 +567,7 @@ ${!hasSeoSummary ? `<h1 class="sr-only">${opts.servicesTool ? 'Servicios cerca d
     <!-- STATS -->
     <div id="stats-bar">
       <div class="stats-flex">
-        <span class="u-c-slate">${icon('map-marker', 'u-c-green u-mr-4')}<strong id="stat-n">${seo?.stationCount || 0}</strong> gasolineras</span>
+        <span class="u-c-slate">${icon('map-marker', 'u-c-green u-mr-4')}<strong id="stat-n">${seo?.stationCount || 0}</strong> <span id="stat-n-label">${seo?.stationCount === 1 ? 'gasolinera' : 'gasolineras'}</span></span>
         <span class="stat-chip">&#x2193; <span id="stat-min">--</span></span>
         <span class="stat-chip yellow">&#x2248; <span id="stat-avg">--</span></span>
         <span class="stat-chip red">&#x2191; <span id="stat-max">--</span></span>

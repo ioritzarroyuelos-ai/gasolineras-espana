@@ -134,7 +134,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
       for (const [proveedor, nombre] of [['dgt', 'DGT · red estatal'], ['dt-gv', 'Gobierno Vasco · País Vasco'], ['sct', 'SCT · Cataluña']]) {
         const parte = trafficSources[proveedor];
         if (trafficCurrent(proveedor)) box.append(el('p', nombre + ': ' + parte.total.toLocaleString('es-ES') + ' incidencias activas publicadas, parte del ' + fechaHora(parte.fechaDatos) + ' (hora peninsular).' + (parte.sinCoordenadas ? ' ' + parte.sinCoordenadas.toLocaleString('es-ES') + ' no traen coordenadas y se conservan en el listado completo, sin pin.' : '')));
-        else box.append(el('p', nombre + ': no hay un parte reciente comprobable. Esto no significa que sus carreteras estén despejadas.', 'sv-warning'));
+        else box.append(el('p', nombre + ': No hay un parte reciente comprobable. Esto no significa que sus carreteras estén despejadas.', 'sv-warning'));
       }
       box.append(el('p', 'Los filtros de horario, gratuidad y accesibilidad no se aplican al tráfico.'));
     }

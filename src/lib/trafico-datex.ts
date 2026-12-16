@@ -42,17 +42,23 @@ async function readText(response: Response, max: number): Promise<string> {
 }
 
 async function download(fuente: FuenteTrafico, io: TraficoIO): Promise<{ text: string; consultado: string }> {
-  // Un reintento: el NAP devuelve errores esporádicos a peticiones del
+  // Hasta dos reintentos: el NAP devuelve errores esporádicos a peticiones del
   // Worker y un 503 al primer visitante tras caducar la caché es peor que
   // esperar un segundo más.
   let ultimoError: unknown
-  for (let intento = 0; intento < 2; intento++) {
+  for (let intento = 0; intento < 3; intento++) {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('El Punto de Acceso Nacional no respondió a tiempo')) }, io.timeoutMs ?? 15000) })
     try {
       return await Promise.race([timeout, (async () => {
-        const response = await (io.fetch || fetch)(URLS[fuente], { signal: controller.signal, headers: { Accept: 'application/xml' } })
+        const response = await (io.fetch || fetch)(URLS[fuente], {
+          signal: controller.signal,
+          // El NAP (Akamai) rechaza a menudo peticiones del Worker sin
+          // identificar; nos presentamos con contacto, como buen cliente
+          // de datos abiertos.
+          headers: { Accept: 'application/xml', 'Accept-Language': 'es', 'User-Agent': 'EspanaUtil/1.0 (+https://webapp-3ft.pages.dev/acerca)' },
+        })
         // Si la fuente redirige, solo se acepta el dominio oficial del NAP.
         if (response.url && new URL(response.url).hostname !== 'nap.dgt.es') { cancel(response.body); return fail() }
         const text = await readText(response, MAX_BYTES[fuente])
@@ -60,7 +66,7 @@ async function download(fuente: FuenteTrafico, io: TraficoIO): Promise<{ text: s
       })()])
     } catch (error) {
       ultimoError = error
-      if (intento === 0) await new Promise(resolve => setTimeout(resolve, 400))
+      if (intento < 2) await new Promise(resolve => setTimeout(resolve, 400 * (intento + 1)))
     } finally { if (timer !== undefined) clearTimeout(timer) }
   }
   throw ultimoError instanceof Error ? ultimoError : Error('No se pudo comprobar el tráfico')

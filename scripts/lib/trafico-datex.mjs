@@ -116,13 +116,23 @@ const texto = (value, max) => {
   return limpio.length > max ? limpio.slice(0, max) : limpio
 }
 
-// Valores de texto de todas las etiquetas con ese nombre local, sea cual sea
-// el prefijo de espacio de nombres (sit:, loc:, _0:…).
-function valores(xml, tag) {
-  const re = new RegExp('<(?:[\\w.-]+:)?' + tag + '(?:\\s[^>]*)?>([^<]*)</(?:[\\w.-]+:)?' + tag + '>', 'g')
-  return [...xml.matchAll(re)].map(m => m[1].trim()).filter(Boolean)
+// Una sola pasada por registro: mapa nombre local -> valores de texto, sea
+// cual sea el prefijo de espacio de nombres (sit:, loc:, _0:…). El parte
+// DGT ronda los 6 MB y el Worker tiene un presupuesto de CPU corto: nada de
+// reescanear el registro por cada campo.
+function campos(registro) {
+  const mapa = new Map()
+  const re = /<(?:[\w.-]+:)?([A-Za-z][\w.-]*)(?:\s[^>]*)?>([^<]*)<\/(?:[\w.-]+:)?\1>/g
+  for (const m of registro.matchAll(re)) {
+    const valor = m[2].trim()
+    if (!valor) continue
+    const lista = mapa.get(m[1])
+    if (lista) lista.push(valor); else mapa.set(m[1], [valor])
+  }
+  return mapa
 }
-const primero = (xml, tag) => valores(xml, tag)[0] || ''
+const valores = (mapa, tag) => mapa.get(tag) || []
+const primero = (mapa, tag) => valores(mapa, tag)[0] || ''
 
 const numero = value => /^-?\d+(?:\.\d+)?$/.test(String(value ?? '').trim()) ? Number(value) : NaN
 const instante = value => {
@@ -132,8 +142,8 @@ const instante = value => {
 
 // Coordenadas reales del registro (punto o extremos del tramo; se usa el
 // primer punto publicado). Fuera de la caja de España no se atribuye punto.
-function coordenadas(registro) {
-  const lats = valores(registro, 'latitude'), lons = valores(registro, 'longitude')
+function coordenadas(mapa) {
+  const lats = valores(mapa, 'latitude'), lons = valores(mapa, 'longitude')
   for (let i = 0; i < Math.min(lats.length, lons.length); i++) {
     const lat = numero(lats[i]), lon = numero(lons[i])
     if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 26 && lat <= 44.5 && lon >= -19 && lon <= 5.5 && lat !== 0 && lon !== 0) {
@@ -143,15 +153,15 @@ function coordenadas(registro) {
   return { lat: null, lon: null }
 }
 
-function kmDgt(registro) {
-  const kms = valores(registro, 'kilometerPoint').map(numero).filter(Number.isFinite)
+function kmDgt(mapa) {
+  const kms = valores(mapa, 'kilometerPoint').map(numero).filter(Number.isFinite)
   if (!kms.length) return {}
   return { kmInicio: Math.min(...kms), ...(kms.length > 1 && Math.max(...kms) !== Math.min(...kms) ? { kmFin: Math.max(...kms) } : {}) }
 }
 
-function kmDtGv(registro) {
+function kmDtGv(mapa) {
   // Referencia carretera+km: distancia del punto de referencia en metros.
-  const kms = valores(registro, 'referencePointDistance').map(numero).filter(Number.isFinite).map(m => m / 1000)
+  const kms = valores(mapa, 'referencePointDistance').map(numero).filter(Number.isFinite).map(m => m / 1000)
   if (!kms.length) return {}
   return { kmInicio: Math.min(...kms), ...(kms.length > 1 && Math.max(...kms) !== Math.min(...kms) ? { kmFin: Math.max(...kms) } : {}) }
 }
@@ -168,13 +178,13 @@ function lugarDtGv(registro) {
   }
 }
 
-function direccion(registro, fuente) {
+function direccion(registro, fuente, mapa) {
   if (fuente === 'dgt') {
-    if (primero(registro, 'tpegDirectionRoad') === 'both') return 'ambos sentidos'
-    const destino = texto(primero(registro, 'roadDestination'), 80)
+    if (primero(mapa, 'tpegDirectionRoad') === 'both') return 'ambos sentidos'
+    const destino = texto(primero(mapa, 'roadDestination'), 80)
     return destino ? 'sentido ' + (destino === destino.toUpperCase() ? destino.charAt(0) + destino.slice(1).toLowerCase() : destino) : ''
   }
-  const nombrada = texto(valores(registro, 'directionNamed')[0], 80)
+  const nombrada = texto(valores(mapa, 'directionNamed')[0], 80)
   if (!nombrada) return ''
   return /^ambos$/i.test(nombrada) ? 'ambos sentidos' : 'sentido ' + nombrada.charAt(0) + nombrada.slice(1).toLowerCase()
 }
@@ -185,52 +195,53 @@ function incidencia(registro, fuente, now) {
   const idCrudo = (apertura[0].match(/\bid="([^"]+)"/) || [])[1] || ''
   const tipoRegistro = (apertura[0].match(/xsi:type="[^:"]*:([A-Za-z]+)"/) || [])[1] || ''
   if (!/^[\w-]{1,64}$/.test(idCrudo)) return null
-  if (primero(registro, 'validityStatus') !== 'active') return null
-  const inicio = instante(primero(registro, 'overallStartTime'))
-  const fin = instante(primero(registro, 'overallEndTime'))
+  const mapa = campos(registro)
+  if (primero(mapa, 'validityStatus') !== 'active') return null
+  const inicio = instante(primero(mapa, 'overallStartTime'))
+  const fin = instante(primero(mapa, 'overallEndTime'))
   // Caducadas fuera; las previstas que aún no han empezado tampoco se
   // presentan como incidencias de ahora.
   if (!Number.isFinite(inicio) || inicio > now) return null
   if (Number.isFinite(fin) && fin <= now) return null
-  const carretera = texto(fuente === 'dgt' ? primero(registro, 'roadName') : primero(registro, 'roadNumber'), 40)
+  const carretera = texto(fuente === 'dgt' ? primero(mapa, 'roadName') : primero(mapa, 'roadNumber'), 40)
   const codigos = [
-    primero(registro, 'causeType'),
+    primero(mapa, 'causeType'),
     ...['roadMaintenanceType', 'vehicleObstructionType', 'obstructionType', 'environmentalObstructionType',
       'poorEnvironmentType', 'accidentType', 'abnormalTrafficType', 'speedManagementType',
       'infrastructureDamageType', 'nonWeatherRelatedRoadConditionType', 'constructionWorkType',
       'weatherRelatedRoadConditionType', 'publicEventType', 'generalInstructionToRoadUsersType',
-    ].map(tag => primero(registro, tag)),
+    ].map(tag => primero(mapa, tag)),
     tipoRegistro.charAt(0).toLowerCase() + tipoRegistro.slice(1),
   ]
   const tipo = codigos.map(c => TIPOS[c]).find(Boolean) || 'Incidencia publicada'
   const efecto = [
-    primero(registro, 'roadOrCarriagewayOrLaneManagementType'),
-    primero(registro, 'trafficRestrictionType'),
-    primero(registro, 'effectOnRoadLayout'),
-    primero(registro, 'impactOnTraffic'),
-    primero(registro, 'delaysType'),
+    primero(mapa, 'roadOrCarriagewayOrLaneManagementType'),
+    primero(mapa, 'trafficRestrictionType'),
+    primero(mapa, 'effectOnRoadLayout'),
+    primero(mapa, 'impactOnTraffic'),
+    primero(mapa, 'delaysType'),
   ].map(c => EFECTOS[c]).find(Boolean) || ''
-  const actualizado = instante(primero(registro, 'situationRecordVersionTime'))
+  const actualizado = instante(primero(mapa, 'situationRecordVersionTime'))
   const lugar = fuente === 'dgt'
     ? {
-        ...(texto(primero(registro, 'municipality'), 80) ? { municipio: texto(primero(registro, 'municipality'), 80) } : {}),
-        ...(texto(primero(registro, 'province'), 80) ? { provincia: texto(primero(registro, 'province'), 80) } : {}),
+        ...(texto(primero(mapa, 'municipality'), 80) ? { municipio: texto(primero(mapa, 'municipality'), 80) } : {}),
+        ...(texto(primero(mapa, 'province'), 80) ? { provincia: texto(primero(mapa, 'province'), 80) } : {}),
       }
     : lugarDtGv(registro)
-  const sentido = direccion(registro, fuente)
+  const sentido = direccion(registro, fuente, mapa)
   return {
     id: (fuente === 'dgt' ? 'dgt-' : 'dtgv-') + idCrudo,
     nombre: carretera ? tipo + ' en la ' + carretera : tipo,
     tipo,
     ...(efecto ? { efecto } : {}),
     ...(carretera ? { carretera } : {}),
-    ...(fuente === 'dgt' ? kmDgt(registro) : kmDtGv(registro)),
+    ...(fuente === 'dgt' ? kmDgt(mapa) : kmDtGv(mapa)),
     ...lugar,
     ...(sentido ? { sentido } : {}),
     inicio: new Date(inicio).toISOString(),
     ...(Number.isFinite(fin) ? { fin: new Date(fin).toISOString() } : {}),
     ...(Number.isFinite(actualizado) ? { actualizado: new Date(actualizado).toISOString() } : {}),
-    ...coordenadas(registro),
+    ...coordenadas(mapa),
   }
 }
 
@@ -240,9 +251,12 @@ function incidencia(registro, fuente, now) {
  */
 export function normalizaDatex(xml, fuente, now = Date.now()) {
   if (typeof xml !== 'string' || !xml || !(fuente in TRAFICO_MAX_EDAD_MS)) return null
-  const publicado = instante(primero(xml, 'publicationTime'))
+  const cabecera = campos(xml.slice(0, 4000))
+  const publicado = instante(primero(cabecera, 'publicationTime'))
   if (!Number.isFinite(publicado) || publicado > now + 15 * 60000) return null
-  const registros = xml.match(/<(?:[\w.-]+:)?situationRecord\b[^>]*>[\s\S]*?<\/(?:[\w.-]+:)?situationRecord>/g) || []
+  const registros = xml.split(/(?=<(?:[\w.-]+:)?situationRecord\b)/)
+    .filter(parte => /situationRecord\b/.test(parte.slice(0, 80)))
+    .map(parte => { const fin = parte.search(/<\/(?:[\w.-]+:)?situationRecord>/); return fin >= 0 ? parte.slice(0, fin) : parte })
   if (!registros.length || registros.length > MAX_REGISTROS) return null
   const porId = new Map()
   for (const registro of registros) {

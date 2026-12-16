@@ -73,5 +73,5 @@ export function registerTraficoRoutes(app: Hono<{ Bindings: Env }>): void {
       }
     }
   app.get('/api/trafico/dgt', datexApi('dgt', 'la red estatal', DGT_FUENTE))
-  app.get('/api/trafico/pais-vasco', datexApi('dt-gv', 'el País Vasco', DTGV_FUENTE))
+  app.get('/api/trafico/pais-vasco', datexApi('dt-gv', 'País Vasco', DTGV_FUENTE))
 }

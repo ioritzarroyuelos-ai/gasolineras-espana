@@ -15,7 +15,7 @@ function index(ageHours = 0): ServiciosIndex {
 const render = (data: ServiciosIndex | null = index(), query = '') => buildServiciosDirectory({ nonce: 'test-nonce', canonical: 'https://example.test/servicios/', index: data, query, places: [] })
 const officialLinks = [
   '/cerca?categorias=aparcamientos-madrid', '/cerca?categorias=aparcamientos-vigo',
-  '/cerca?categorias=bicis-zaragoza', '/transporte/metro-bilbao', '/trafico/cataluna',
+  '/cerca?categorias=bicis-zaragoza', '/transporte/metro-bilbao', '/trafico/',
   '/farmacias/guardia', '/cerca?categorias=camaras-cataluna', '/itv/',
   '/servicios/refugios-cataluna', '/servicios/salas-estudio-madrid',
 ]

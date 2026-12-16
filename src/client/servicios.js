@@ -7,6 +7,7 @@ import { crearAparcamientosMapa } from './servicios-aparcamientos.js';
 import { crearAvisosDisponibilidad } from './servicios-disponibilidad.js';
 import { CARGADORES_CATEGORIA, cargadoresDesdeSnapshot } from '../../scripts/lib/cargadores-ui.mjs';
 import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scripts/lib/calidad-aire.mjs';
+import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico-datex.mjs';
 
 // El motor cartográfico y las gasolineras siguen siendo los del mapa original.
 // Las consultas públicas llevan cuadrículas; nunca la posición GPS del visitante.
@@ -27,7 +28,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
   const safeWeb = value => { try { const u = new URL(value); return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch { return null; } };
   const date = value => Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeZone: 'Europe/Madrid' }).format(new Date(value)) : 'sin fecha confirmada';
   const fold = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const glyphs = { banos: 'WC', 'agua-potable': '≈', aparcamientos: 'P', farmacias: '+', 'farmacias-guardia': '+', hospitales: '+', supermercados: 'S', cajeros: '€', parques: '♧', bibliotecas: 'L', playas: '≈', trenes: 'T', autobuses: 'B', metro: 'M', 'parques-infantiles': '☆', 'camaras-cataluna': 'C', 'calidad-aire': 'A' };
+  const glyphs = { banos: 'WC', 'agua-potable': '≈', aparcamientos: 'P', farmacias: '+', 'farmacias-guardia': '+', hospitales: '+', supermercados: 'S', cajeros: '€', parques: '♧', bibliotecas: 'L', playas: '≈', trenes: 'T', autobuses: 'B', metro: 'M', 'parques-infantiles': '☆', 'camaras-cataluna': 'C', 'calidad-aire': 'A', 'trafico': '!' };
   const url = new URL(location.href);
   let categories = [], selected = new Set(), records = new Map(), nextPages = new Map(), source = null, itvSource = null, availableZones = [];
   let origin = null, originLabel = 'desde el centro del mapa', town = '', favoritesOnly = url.searchParams.get('favoritos') === '1';
@@ -39,7 +40,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
   let catalogPromise, lastCatalogCheck = 0;
   let favoriteLookupMessage = null;
   let biciSource = null, biciPromise, biciError = false, biciExpiryTimer;
-  let trafficSource = null, trafficPromise, trafficError = false, trafficExpiryTimer;
+  let trafficSources = {}, trafficPromise, trafficErrors = new Set(), trafficExpiryTimer;
   let cameraSource = null, cameraPromise, cameraError = false;
   let metroSource = null, metroPromise, metroError = false, metroExpiryTimer, metroCheckedAt = -Infinity;
   const publicSources = new Map(), publicErrors = new Set();
@@ -47,7 +48,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
   const guardiaSources = new Map(), guardiaRequests = new Map();
   const GUARDIA_CATEGORY = { id: 'farmacias-guardia', nombre: 'Farmacias de guardia · fuentes oficiales', grupo: 'salud', grupoNombre: 'Salud', disponibilidad: true };
   const BICI_CATEGORY = { id: 'bicis-zaragoza', nombre: 'Bizi Zaragoza · bicis y anclajes disponibles', grupo: 'transporte', grupoNombre: 'Transporte público', disponibilidad: true };
-  const TRAFFIC_CATEGORY = { id: 'trafico-cataluna', nombre: 'Tráfico en Cataluña · incidencias publicadas', grupo: 'movilidad', grupoNombre: 'Movilidad', disponibilidad: true };
+  const TRAFFIC_CATEGORY = { id: TRAFICO_CATEGORIA, nombre: 'Tráfico · incidencias publicadas (DGT, Gobierno Vasco y SCT)', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
   const CAMERA_CATEGORY = { id: 'camaras-cataluna', nombre: 'Cámaras de tráfico · Cataluña', grupo: 'movilidad', grupoNombre: 'Movilidad', disponibilidad: true };
   const METRO_CATEGORY = { id: 'metro-bilbao', nombre: 'Metro Bilbao · próximas llegadas', grupo: 'transporte', grupoNombre: 'Transporte público', disponibilidad: true };
   const CHARGING_CATEGORY = { id: CARGADORES_CATEGORIA, nombre: 'Cargadores eléctricos · registro oficial', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
@@ -73,10 +74,10 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
   const notice = text => { $('sv-status').textContent = text; };
   const coords = poi => enlacesServicio(poi) !== null;
   const chosen = () => [...selected].sort();
-  const osmChosen = () => chosen().filter(id => !['itv', 'bicis-zaragoza', 'trafico-cataluna', 'camaras-cataluna', 'farmacias-guardia', 'metro-bilbao', CARGADORES_CATEGORIA, AIRE_CATEGORIA].includes(id) && !PUBLIC_IDS.has(id) && !fuenteAparcamiento(id));
+  const osmChosen = () => chosen().filter(id => !['itv', 'bicis-zaragoza', TRAFICO_CATEGORIA, 'camaras-cataluna', 'farmacias-guardia', 'metro-bilbao', CARGADORES_CATEGORIA, AIRE_CATEGORIA].includes(id) && !PUBLIC_IDS.has(id) && !fuenteAparcamiento(id));
   const guardiaTurno = () => $('sv-guardias-turno')?.value || 'todas';
   const guardiaCurrent = poi => Number.isFinite(poi._guardiaDeadline) && poi._guardiaDeadline > Date.now() && !guardiaSources.get(poi._guardiaZona)?.failed;
-  const trafficCurrent = () => !trafficError && trafficSource?.estado === 'actual' && vigenteServicio(trafficSource._plazo);
+  const trafficCurrent = proveedor => { const parte = trafficSources[proveedor]; return !trafficErrors.has(proveedor) && parte?.estado === 'actual' && vigenteServicio(parte._plazo); };
   const aireCurrent = () => !aireError && aireSource?.estado === 'actual' && vigenteServicio(aireSource._plazo);
   const fechaHora = value => Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'sin hora confirmada';
   const biciCurrent = poi => !biciError && poi._estadoComprobado === true && vigenteServicio(poi._plazo);
@@ -127,11 +128,15 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
       box.append(el('p', 'Origen: Ayuntamiento de Zaragoza · Bizi Zaragoza. Las cifras se actualizan mientras consultas esta capa y pueden cambiar durante el trayecto.'));
       if (biciError) box.append(el('p', 'No se ha podido comprobar la disponibilidad. Se han ocultado las cifras anteriores.', 'sv-warning'));
     }
-    if (selected.has('trafico-cataluna')) {
-      box.append(link('Ver el parte completo de tráfico de Cataluña', '/trafico/cataluna'));
-      box.append(el('p', 'Fuente: Servei Català de Trànsit. El mapa sitúa puntos publicados, no representa la longitud de los tramos afectados.'));
-      if (trafficCurrent()) box.append(el('p', trafficSource.sinCoordenadas + ' incidencias del parte no tienen coordenadas contrastadas y se conservan en el listado completo. Los filtros de horario, gratuidad y accesibilidad no se aplican al tráfico.'));
-      else box.append(el('p', 'No hay un parte reciente comprobable. Esto no significa que las carreteras estén despejadas.', 'sv-warning'));
+    if (selected.has(TRAFICO_CATEGORIA)) {
+      box.append(link('Ver los partes completos de tráfico por cobertura', '/trafico/'));
+      box.append(el('p', 'Tres partes oficiales, cada uno con su cobertura: red estatal de la DGT (excepto Cataluña y País Vasco), País Vasco de la Dirección de Tráfico del Gobierno Vasco y Cataluña del Servei Català de Trànsit. El mapa sitúa los puntos publicados; no representa la longitud de los tramos afectados.'));
+      for (const [proveedor, nombre] of [['dgt', 'DGT · red estatal'], ['dt-gv', 'Gobierno Vasco · País Vasco'], ['sct', 'SCT · Cataluña']]) {
+        const parte = trafficSources[proveedor];
+        if (trafficCurrent(proveedor)) box.append(el('p', nombre + ': ' + parte.total.toLocaleString('es-ES') + ' incidencias activas publicadas, parte del ' + fechaHora(parte.fechaDatos) + ' (hora peninsular).' + (parte.sinCoordenadas ? ' ' + parte.sinCoordenadas.toLocaleString('es-ES') + ' no traen coordenadas y se conservan en el listado completo, sin pin.' : '')));
+        else box.append(el('p', nombre + ': no hay un parte reciente comprobable. Esto no significa que sus carreteras estén despejadas.', 'sv-warning'));
+      }
+      box.append(el('p', 'Los filtros de horario, gratuidad y accesibilidad no se aplican al tráfico.'));
     }
     if (selected.has('camaras-cataluna')) {
       box.append(link('Directorio oficial de cámaras de Cataluña', 'https://analisi.transparenciacatalunya.cat/Transport/C-meres-de-tr-nsit-a-les-carreteres-de-Catalunya/3tzz-6b9y'));
@@ -195,7 +200,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
   // Grupos del mapa único: los servicios futuros entran en su grupo sin
   // añadir checks sueltos. El orden es el de la lista.
   const GRUPOS_MAPA = [
-    ['esencial', 'Lo esencial', ['cargadores-electricos', 'calidad-aire', 'farmacias-guardia', 'farmacias', 'urgencias', 'hospitales', 'centros-salud', 'desfibriladores', 'aparcamientos', 'banos', 'agua-potable', 'trafico-cataluna', 'camaras-cataluna']],
+    ['esencial', 'Lo esencial', ['cargadores-electricos', 'calidad-aire', 'farmacias-guardia', 'farmacias', 'urgencias', 'hospitales', 'centros-salud', 'desfibriladores', 'aparcamientos', 'banos', 'agua-potable', 'trafico', 'camaras-cataluna']],
     ['coche-bici', 'Coche y bici', ['itv', 'aparcabicis', 'bicicletas-publicas', 'bicis-zaragoza', 'reparacion-bicicletas', 'autocaravanas', 'talleres', 'neumaticos', 'lavaderos', 'areas-descanso', 'asistencia-carretera', 'butano', 'peajes']],
     ['barrio', 'Barrio y familia', ['parques-infantiles', 'parques-perros', 'parques', 'mercados', 'supermercados', 'bibliotecas', 'centros-culturales', 'reciclaje', 'reciclaje-pilas', 'reciclaje-aceite', 'donacion-ropa', 'puntos-limpios', 'cajeros', 'ascensores', 'veterinarios', 'donacion-sangre']],
     ['deporte', 'Deporte y aire libre', ['polideportivos', 'piscinas', 'playas', 'campings']],
@@ -240,7 +245,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
         if (input.checked && category.id === METRO_CATEGORY.id) chooseTown('48020');
         if (input.checked && fuenteAparcamiento(category.id)) chooseTown(fuenteAparcamiento(category.id).municipio);
         if (input.checked && PUBLIC_IDS.has(category.id)) chooseTown(category.id === 'refugios-cataluna' ? '08019' : '28079');
-        if (input.checked && ['trafico-cataluna', 'camaras-cataluna'].includes(category.id)) showCataluna();
+        if (input.checked && category.id === 'camaras-cataluna') showCataluna();
         remember();
       });
       label.append(input, document.createTextNode(category.nombre)); group.append(label);
@@ -254,7 +259,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
   function syncControls() {
     $('sv-category-count').textContent = '(' + selected.size + ')';
     $('sv-favorites').setAttribute('aria-pressed', String(favoritesOnly));
-    const onlyPublic = selected.size > 0 && chosen().every(id => PUBLIC_IDS.has(id) || id === CARGADORES_CATEGORIA || id === AIRE_CATEGORIA);
+    const onlyPublic = selected.size > 0 && chosen().every(id => PUBLIC_IDS.has(id) || id === CARGADORES_CATEGORIA || id === AIRE_CATEGORIA || id === TRAFICO_CATEGORIA);
     $('sv-open').disabled = favoritesOnly || onlyPublic; $('sv-free').disabled = favoritesOnly || onlyPublic; $('sv-accessible').disabled = favoritesOnly;
     const filterHelp = $('sv-open').closest('.sv-filters')?.nextElementSibling;
     if (filterHelp?.classList.contains('sv-help')) filterHelp.textContent = onlyPublic
@@ -294,7 +299,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
   }
   function details(poi, popup = false) {
     if (poi.proveedor === 'guardias-oficiales') return guardiaDetails(poi, popup);
-    if (poi.proveedor === 'sct') return trafficDetails(poi, popup);
+    if (['sct', 'dgt', 'dt-gv'].includes(poi.proveedor)) return trafficDetails(poi, popup);
     if (poi.proveedor === 'camara-sct') return cameraDetails(poi, popup);
     if (poi.proveedor === 'metro-bilbao') return metroDetails(poi, popup);
     if (poi.proveedor === 'servicios-publicos') return publicDetails(poi, popup);
@@ -363,7 +368,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
     return [...records.values()].filter(p => p.categorias?.some(id => selected.has(id)) && (p.proveedor === 'aparcamientos-oficiales' && p.lat === null || inView(p))
       && (p.proveedor !== 'aparcamientos-oficiales' || parking.matches(p, { libres: $('sv-parking-free').checked, pmr: $('sv-parking-pmr').checked }))
       && (p.proveedor !== 'guardias-oficiales' || guardiaTurno() === 'todas' || guardiaCurrent(p) && p.estado === 'activa' && (guardiaTurno() !== '24h' || p.todoElDia))
-      && (p.proveedor === 'sct' ? trafficCurrent() : p.proveedor === 'calidad-aire-oficial' ? aireCurrent() : p.proveedor === 'servicios-publicos' ? !$('sv-accessible').checked || p.accesibilidad === 'si' : ['camara-sct', 'metro-bilbao', 'cargadores-oficiales'].includes(p.proveedor) || (!$('sv-open').checked || openLabel(p).open === true) && (!$('sv-free').checked || p.gratis === true) && (!$('sv-accessible').checked || p.accesible === 'si')));
+      && (['sct', 'dgt', 'dt-gv'].includes(p.proveedor) ? trafficCurrent(p.proveedor) : p.proveedor === 'calidad-aire-oficial' ? aireCurrent() : p.proveedor === 'servicios-publicos' ? !$('sv-accessible').checked || p.accesibilidad === 'si' : ['camara-sct', 'metro-bilbao', 'cargadores-oficiales'].includes(p.proveedor) || (!$('sv-open').checked || openLabel(p).open === true) && (!$('sv-free').checked || p.gratis === true) && (!$('sv-accessible').checked || p.accesible === 'si')));
   }
   function render() {
     const items = filteredRecords(), ref = reference();
@@ -393,7 +398,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
         continue;
       }
       const category = poi.categorias?.find(id => selected.has(id)) || poi.categorias?.[0] || poi.categoria;
-      const marker = window.L.marker([poi.lat, poi.lon], { title: poi.nombre, icon: window.L.divIcon({ className: 'sv-pin' + (poi.proveedor === 'sct' ? ' sv-pin-traffic' : poi.proveedor === 'metro-bilbao' ? ' sv-pin-metro' : ''), html: poi.proveedor === 'sct' ? '!' : poi.proveedor === 'metro-bilbao' ? 'M' : poi.proveedor === 'aparcamientos-oficiales' ? 'P' : glyphs[category] || '•', iconSize: [38, 38], iconAnchor: [19, 19] }) });
+      const marker = window.L.marker([poi.lat, poi.lon], { title: poi.nombre, icon: window.L.divIcon({ className: 'sv-pin' + (['sct', 'dgt', 'dt-gv'].includes(poi.proveedor) ? ' sv-pin-traffic' : poi.proveedor === 'metro-bilbao' ? ' sv-pin-metro' : ''), html: ['sct', 'dgt', 'dt-gv'].includes(poi.proveedor) ? '!' : poi.proveedor === 'metro-bilbao' ? 'M' : poi.proveedor === 'aparcamientos-oficiales' ? 'P' : glyphs[category] || '•', iconSize: [38, 38], iconAnchor: [19, 19] }) });
       marker.bindPopup(() => details(records.get(poi.id) || poi, true)); layer.addLayer(marker); markerById.set(poi.id, marker);
     }
     if (focusedId && markerById.has(focusedId)) { const marker = markerById.get(focusedId); layer.zoomToShowLayer(marker, () => marker.openPopup()); focusedId = ''; }
@@ -406,7 +411,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
         try {
           const itv = zone.startsWith('itv:');
           const bike = zone === 'gbfs:zaragoza';
-          const traffic = zone === 'sct:cataluna';
+          const traffic = zone === 'trafico:all';
           const camera = zone === 'camaras:cataluna';
           const metro = zone === 'metro:bilbao';
           const charging = zone === 'cargadores:all';
@@ -433,7 +438,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
           if (itv) itvSource = data; else if (!parkingCity && !guardia && !bike && !traffic && !camera && !metro && !charging && !aire && !publico) source = data;
           if (data.siguientePagina != null) nextPages.set(zone, data.siguientePagina); else nextPages.delete(zone);
           if (guardia && data._failed) { failed++; nextPages.set(zone, page); }
-        } catch (error) { if (serial === revision && error.name !== 'AbortError' && (!zone.startsWith('guardias:') || round === guardiaRound)) { failed++; nextPages.set(zone, page); if (zone === 'sct:cataluna') trafficError = true; if (zone === 'gbfs:zaragoza') biciError = true; if (zone === 'camaras:cataluna') cameraError = true; if (zone === 'metro:bilbao') metroError = true; if (zone === 'cargadores:all') chargingError = true; if (zone === 'aire:all') aireError = true; if (zone.startsWith('publicos:')) publicErrors.add(zone.split(':')[1]); if (zone.startsWith('guardias:')) failGuardias(zone.slice(9)); if (zone.startsWith('parking:')) parking.fail(zone.slice(8)); } }
+        } catch (error) { if (serial === revision && error.name !== 'AbortError' && (!zone.startsWith('guardias:') || round === guardiaRound)) { failed++; nextPages.set(zone, page); if (zone === 'trafico:all') trafficErrors = new Set(['dgt', 'dt-gv', 'sct']); if (zone === 'gbfs:zaragoza') biciError = true; if (zone === 'camaras:cataluna') cameraError = true; if (zone === 'metro:bilbao') metroError = true; if (zone === 'cargadores:all') chargingError = true; if (zone === 'aire:all') aireError = true; if (zone.startsWith('publicos:')) publicErrors.add(zone.split(':')[1]); if (zone.startsWith('guardias:')) failGuardias(zone.slice(9)); if (zone.startsWith('parking:')) parking.fail(zone.slice(8)); } }
       }
     }
     await Promise.all([worker(), worker(), worker()]);
@@ -459,7 +464,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
     if (selected.has('itv')) pages.push(...bases.map(zone => ['itv:' + zone, 0]));
     if (selected.has(GUARDIA_CATEGORY.id)) pages.push(...bases.map(zone => ['guardias:' + zone, 0]));
     if (selected.has('bicis-zaragoza')) pages.push(['gbfs:zaragoza', 0]);
-    if (selected.has('trafico-cataluna')) pages.push(['sct:cataluna', 0]);
+    if (selected.has(TRAFICO_CATEGORIA)) pages.push(['trafico:all', 0]);
     if (selected.has('camaras-cataluna')) pages.push(['camaras:cataluna', 0]);
     if (selected.has(METRO_CATEGORY.id)) pages.push(['metro:bilbao', 0]);
     if (selected.has(CARGADORES_CATEGORIA)) pages.push(['cargadores:all', 0]);
@@ -970,12 +975,18 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
   }
   function trafficDetails(poi, popup) {
     const card = el(popup ? 'div' : 'article', null, popup ? 'sv-popup' : 'sv-card'); card.dataset.servicio = poi.id;
-    card.append(el('p', 'Tráfico en Cataluña · SCT', 'sv-kind'), el('h3', poi.nombre));
-    if (!trafficCurrent()) { card.append(el('p', 'El parte ha caducado. Consulta el estado actual en la fuente.', 'sv-warning'), link('Consultar tráfico', '/trafico/cataluna')); return card; }
+    const fuente = { sct: 'Tráfico en Cataluña · SCT', dgt: 'Tráfico en la red estatal · DGT', 'dt-gv': 'Tráfico en el País Vasco · Gobierno Vasco' }[poi.proveedor];
+    card.append(el('p', fuente, 'sv-kind'), el('h3', poi.nombre));
+    if (!trafficCurrent(poi.proveedor)) { card.append(el('p', 'El parte ha caducado. Consulta el estado actual en la fuente.', 'sv-warning'), link('Consultar tráfico', poi.proveedor === 'sct' ? '/trafico/cataluna' : '/trafico/')); return card; }
     if (poi.descripcion) card.append(el('p', poi.descripcion));
-    if (poi.carretera || poi.sentido) card.append(el('p', [poi.carretera, poi.sentido].filter(Boolean).join(' · '), 'sv-meta'));
-    card.append(el('p', 'Fecha original de la incidencia: ' + date(poi.fechaIncidencia) + '. Sigue incluida en el parte publicado por la fuente.', 'sv-meta'));
-    card.append(link('Parte completo y fuente oficial', '/trafico/cataluna'));
+    if (poi.efecto) card.append(el('p', poi.efecto + '.', 'sv-badge'));
+    const km = poi.kmInicio === undefined ? '' : 'km ' + poi.kmInicio.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + (poi.kmFin === undefined ? '' : ' a ' + poi.kmFin.toLocaleString('es-ES', { maximumFractionDigits: 1 }));
+    const donde = [poi.carretera, km, poi.sentido, poi.municipio, poi.provincia].filter(Boolean).join(' · ');
+    if (donde) card.append(el('p', donde, 'sv-meta'));
+    if (poi.inicio) card.append(el('p', 'Desde el ' + fechaHora(poi.inicio) + (poi.fin ? ' hasta el ' + fechaHora(poi.fin) : '') + ' (hora peninsular).', 'sv-meta'));
+    else if (poi.fechaIncidencia) card.append(el('p', 'Fecha original de la incidencia: ' + date(poi.fechaIncidencia) + '. Sigue incluida en el parte publicado por la fuente.', 'sv-meta'));
+    card.append(el('p', 'Punto de referencia publicado por la fuente; no representa todo el tramo afectado.', 'sv-meta'));
+    card.append(link('Parte completo y fuente oficial', poi.proveedor === 'sct' ? '/trafico/cataluna' : '/trafico/'));
     if (!popup) card.append(button('Ver el punto publicado', () => focusPoi(poi)));
     return card;
   }
@@ -1008,29 +1019,55 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
       acceptCameras(data); render(); sourceText();
     } catch { if (serial === revision && selected.has('camaras-cataluna')) { cameraError = true; render(); sourceText(); } }
   }
+  // Tráfico: tres partes oficiales (DGT red estatal, DT-GV País Vasco y SCT
+  // Cataluña) normalizados en el servidor. Cada fuente caduca por su hora;
+  // si una falla, las demás siguen y la que falta se avisa, sin presentar su
+  // cobertura como despejada.
   function fetchTraffic() {
     if (!trafficPromise) {
       const _inicioWall = Date.now(), _inicioMono = performance.now();
-      trafficPromise = json('/api/trafico/cataluna').then(data => ({ ...data, _inicioWall, _inicioMono })).finally(() => { trafficPromise = null; });
+      const parte = (proveedor, promesa, valida) => promesa.then(data => {
+        const parsed = valida(data);
+        if (!parsed) throw Error('invalid_trafico');
+        return [proveedor, { ...parsed, evaluadoEn: data.evaluadoEn, _inicioWall, _inicioMono }];
+      });
+      trafficPromise = Promise.allSettled([
+        parte('dgt', json('/api/trafico/dgt'), data => validaParteTrafico(data, 'dgt')),
+        parte('dt-gv', json('/api/trafico/pais-vasco'), data => validaParteTrafico(data, 'dt-gv')),
+        parte('sct', json('/api/trafico/cataluna'), data => Array.isArray(data?.items) && ['actual', 'sin_actualizar'].includes(data.estado)
+          ? { ...data, items: data.items.filter(coords).map(item => ({ ...item, proveedor: 'sct', categorias: [TRAFICO_CATEGORIA], guardable: false })) } : null),
+      ]).then(results => {
+        const partes = {}, errores = new Set(), items = [];
+        for (const [index, proveedor] of ['dgt', 'dt-gv', 'sct'].entries()) {
+          const result = results[index];
+          if (result.status === 'fulfilled') { partes[proveedor] = result.value[1]; items.push(...result.value[1].items); }
+          else errores.add(proveedor);
+        }
+        if (errores.size === 3) throw Error('trafico_unavailable');
+        return { partes, errores, items };
+      }).finally(() => { trafficPromise = null; });
     }
     return trafficPromise;
   }
   function acceptTraffic(data) {
-    trafficSource = { ...data, _plazo: plazoServicio(data.caduca, data.evaluadoEn, data._inicioWall, data._inicioMono) }; trafficError = false;
-    for (const [id, poi] of records) if (poi.proveedor === 'sct') records.delete(id);
-    for (const item of data.items.filter(coords)) records.set(item.id, { ...item, proveedor: 'sct', categorias: ['trafico-cataluna'] });
+    trafficSources = {}; trafficErrors = data.errores;
+    for (const [proveedor, parte] of Object.entries(data.partes)) {
+      trafficSources[proveedor] = { ...parte, _plazo: plazoServicio(parte.caduca, parte.evaluadoEn, parte._inicioWall, parte._inicioMono) };
+    }
+    for (const [id, poi] of records) if (['sct', 'dgt', 'dt-gv'].includes(poi.proveedor)) records.delete(id);
+    for (const item of data.items) records.set(item.id, item);
     clearTimeout(trafficExpiryTimer);
-    const remaining = restanteServicio(trafficSource._plazo);
-    if (remaining > 0) trafficExpiryTimer = setTimeout(() => { if (selected.has('trafico-cataluna') && !favoritesOnly) { render(); sourceText(); } }, remaining + 5);
+    const remaining = Math.min(...Object.values(trafficSources).map(parte => restanteServicio(parte._plazo)).filter(Number.isFinite), Infinity);
+    if (Number.isFinite(remaining) && remaining > 0) trafficExpiryTimer = setTimeout(() => { if (selected.has(TRAFICO_CATEGORIA) && !favoritesOnly) { render(); sourceText(); } }, remaining + 5);
   }
   async function refreshTraffic() {
-    if (document.hidden || !selected.has('trafico-cataluna') || favoritesOnly) return;
+    if (document.hidden || !selected.has(TRAFICO_CATEGORIA) || favoritesOnly) return;
     const serial = revision;
     try {
       const data = await fetchTraffic();
-      if (serial !== revision || !selected.has('trafico-cataluna') || favoritesOnly) return;
+      if (serial !== revision || !selected.has(TRAFICO_CATEGORIA) || favoritesOnly) return;
       acceptTraffic(data); render(); sourceText();
-    } catch { if (serial === revision && selected.has('trafico-cataluna')) { trafficError = true; render(); sourceText(); } }
+    } catch { if (serial === revision && selected.has(TRAFICO_CATEGORIA)) { trafficErrors = new Set(['dgt', 'dt-gv', 'sct']); render(); sourceText(); } }
   }
   function fetchBicis() {
     if (!biciPromise) {
@@ -1117,8 +1154,8 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
     if (!$('sv-results')) return;
     window.EUServiciosMap = { locate };
     await Promise.resolve(window.EUCuenta?.ready).catch(() => {}); services = window.EUCuenta?.servicios;
-    const requested = (url.searchParams.get('categorias') || '').split(',').filter(Boolean);
-    selected = new Set(requested.length ? requested : services?.preferencias().categorias.length ? services.preferencias().categorias : ['banos', 'agua-potable']);
+    const requested = (url.searchParams.get('categorias') || '').split(',').filter(Boolean).map(id => id === 'trafico-cataluna' ? TRAFICO_CATEGORIA : id);
+    selected = new Set(requested.length ? requested : services?.preferencias().categorias.length ? services.preferencias().categorias.map(id => id === 'trafico-cataluna' ? TRAFICO_CATEGORIA : id) : ['banos', 'agua-potable']);
     $('sv-near').addEventListener('click', locate);
     $('sv-search').addEventListener('submit', event => { event.preventDefault(); clearTimeout(searchTimer); search(); });
     $('sv-address-form').addEventListener('submit', findAddress);
@@ -1185,7 +1222,7 @@ import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scrip
       else if (selected.size === 1 && selected.has(METRO_CATEGORY.id)) await chooseTown('48020');
       else if (selected.size === 1 && fuenteAparcamiento(chosen()[0])) await chooseTown(fuenteAparcamiento(chosen()[0]).municipio);
       else if (selected.size === 1 && chosen().some(id => PUBLIC_IDS.has(id))) await chooseTown(selected.has('refugios-cataluna') ? '08019' : '28079');
-      else if (selected.size && chosen().every(id => ['trafico-cataluna', 'camaras-cataluna'].includes(id))) showCataluna();
+      else if (selected.size && chosen().every(id => id === 'camaras-cataluna')) showCataluna();
       else load();
     }
   }

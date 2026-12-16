@@ -150,12 +150,16 @@ describe('tráfico SCT: publicación actual y ubicación verificable', () => {
     expect(response.status).toBe(503); expect(response.headers.get('cache-control')).toBe('no-store')
     const text = await response.text(); expect(text).not.toContain('private error'); expect(text).toContain('cit.transit.gencat.cat')
   })
-  it('directorio SSR distingue cobertura y no descarga incidencias al abrir el índice', async () => {
-    const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher)
+  it('índice SSR distingue las tres coberturas y avisa sin inventar un parte si las fuentes caen', async () => {
+    vi.stubGlobal('fetch', async () => { throw Error('private error') }); vi.stubGlobal('caches', undefined)
     const response = await app().request('/trafico/')
     expect(response.status).toBe(200)
-    expect(await response.text()).toContain('El resto de España todavía no tiene cobertura')
-    expect(fetcher).not.toHaveBeenCalled()
+    const html = await response.text()
+    expect(html).toContain('Red estatal · DGT')
+    expect(html).toContain('País Vasco · Gobierno Vasco')
+    expect(html).toContain('Cataluña · SCT')
+    expect(html).toContain('No se puede comprobar este parte ahora')
+    expect(html).not.toContain('private error')
     expect((await app().request('/trafico')).status).toBe(301)
   })
   it('la página SSR conserva todos los incidentes, escapa HTML y carga el refresco automático', async () => {

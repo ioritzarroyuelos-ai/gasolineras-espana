@@ -42,36 +42,28 @@ async function readText(response: Response, max: number): Promise<string> {
 }
 
 async function download(fuente: FuenteTrafico, io: TraficoIO): Promise<{ text: string; consultado: string }> {
-  const now = io.now ?? Date.now()
-  const key = 'https://webapp-3ft.pages.dev/__cache/trafico-datex/v1/' + fuente
-  if (io.cache) {
+  // Un reintento: el NAP devuelve errores esporádicos a peticiones del
+  // Worker y un 503 al primer visitante tras caducar la caché es peor que
+  // esperar un segundo más.
+  let ultimoError: unknown
+  for (let intento = 0; intento < 2; intento++) {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('El Punto de Acceso Nacional no respondió a tiempo')) }, io.timeoutMs ?? 15000) })
     try {
-      const cached = await io.cache.match(key)
-      if (cached) {
-        const consultado = cached.headers.get('X-EU-Consultado') || '', checked = Date.parse(consultado)
-        if (Number.isFinite(checked) && checked <= now && now - checked < CACHE_MS) {
-          return { text: await readText(cached, MAX_BYTES[fuente]), consultado }
-        }
-        cancel(cached.body)
-      }
-    } catch {}
+      return await Promise.race([timeout, (async () => {
+        const response = await (io.fetch || fetch)(URLS[fuente], { signal: controller.signal, headers: { Accept: 'application/xml' } })
+        // Si la fuente redirige, solo se acepta el dominio oficial del NAP.
+        if (response.url && new URL(response.url).hostname !== 'nap.dgt.es') { cancel(response.body); return fail() }
+        const text = await readText(response, MAX_BYTES[fuente])
+        return { text, consultado: new Date(io.now ?? Date.now()).toISOString() }
+      })()])
+    } catch (error) {
+      ultimoError = error
+      if (intento === 0) await new Promise(resolve => setTimeout(resolve, 400))
+    } finally { if (timer !== undefined) clearTimeout(timer) }
   }
-  const controller = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('El Punto de Acceso Nacional no respondió a tiempo')) }, io.timeoutMs ?? 15000) })
-  try {
-    const result = await Promise.race([timeout, (async () => {
-      const response = await (io.fetch || fetch)(URLS[fuente], { signal: controller.signal, headers: { Accept: 'application/xml' } })
-      // Si la fuente redirige, solo se acepta el dominio oficial del NAP.
-      if (response.url && new URL(response.url).hostname !== 'nap.dgt.es') { cancel(response.body); return fail() }
-      const text = await readText(response, MAX_BYTES[fuente])
-      return { text, consultado: new Date(io.now ?? Date.now()).toISOString() }
-    })()])
-    if (io.cache) try {
-      await io.cache.put(key, new Response(result.text, { headers: { 'Cache-Control': 'public, max-age=180', 'X-EU-Consultado': result.consultado, 'Content-Type': 'application/xml; charset=utf-8' } }))
-    } catch {}
-    return result
-  } finally { if (timer !== undefined) clearTimeout(timer) }
+  throw ultimoError instanceof Error ? ultimoError : Error('No se pudo comprobar el tráfico')
 }
 
 export type ParteTraficoRespuesta = ParteTrafico & {
@@ -104,11 +96,38 @@ const META: Record<FuenteTrafico, { cobertura: string; atribucion: string; licen
 }
 
 export async function cargaTraficoDatex(fuente: FuenteTrafico, io: TraficoIO = {}): Promise<ParteTraficoRespuesta> {
-  const { text, consultado } = await download(fuente, io)
-  // La caducidad se recalcula en cada lectura, también con XML en caché:
-  // un parte viejo nunca vuelve a presentarse como actual.
-  const parte = normalizaDatex(text, fuente, io.now ?? Date.now())
-  if (!parte) return fail()
+  const now = io.now ?? Date.now()
+  // Se cachea el parte ya normalizado, no el XML: parsear 6 MB en cada
+  // petición agota el presupuesto de CPU del Worker (error 1102 en
+  // producción el 2026-12-16). La caducidad se recalcula al servir, también
+  // desde caché: un parte viejo nunca vuelve a presentarse como actual.
+  const key = 'https://webapp-3ft.pages.dev/__cache/trafico-datex/v2/' + fuente
+  let parte: ParteTrafico | null = null
+  let consultado = ''
+  if (io.cache) {
+    try {
+      const cached = await io.cache.match(key)
+      if (cached) {
+        const checked = Date.parse(cached.headers.get('X-EU-Consultado') || '')
+        if (Number.isFinite(checked) && checked <= now && now - checked < CACHE_MS) {
+          parte = JSON.parse(await readText(cached, 4 * 1024 * 1024)) as ParteTrafico
+          consultado = new Date(checked).toISOString()
+        } else cancel(cached.body)
+      }
+    } catch { parte = null }
+  }
+  if (!parte) {
+    const descarga = await download(fuente, io)
+    consultado = descarga.consultado
+    parte = normalizaDatex(descarga.text, fuente, now)
+    if (!parte) return fail()
+    if (io.cache) try {
+      await io.cache.put(key, new Response(JSON.stringify(parte), { headers: { 'Cache-Control': 'public, max-age=180', 'X-EU-Consultado': consultado, 'Content-Type': 'application/json; charset=utf-8' } }))
+    } catch {}
+  }
+  if (parte.estado === 'actual' && now >= Date.parse(parte.caduca)) {
+    parte = { ...parte, estado: 'sin_actualizar', total: 0, conCoordenadas: 0, sinCoordenadas: 0, items: [] }
+  }
   const meta = META[fuente]
   return {
     schema: 1,

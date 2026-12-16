@@ -154,6 +154,18 @@ describe('tráfico DATEX II (DGT red estatal y DT-GV País Vasco)', () => {
     expect(parte.warnings.join(' ')).toContain('sin pin en el mapa')
   })
 
+  it('reintenta una vez ante un error esporádico de la fuente', async () => {
+    let intentos = 0
+    const parte = await cargaTraficoDatex('dt-gv', {
+      now: AHORA,
+      fetch: async () => ++intentos === 1
+        ? new Response('no', { status: 503 })
+        : new Response(XML_GV, { headers: { 'Content-Type': 'application/xml' } }),
+    })
+    expect(intentos).toBe(2)
+    expect(parte.estado).toBe('actual')
+  })
+
   it('falla si la fuente no responde o redirige fuera del dominio oficial', async () => {
     await expect(cargaTraficoDatex('dgt', { now: AHORA, fetch: async () => new Response('no', { status: 503 }) })).rejects.toThrow()
     await expect(cargaTraficoDatex('dgt', {

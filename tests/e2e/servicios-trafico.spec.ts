@@ -6,7 +6,7 @@ import AxeBuilder from '@axe-core/playwright'
 const NOW = Date.parse('2026-11-21T10:00:00Z')
 const iso = (n = NOW) => new Date(n).toISOString()
 const town = { ine: '08019', nombre: 'Barcelona', provinciaNombre: 'Barcelona', lat: 41.3851, lng: 2.1734, servicios: [] }
-const trafficName = 'Tráfico en Cataluña · incidencias publicadas'
+const trafficName = 'Tráfico · incidencias publicadas (DGT, Gobierno Vasco y SCT)'
 const cameraName = 'Cámaras de tráfico · Cataluña'
 const incident = { id: 'sct-99001', nombre: 'Incidencia de prueba', descripcion: 'Obras publicadas por la fuente · <img src=x onerror=alert(1)>', fechaIncidencia: '2026-11-02T06:46:13Z', estado: 'publicada', lat: town.lat, lon: town.lng, carretera: 'B-20', sentido: 'Ambdós sentits' }
 const camera = { id: 'camara-sct-test001', nombre: 'Cámara de prueba B-20', carretera: 'B-20', municipio: 'Barcelona', pk: '1', lat: town.lat + .0005, lon: town.lng, ubicacion: 'publicada', urlCamara: 'https://mct.gencat.cat/mct2bo/RenderService?sctidcam=test001.gif', fuenteImagen: 'SCT', horaImagen: null }
@@ -40,6 +40,10 @@ async function fixture(page: Page, context: BrowserContext): Promise<State> {
       state.trafficRequests++
       if (state.trafficWait) await state.trafficWait
       return state.trafficFail ? route.fulfill({ status: 503, json: { error: 'Caída SCT simulada' } }) : route.fulfill({ json: trafficData(state) })
+    }
+    if (path === '/api/trafico/dgt' || path === '/api/trafico/pais-vasco') {
+      const fuente = path.endsWith('/dgt') ? 'dgt' : 'dt-gv'
+      return route.fulfill({ json: { schema: 1, fuente, consultado: iso(state.now), evaluadoEn: iso(state.now), fechaDatos: iso(), caduca: iso(NOW + (fuente === 'dgt' ? 600000 : 1500000)), estado: 'actual', total: 0, conCoordenadas: 0, sinCoordenadas: 0, items: [], warnings: [] } })
     }
     if (path === '/api/camaras/cataluna') {
       state.cameraRequests++
@@ -77,7 +81,7 @@ test.beforeEach(async ({ page }, info) => {
 for (const width of [1280, 390]) test('capas oficiales legibles y accesibles a ' + width + ', con filtros diferenciados y sin descarga de imágenes', async ({ page, context }, info) => {
   await page.setViewportSize({ width, height: 900 })
   const state = await fixture(page, context)
-  await open(page, 'trafico-cataluna,camaras-cataluna')
+  await open(page, 'trafico,camaras-cataluna')
   const traffic = item(page, incident.id), cam = item(page, camera.id)
   await expect(traffic).toContainText('2 nov 2026')
   await expect(traffic).toContainText('Sigue incluida en el parte publicado por la fuente')
@@ -86,7 +90,7 @@ for (const width of [1280, 390]) test('capas oficiales legibles y accesibles a '
   await expect(traffic.getByRole('link', { name: /Google Maps|Apple Maps|Waze|Cómo llegar/ })).toHaveCount(0)
   await expect(traffic.getByRole('link', { name: 'Parte completo y fuente oficial' })).toHaveAttribute('href', '/trafico/cataluna')
   await expect(item(page, 'sct-99002')).toHaveCount(0)
-  await expect(page.locator('#sv-source')).toContainText('1 incidencias del parte no tienen coordenadas contrastadas')
+  await expect(page.locator('#sv-source')).toContainText('1 no traen coordenadas y se conservan en el listado completo, sin pin')
   await expect(cam).toContainText('Hora de imagen sin publicar')
   await expect(cam).toContainText('No se confirma vídeo ni imagen en directo')
   await expect(cam.locator('img,video,iframe')).toHaveCount(0)
@@ -137,14 +141,14 @@ test('al caducar el parte SCT retira incidencia, pin y popup sin decir que la ca
   await expect(page.locator('#map .sv-pin-traffic')).toHaveCount(0)
   await expect(popup(page)).toHaveCount(0)
   await expect(page.locator('#sv-source')).toContainText('No hay un parte reciente comprobable')
-  await expect(page.locator('#sv-source')).toContainText('Esto no significa que las carreteras estén despejadas')
+  await expect(page.locator('#sv-source')).toContainText('Esto no significa que sus carreteras estén despejadas')
   await page.screenshot({ path: info.outputPath('trafico-caducado.png') })
   clean(state)
 })
 
 test('un fallo de red retira las incidencias previas de la lista y del mapa', async ({ page, context }) => {
   const state = await fixture(page, context)
-  await open(page, 'trafico-cataluna')
+  await open(page, 'trafico')
   await expect(item(page, incident.id)).toHaveCount(1)
   await item(page, incident.id).getByRole('button', { name: 'Ver el punto publicado' }).click()
   await expect(popup(page)).toContainText(incident.nombre)
@@ -155,7 +159,7 @@ test('un fallo de red retira las incidencias previas de la lista y del mapa', as
   await expect(item(page, incident.id)).toHaveCount(0)
   await expect(page.locator('#map .sv-pin-traffic')).toHaveCount(0)
   await expect(popup(page)).toHaveCount(0)
-  await expect(page.locator('#sv-source')).toContainText('Esto no significa que las carreteras estén despejadas')
+  await expect(page.locator('#sv-source')).toContainText('Esto no significa que sus carreteras estén despejadas')
   clean(state)
 })
 
@@ -165,7 +169,7 @@ for (const oldLayer of ['trafico', 'camaras'] as const) test('la respuesta tard�
   const gate = new Promise<void>(resolve => { release = resolve })
   if (oldLayer === 'trafico') state.trafficWait = gate; else state.cameraWait = gate
   try {
-    await open(page, oldLayer === 'trafico' ? 'trafico-cataluna' : 'camaras-cataluna')
+    await open(page, oldLayer === 'trafico' ? 'trafico' : 'camaras-cataluna')
     await expect.poll(() => oldLayer === 'trafico' ? state.trafficRequests : state.cameraRequests).toBeGreaterThan(0)
     await choose(page, oldLayer === 'trafico' ? cameraName : trafficName)
     await expect(item(page, oldLayer === 'trafico' ? camera.id : incident.id)).toHaveCount(1)
@@ -174,7 +178,7 @@ for (const oldLayer of ['trafico', 'camaras'] as const) test('la respuesta tard�
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
     await expect(item(page, oldLayer === 'trafico' ? incident.id : camera.id)).toHaveCount(0)
     await expect(page.locator('.sv-card')).toHaveCount(1)
-    expect(new URL(page.url()).searchParams.get('categorias')).toBe(oldLayer === 'trafico' ? 'camaras-cataluna' : 'trafico-cataluna')
+    expect(new URL(page.url()).searchParams.get('categorias')).toBe(oldLayer === 'trafico' ? 'camaras-cataluna' : 'trafico')
     if (oldLayer === 'trafico') await expect(page.locator('#map .sv-pin-traffic')).toHaveCount(0)
     await expect(popup(page)).toHaveCount(0)
   } finally { release() }

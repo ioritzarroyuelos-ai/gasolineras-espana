@@ -18,6 +18,16 @@ async function fixture(page: Page, options: { stale?: boolean; fail?: boolean } 
     if (u.pathname === '/api/servicios') return route.fulfill({ json: { items: [], siguientePagina: null } })
     if (u.pathname === '/api/localidad/' + town.ine) return route.fulfill({ json: town })
     if (u.pathname === '/api/localidades') return route.fulfill({ json: [] })
+    if (u.pathname === '/api/servicios/publicos/salud-oficial') {
+      const zone = u.searchParams.get('zona'), active = zone === '521-705'
+      const item = { id: 'salud-ap-1328000001', nombre: 'CENTRO SALUD EJEMPLO', categoria: 'centros-salud', lat: town.lat, lon: town.lng,
+        municipio: 'Madrid', direccion: 'CALLE EJEMPLO, 1', cp: '28001', web: null, horarioTexto: null, fechaFicha: null,
+        accesibilidad: 'desconocido', accesibilidadTexto: null, aguaPotable: null, lavabos: null, climatizacion: null, descanso: null,
+        tipo: 'CENTRO SALUD', telefono: '910000001', codigo: '1328000001', provincia: 'Madrid', precisionUbicacion: 'portal' }
+      return route.fulfill({ json: { schema: 1, proveedor: 'servicios-publicos', fuenteId: 'salud-oficial', nombre: 'Centros de salud y urgencias', totalDirectorio: 15100, conCoordenadas: 6000, sinCoordenadas: 9100,
+        consultado: new Date().toISOString(), fechaDatos: '2025-12-31T00:00:00.000Z', desactualizado: false, estado: 'actual', avisos: [], zona: zone, pagina: 0,
+        total: active ? 1 : 0, items: active ? [item] : [], siguientePagina: null } })
+    }
     if (u.pathname === '/api/servicios/publicos/' + id) {
       state.requests.push(u); for (const key of u.searchParams.keys()) if (!['zona', 'pagina'].includes(key)) state.forbidden.push(key)
       if (state.gate) await state.gate
@@ -82,4 +92,23 @@ test('una respuesta tardía no repone una capa oficial que se ha quitado', async
     await expect(page.locator('.sv-card')).toHaveCount(0); expect(new URL(page.url()).searchParams.get('categorias')).toBe('banos')
     expect(state.errors).toEqual([])
   } finally { release() }
+})
+
+test('centros de salud oficiales en Lo esencial, con teléfono y aviso de catálogo anual', async ({ page }, info) => {
+  test.skip(info.config.metadata.live === true, 'Catálogo controlado.')
+  await page.setViewportSize({ width: 390, height: 900 }); const state = await fixture(page)
+  await page.goto('/cerca?municipio=28079&categorias=salud-oficial')
+  if (page.viewportSize()!.width < 1024) await page.locator('#btn-sheet-toggle').click()
+  const card = page.locator('.sv-card[data-servicio="salud-ap-1328000001"]')
+  await expect(card).toBeVisible()
+  await expect(card).toContainText('CENTRO SALUD')
+  await expect(card).toContainText('Teléfono publicado: 910000001')
+  await expect(card.getByRole('link', { name: 'Llamar' })).toHaveAttribute('href', 'tel:910000001')
+  await expect(card).toContainText('no confirma apertura ahora')
+  await expect(card).toContainText('precisión de portal')
+  await expect(page.locator('#sv-source')).toContainText('Catálogo anual del Ministerio de Sanidad')
+  await expect(page.locator('#sv-source').getByRole('link', { name: /Listado completo/ })).toHaveAttribute('href', '/servicios/salud-oficial')
+  await expect(page.locator('details[data-grupo="esencial"] input[value="salud-oficial"]')).toBeChecked()
+  expect(new URL(page.url()).searchParams.get('municipio')).toBe('28079')
+  expect(state.errors).toEqual([]); expect(state.forbidden).toEqual([])
 })

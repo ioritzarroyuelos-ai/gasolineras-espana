@@ -28,7 +28,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
   const safeWeb = value => { try { const u = new URL(value); return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch { return null; } };
   const date = value => Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeZone: 'Europe/Madrid' }).format(new Date(value)) : 'sin fecha confirmada';
   const fold = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const glyphs = { banos: 'WC', 'agua-potable': '≈', aparcamientos: 'P', farmacias: '+', 'farmacias-guardia': '+', hospitales: '+', supermercados: 'S', cajeros: '€', parques: '♧', bibliotecas: 'L', playas: '≈', trenes: 'T', autobuses: 'B', metro: 'M', 'parques-infantiles': '☆', 'camaras-cataluna': 'C', 'calidad-aire': 'A', 'trafico': '!' };
+  const glyphs = { banos: 'WC', 'agua-potable': '≈', aparcamientos: 'P', farmacias: '+', 'farmacias-guardia': '+', hospitales: '+', supermercados: 'S', cajeros: '€', parques: '♧', bibliotecas: 'L', playas: '≈', trenes: 'T', autobuses: 'B', metro: 'M', 'parques-infantiles': '☆', 'camaras-cataluna': 'C', 'calidad-aire': 'A', 'trafico': '!', 'salud-oficial': '+' };
   const url = new URL(location.href);
   let categories = [], selected = new Set(), records = new Map(), nextPages = new Map(), source = null, itvSource = null, availableZones = [];
   let origin = null, originLabel = 'desde el centro del mapa', town = '', favoritesOnly = url.searchParams.get('favoritos') === '1';
@@ -53,7 +53,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
   const METRO_CATEGORY = { id: 'metro-bilbao', nombre: 'Metro Bilbao · próximas llegadas', grupo: 'transporte', grupoNombre: 'Transporte público', disponibilidad: true };
   const CHARGING_CATEGORY = { id: CARGADORES_CATEGORIA, nombre: 'Cargadores eléctricos · registro oficial', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
   const AIRE_CATEGORY = { id: AIRE_CATEGORIA, nombre: 'Calidad del aire · índice oficial ICA', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
-  const PUBLIC_CATEGORIES = SERVICIOS_PUBLICOS_FUENTES.map(f => ({ id: f.id, nombre: f.nombre + ' · catálogo oficial', grupo: f.id === 'refugios-cataluna' ? 'salud' : 'publicos', grupoNombre: f.id === 'refugios-cataluna' ? 'Salud' : 'Servicios públicos', disponibilidad: true }));
+  const PUBLIC_CATEGORIES = SERVICIOS_PUBLICOS_FUENTES.map(f => ({ id: f.id, nombre: f.nombre + ' · catálogo oficial', grupo: ['refugios-cataluna', 'salud-oficial'].includes(f.id) ? 'salud' : 'publicos', grupoNombre: f.id === 'salud-oficial' ? 'Lo esencial' : f.id === 'refugios-cataluna' ? 'Salud' : 'Servicios públicos', disponibilidad: true }));
   const PUBLIC_IDS = new Set(PUBLIC_CATEGORIES.map(c => c.id));
   const PARKING_CATEGORIES = APARCAMIENTOS_MAPA.map(f => ({ id: f.id, nombre: f.nombre, grupo: 'movilidad', grupoNombre: 'Movilidad', disponibilidad: true }));
   const availability = crearAvisosDisponibilidad({ changed: () => render() });
@@ -179,7 +179,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
         if (data.desactualizado || Date.now() - Date.parse(data.consultado) >= 30 * 3600000) box.append(el('p', 'Directorio pendiente de renovar. Se conserva una copia anterior con su fecha original.', 'sv-warning'));
       }
       if (publicErrors.has(definition.id)) box.append(el('p', 'No se han podido comprobar todas las fichas de esta zona. Consulta el listado y la fuente oficial.', 'sv-warning'));
-      box.append(el('p', definition.id === 'refugios-cataluna' ? 'Este catálogo no confirma que un refugio esté activado ni abierto ahora.' : 'El catálogo no informa de plazas libres ni confirma apertura en este momento.'));
+      box.append(el('p', definition.id === 'refugios-cataluna' ? 'Este catálogo no confirma que un refugio esté activado ni abierto ahora.' : definition.id === 'salud-oficial' ? 'Catálogo anual del Ministerio de Sanidad (2026, actualizado a 31 de diciembre de 2025): no confirma que un centro esté abierto ahora ni su horario de hoy. Los puntos se geocodifican desde la dirección oficial con su precisión; sin punto fiable, la ficha queda en el listado. En una emergencia, llama al 112.' : 'El catálogo no informa de plazas libres ni confirma apertura en este momento.'));
       box.append(el('p', 'Los filtros de horario y gratuidad no se aplican a este catálogo. Accesible sólo incluye fichas que lo indican expresamente.'));
       box.append(link('Consultar fuente oficial', definition.fuenteUrl), link('Condiciones de reutilización', definition.licenciaUrl));
     }
@@ -200,7 +200,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
   // Grupos del mapa único: los servicios futuros entran en su grupo sin
   // añadir checks sueltos. El orden es el de la lista.
   const GRUPOS_MAPA = [
-    ['esencial', 'Lo esencial', ['cargadores-electricos', 'calidad-aire', 'farmacias-guardia', 'farmacias', 'urgencias', 'hospitales', 'centros-salud', 'desfibriladores', 'aparcamientos', 'banos', 'agua-potable', 'trafico', 'camaras-cataluna']],
+    ['esencial', 'Lo esencial', ['cargadores-electricos', 'calidad-aire', 'farmacias-guardia', 'farmacias', 'salud-oficial', 'urgencias', 'hospitales', 'centros-salud', 'desfibriladores', 'aparcamientos', 'banos', 'agua-potable', 'trafico', 'camaras-cataluna']],
     ['coche-bici', 'Coche y bici', ['itv', 'aparcabicis', 'bicicletas-publicas', 'bicis-zaragoza', 'reparacion-bicicletas', 'autocaravanas', 'talleres', 'neumaticos', 'lavaderos', 'areas-descanso', 'asistencia-carretera', 'butano', 'peajes']],
     ['barrio', 'Barrio y familia', ['parques-infantiles', 'parques-perros', 'parques', 'mercados', 'supermercados', 'bibliotecas', 'centros-culturales', 'reciclaje', 'reciclaje-pilas', 'reciclaje-aceite', 'donacion-ropa', 'puntos-limpios', 'cajeros', 'ascensores', 'veterinarios', 'donacion-sangre']],
     ['deporte', 'Deporte y aire libre', ['polideportivos', 'piscinas', 'playas', 'campings']],
@@ -244,7 +244,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
         if (input.checked && category.id === 'bicis-zaragoza') chooseTown('50297');
         if (input.checked && category.id === METRO_CATEGORY.id) chooseTown('48020');
         if (input.checked && fuenteAparcamiento(category.id)) chooseTown(fuenteAparcamiento(category.id).municipio);
-        if (input.checked && PUBLIC_IDS.has(category.id)) chooseTown(category.id === 'refugios-cataluna' ? '08019' : '28079');
+        if (input.checked && PUBLIC_IDS.has(category.id) && category.id !== 'salud-oficial') chooseTown(category.id === 'refugios-cataluna' ? '08019' : '28079');
         if (input.checked && category.id === 'camaras-cataluna') showCataluna();
         remember();
       });
@@ -578,7 +578,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
     const box = $('sv-suggestions'); box.replaceChildren(); if (text.length < 2) return;
     const foundCategories = categories.filter(c => (c.total > 0 || c.disponibilidad) && fold(c.nombre).includes(fold(text))).slice(0, 6);
     for (const category of foundCategories) {
-      const row = el('li'); row.append(button('Servicio: ' + category.nombre, () => { navigation++; selected = new Set([category.id]); favoritesOnly = false; focusedId = ''; box.replaceChildren(); renderCategories(); updateUrl(); saveCategories(); if (category.id === 'bicis-zaragoza') chooseTown('50297'); else if (category.id === METRO_CATEGORY.id) chooseTown('48020'); else if (fuenteAparcamiento(category.id)) chooseTown(fuenteAparcamiento(category.id).municipio); else if (PUBLIC_IDS.has(category.id)) chooseTown(category.id === 'refugios-cataluna' ? '08019' : '28079'); else load(true); })); box.append(row);
+      const row = el('li'); row.append(button('Servicio: ' + category.nombre, () => { navigation++; selected = new Set([category.id]); favoritesOnly = false; focusedId = ''; box.replaceChildren(); renderCategories(); updateUrl(); saveCategories(); if (category.id === 'bicis-zaragoza') chooseTown('50297'); else if (category.id === METRO_CATEGORY.id) chooseTown('48020'); else if (fuenteAparcamiento(category.id)) chooseTown(fuenteAparcamiento(category.id).municipio); else if (PUBLIC_IDS.has(category.id) && category.id !== 'salud-oficial') chooseTown(category.id === 'refugios-cataluna' ? '08019' : '28079'); else load(true); })); box.append(row);
     }
     try {
       const towns = await json('/api/localidades?q=' + encodeURIComponent(text), pending.signal);
@@ -802,14 +802,17 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
     if (features.length) card.append(el('p', features.join(' · ')));
     card.append(el('p', poi.accesibilidadTexto ? 'Accesibilidad publicada: ' + poi.accesibilidadTexto : 'Accesibilidad sin información publicada.', 'sv-meta'));
     if (poi.horarioTexto) { const more = el('details'); more.append(el('summary', 'Horario publicado y excepciones'), el('p', poi.horarioTexto)); card.append(more); }
-    else card.append(el('p', 'Horario sin confirmar. Consulta las condiciones del equipamiento.', 'sv-meta'));
+    else card.append(el('p', poi.fuenteId === 'salud-oficial' ? 'Horario no incluido en el catálogo. Confirma el horario con el centro.' : 'Horario sin confirmar. Consulta las condiciones del equipamiento.', 'sv-meta'));
     if (poi.fechaFicha) card.append(el('p', 'Fecha literal de la ficha: ' + poi.fechaFicha.replace('T', ' · ') + ' (zona horaria no publicada).', 'sv-meta'));
     else card.append(el('p', 'La fuente no publica una fecha individual de esta ficha.', 'sv-meta'));
-    card.append(el('p', poi.fuenteId === 'refugios-cataluna' ? 'El catálogo no confirma que esté activado como refugio ni abierto ahora.' : 'No se comprueban plazas libres ni apertura en este momento.', 'sv-warning'));
+    card.append(el('p', poi.fuenteId === 'refugios-cataluna' ? 'El catálogo no confirma que esté activado como refugio ni abierto ahora.' : poi.fuenteId === 'salud-oficial' ? 'Catálogo anual del Ministerio de Sanidad (2026): no confirma apertura ahora. Emergencias: 112.' : 'No se comprueban plazas libres ni apertura en este momento.', 'sv-warning'));
+    if (poi.fuenteId === 'salud-oficial' && poi.precisionUbicacion) card.append(el('p', 'Punto geocodificado desde la dirección oficial (' + (poi.precisionUbicacion === 'portal' ? 'precisión de portal' : 'precisión de calle') + '), no publicado por el Ministerio.', 'sv-meta'));
+    if (poi.telefono) card.append(el('p', 'Teléfono publicado: ' + poi.telefono));
     const data = publicSources.get(poi.fuenteId);
     if (data?.desactualizado || Date.now() - Date.parse(data?.consultado) >= 30 * 3600000) card.append(el('p', 'Copia anterior: confirma la información en la fuente.', 'sv-warning'));
     const actions = el('div', null, 'sv-actions'), directions = enlacesServicio(poi);
     if (directions) actions.append(link('Google Maps', directions.google), link('Apple Maps', directions.apple), link('Waze', directions.waze));
+    if (/^\+?\d{6,15}$/.test(poi.telefono || '')) actions.append(link('Llamar', 'tel:' + poi.telefono));
     if (safeWeb(poi.web)) actions.append(link('Consultar el equipamiento', poi.web));
     actions.append(link('Listado completo y fuente', '/servicios/' + poi.fuenteId));
     if (poi.guardable && coords(poi)) actions.append(favoriteButton(poi));
@@ -1221,7 +1224,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
       else if (selected.size === 1 && selected.has('bicis-zaragoza')) await chooseTown('50297');
       else if (selected.size === 1 && selected.has(METRO_CATEGORY.id)) await chooseTown('48020');
       else if (selected.size === 1 && fuenteAparcamiento(chosen()[0])) await chooseTown(fuenteAparcamiento(chosen()[0]).municipio);
-      else if (selected.size === 1 && chosen().some(id => PUBLIC_IDS.has(id))) await chooseTown(selected.has('refugios-cataluna') ? '08019' : '28079');
+      else if (selected.size === 1 && chosen().some(id => PUBLIC_IDS.has(id) && id !== 'salud-oficial')) await chooseTown(selected.has('refugios-cataluna') ? '08019' : '28079');
       else if (selected.size && chosen().every(id => id === 'camaras-cataluna')) showCataluna();
       else load();
     }

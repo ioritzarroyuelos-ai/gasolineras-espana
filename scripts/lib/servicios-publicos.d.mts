@@ -42,5 +42,6 @@ export function validaFuentePublica(data: unknown, now?: number): FuentePublica
 export function validaIndicePublicos(data: unknown, now?: number): IndicePublicos
 export function validaManifestPublicos(data: unknown, now?: number): ManifestPublicos
 export function validaBusquedaPublicos(data: unknown, manifest: ManifestPublicos): FilaBusquedaPublica[]
+export function textoFichaBusquedaPublica(ficha: Pick<ServicioPublico, 'nombre' | 'municipio' | 'tipo'>): string
 export function normalizaBusquedaPublica(value: string): string
 export function leeJsonPublico(raw: string): unknown

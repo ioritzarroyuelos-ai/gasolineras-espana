@@ -351,6 +351,9 @@ export function validaBusquedaPublicos(data, manifest) {
   }
   return data
 }
+export function textoFichaBusquedaPublica(ficha) {
+  return normalizaBusquedaPublica([ficha.nombre, ficha.municipio, ficha.tipo].filter(Boolean).join(' '))
+}
 export function normalizaBusquedaPublica(value) {
   if (typeof value !== 'string') fail()
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()

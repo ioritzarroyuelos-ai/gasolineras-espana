@@ -3,7 +3,7 @@ import { readFile, mkdir, writeFile, rename, rm, readdir, lstat, realpath } from
 import { dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
-import { SERVICIOS_PUBLICOS_FUENTES, normalizaRefugios, normalizaSalasMadrid, normalizaSalud, SALUD_CATALOGO_FECHA, SALUD_PRIMARIA_CSV, SALUD_URGENCIAS_CSV, coordenadasPublicas, validaFuentePublica, validaIndicePublicos, validaManifestPublicos, validaBusquedaPublicos, validaIdentidadesPublicas, normalizaBusquedaPublica, leeJsonPublico,
+import { SERVICIOS_PUBLICOS_FUENTES, normalizaRefugios, normalizaSalasMadrid, normalizaSalud, SALUD_CATALOGO_FECHA, SALUD_PRIMARIA_CSV, SALUD_URGENCIAS_CSV, coordenadasPublicas, validaFuentePublica, validaIndicePublicos, validaManifestPublicos, validaBusquedaPublicos, validaIdentidadesPublicas, textoFichaBusquedaPublica, leeJsonPublico,
   SERVICIOS_PUBLICOS_LISTA_FILAS, SERVICIOS_PUBLICOS_MAPA_FILAS, SERVICIOS_PUBLICOS_MAX_SHARD_BYTES, SERVICIOS_PUBLICOS_MAX_BUSQUEDA_BYTES, SERVICIOS_PUBLICOS_MAX_MANIFEST_BYTES, SERVICIOS_PUBLICOS_IDENTIDADES_FILAS, SERVICIOS_PUBLICOS_MAX_IDENTIDADES_BYTES } from './lib/servicios-publicos.mjs'
 import { servicioTileId } from './lib/servicios.mjs'
 
@@ -202,7 +202,7 @@ export function particionaFuentePublica(data, now = Date.now()) {
   function add(archivo, raw, total) { artifacts.push({ archivo, raw }); return { archivo, total, ...integrity(raw) } }
   pages(sorted, SERVICIOS_PUBLICOS_LISTA_FILAS).forEach((page, i) => {
     lists.push(add(`listas/${i}.json`, page.raw, page.rows.length))
-    page.rows.forEach((p, position) => { search.push(normalizaBusquedaPublica(p.nombre + ' ' + p.municipio + ' ' + (p.tipo || ''))); references.push([p.id, i, position]) })
+    page.rows.forEach((p, position) => { search.push(textoFichaBusquedaPublica(p)); references.push([p.id, i, position]) })
   })
   references.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
   for (let start = 0; start < references.length; start += SERVICIOS_PUBLICOS_IDENTIDADES_FILAS) {

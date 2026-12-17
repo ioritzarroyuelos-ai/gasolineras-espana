@@ -138,6 +138,12 @@ describe('API y páginas comprensibles sin JavaScript', () => {
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;'); expect(html).toContain('no se publican plazas libres')
     expect(res.headers.get('Content-Security-Policy')).toContain("script-src 'self'")
   })
+  it('busca por tipo en un listado cuya fila incluye un tipo oficial', async () => {
+    const b = bundle(Array.from({ length: 30 }, (_, i) => point(i, i === 0 ? { tipo: 'Sala de lectura' } : {})))
+    const res = await b.request('/servicios/' + source.id + '?q=lectura')
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain('Sala 0000')
+  })
   it('el error da503 y fuente oficial, sin afirmar que no hay equipamientos', async () => {
     const b = bundle(); b.files.delete('index.json')
     const r = await b.request('/servicios/' + source.id), html = await r.text()

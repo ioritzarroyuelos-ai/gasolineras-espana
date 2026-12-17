@@ -1,7 +1,7 @@
 import { APP_VERSION } from './version'
 import { zonaValida } from './servicios'
 import { servicioTileBbox } from '../../scripts/lib/servicios.mjs'
-import { SERVICIOS_PUBLICOS_FUENTES, SERVICIOS_PUBLICOS_MAX_MANIFEST_BYTES, SERVICIOS_PUBLICOS_MAX_SHARD_BYTES, SERVICIOS_PUBLICOS_MAX_BUSQUEDA_BYTES, validaManifestPublicos, validaBusquedaPublicos, normalizaBusquedaPublica, validaIndicePublicos, validaServicioPublico, type ManifestPublicos, type DescriptorPublico, type FuentePublicaId, type IndicePublicos, type ServicioPublico } from '../../scripts/lib/servicios-publicos.mjs'
+import { SERVICIOS_PUBLICOS_FUENTES, SERVICIOS_PUBLICOS_MAX_MANIFEST_BYTES, SERVICIOS_PUBLICOS_MAX_SHARD_BYTES, SERVICIOS_PUBLICOS_MAX_BUSQUEDA_BYTES, validaManifestPublicos, validaBusquedaPublicos, normalizaBusquedaPublica, textoFichaBusquedaPublica, validaIndicePublicos, validaServicioPublico, type ManifestPublicos, type DescriptorPublico, type FuentePublicaId, type IndicePublicos, type ServicioPublico } from '../../scripts/lib/servicios-publicos.mjs'
 import { identidadPublicaValida, validaIdentidadesPublicas, SERVICIOS_PUBLICOS_MAX_IDENTIDADES_BYTES } from '../../scripts/lib/servicios-publicos.mjs'
 
 export type PublicosAssets = { fetch: (request: Request) => Promise<Response> }
@@ -123,7 +123,9 @@ async function seleccionaPublicos(assets: PublicosAssets, data: ManifestPublicos
     const groups = gruposBusqueda(matches), selected = groups[query.pagina] || []
     const pages = new Map(await Promise.all([...new Set(selected.map(row => row.pagina))].map(async page => [page, await cargaFilas(assets, data, data.listas[page], now)] as const)))
     items = validaFilas(selected.map(row => pages.get(row.pagina)?.[row.posicion]), data, null, now)
-    if (items.some((p, i) => normalizaBusquedaPublica(p.nombre + ' ' + p.municipio) !== selected[i].texto)) return fail()
+    // Una copia anterior puede no indexar el tipo. En ambos formatos, el texto debe corresponder a la ficha.
+    if (items.some((p, i) => textoFichaBusquedaPublica(p) !== selected[i].texto
+      && normalizaBusquedaPublica(p.nombre + ' ' + p.municipio) !== selected[i].texto)) return fail()
     total = matches.length; totalPaginas = groups.length
   } else {
     const descriptors = query.zona ? data.mapa[query.zona] || [] : data.listas

@@ -5,7 +5,7 @@ import { build } from 'esbuild'
 let script = ''
 const id = 'salas-estudio-madrid', town = { ine: '28079', nombre: 'Madrid', provinciaNombre: 'Madrid', lat: 40.4168, lng: -3.7038, servicios: [] }
 test.beforeAll(async () => { script = (await build({ entryPoints: ['src/client/servicios.js'], bundle: true, write: false, format: 'iife', target: 'es2020' })).outputFiles[0].text })
-async function fixture(page: Page, options: { stale?: boolean; fail?: boolean } = {}) {
+async function fixture(page: Page, options: { stale?: boolean; fail?: boolean; noHealthPins?: boolean } = {}) {
   const state = { requests: [] as URL[], forbidden: [] as string[], errors: [] as string[], gate: null as Promise<void> | null }
   page.on('pageerror', e => state.errors.push(e.message))
   await page.route('**/static/servicios.js?*', route => route.fulfill({ contentType: 'text/javascript', body: script }))
@@ -19,7 +19,7 @@ async function fixture(page: Page, options: { stale?: boolean; fail?: boolean } 
     if (u.pathname === '/api/localidad/' + town.ine) return route.fulfill({ json: town })
     if (u.pathname === '/api/localidades') return route.fulfill({ json: [] })
     if (u.pathname === '/api/servicios/publicos/salud-oficial') {
-      const zone = u.searchParams.get('zona'), active = zone === '521-705'
+      const zone = u.searchParams.get('zona'), active = zone === '521-705' && !options.noHealthPins
       const item = { id: 'salud-ap-1328000001', nombre: 'CENTRO SALUD EJEMPLO', categoria: 'centros-salud', lat: town.lat, lon: town.lng,
         municipio: 'Madrid', direccion: 'CALLE EJEMPLO, 1', cp: '28001', web: null, horarioTexto: null, fechaFicha: null,
         accesibilidad: 'desconocido', accesibilidadTexto: null, aguaPotable: null, lavabos: null, climatizacion: null, descanso: null,
@@ -111,4 +111,14 @@ test('centros de salud oficiales en Lo esencial, con teléfono y aviso de catál
   await expect(page.locator('details[data-grupo="esencial"] input[value="salud-oficial"]')).toBeChecked()
   expect(new URL(page.url()).searchParams.get('municipio')).toBe('28079')
   expect(state.errors).toEqual([]); expect(state.forbidden).toEqual([])
+})
+
+test('un mapa de salud vacío enlaza al listado del municipio a 390 px', async ({ page }, info) => {
+  test.skip(info.config.metadata.live === true, 'Catálogo controlado.')
+  await page.setViewportSize({ width: 390, height: 900 }); await fixture(page, { noHealthPins: true })
+  await page.goto('/cerca?municipio=28079&categorias=salud-oficial')
+  await page.locator('#btn-sheet-toggle').click()
+  const results = page.locator('#sv-results')
+  await expect(results).toContainText('Puede haber centros en el listado')
+  await expect(results.getByRole('link', { name: 'Ver listado de centros de salud' })).toHaveAttribute('href', '/servicios/salud-oficial?q=Madrid')
 })

@@ -3,10 +3,9 @@ import { readFile, mkdir, writeFile, rename, rm, readdir, lstat, realpath } from
 import { dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
-import { SERVICIOS_PUBLICOS_FUENTES, normalizaRefugios, normalizaSalasMadrid, normalizaSalud, SALUD_CATALOGO_FECHA, SALUD_PRIMARIA_CSV, SALUD_URGENCIAS_CSV, coordenadasPublicas, validaFuentePublica, validaIndicePublicos, validaManifestPublicos, validaBusquedaPublicos, validaIdentidadesPublicas, textoFichaBusquedaPublica, leeJsonPublico,
+import { SERVICIOS_PUBLICOS_FUENTES, normalizaRefugios, normalizaSalasMadrid, normalizaSalud, SALUD_CATALOGO_FECHA, SALUD_PRIMARIA_CSV, SALUD_URGENCIAS_CSV, coordenadasPublicas, validaFuentePublica, validaIndicePublicos, validaManifestPublicos, validaBusquedaPublicos, validaIdentidadesPublicas, normalizaBusquedaPublica, leeJsonPublico,
   SERVICIOS_PUBLICOS_LISTA_FILAS, SERVICIOS_PUBLICOS_MAPA_FILAS, SERVICIOS_PUBLICOS_MAX_SHARD_BYTES, SERVICIOS_PUBLICOS_MAX_BUSQUEDA_BYTES, SERVICIOS_PUBLICOS_MAX_MANIFEST_BYTES, SERVICIOS_PUBLICOS_IDENTIDADES_FILAS, SERVICIOS_PUBLICOS_MAX_IDENTIDADES_BYTES } from './lib/servicios-publicos.mjs'
 import { servicioTileId } from './lib/servicios.mjs'
-import { coincideDireccionSalud, preparaDireccionSalud, ubicacionesSaludEuskadi } from './lib/salud-geocodificacion.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const ERROR_PUBLICO = 'No se ha podido verificar una copia completa y consistente de esta fuente. Se conserva la última copia válida, si existe.'
@@ -104,49 +103,64 @@ export async function descargaSalasMadrid(io = {}) {
 // Ministerio: timeout amplio y una sola pasada por CSV, sin reintentos en
 // bucle. Si falla, se conserva la copia anterior como en el resto de fuentes.
 const SALUD_GEOCODE_POR_PASADA = 4000
-const SALUD_GEOCODIFICADOR_VERSION = 2
-const SALUD_EUSKADI_GEOJSON = 'https://opendata.euskadi.eus/contenidos/ds_localizaciones/centros_salud_en_euskadi/opendata/centros-salud.geojson'
+const foldGeo = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
 const claveDireccion = p => [p.id, p.direccion || p.nombre, p.cp || '', p.municipio].join('\n')
+// CartoCiudad devuelve [] si la consulta lleva código postal, provincia o el
+// «Nº» del catálogo (comprobado en producción el 2026-12-17: solo 2 pines de
+// 14.953 fichas). La forma que responde es «CALLE EJEMPLO 1, Municipio», sin
+// S/N ni paréntesis. El CP y el municipio se siguen exigiendo al candidato.
+const consultaGeo = p => p.direccion
+  .replace(/\([^)]*\)/g, ' ')
+  .replace(/\bS\s*\/\s*N\b/gi, ' ')
+  .replace(/,?\s*(?:Nº|N\.º|NUM\.?|N\.)\s*/gi, ' ')
+  .replace(/,/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim() + ', ' + p.municipio
+const numeroPortal = p => {
+  const m = String(p.direccion || '').match(/(?:Nº|N\.º|NUM\.?|N\.)\s*(\d+)/i) || String(p.direccion || '').match(/,\s*(\d+)\s*$/)
+  return m ? Number(m[1]) : null
+}
 async function geocodificaSalud(data, previous, io) {
-  const cache = new Map()
+  const cache = new Map(), sinUbicarPrevios = new Set()
   for (const p of previous?.items || []) {
     if (p.lat !== null && p.precisionUbicacion) cache.set(claveDireccion(p), { lat: p.lat, lon: p.lon, precisionUbicacion: p.precisionUbicacion })
-    else if (previous?.versionGeocodificador === SALUD_GEOCODIFICADOR_VERSION && p.precisionUbicacion === 'sin-ubicar') cache.set(claveDireccion(p), { lat: null, lon: null, precisionUbicacion: 'sin-ubicar' })
+    // «sin-ubicar» no se cachea como definitivo: una consulta mal formada
+    // marcó así miles de fichas geocodificables. Se reintenta, pero después
+    // de las nunca intentadas para que cada pasada avance.
+    else if (p.precisionUbicacion === 'sin-ubicar') sinUbicarPrevios.add(claveDireccion(p))
   }
-  let official = new Map()
-  try {
-    const { text } = await download(SALUD_EUSKADI_GEOJSON, { fetch: io.fetch, maxBytes: 1024 * 1024, timeoutMs: 12000, allowedHost: 'opendata.euskadi.eus' })
-    official = ubicacionesSaludEuskadi(data.items, JSON.parse(text))
-  } catch { /* Fuente complementaria: conserva los puntos anteriores, sin impedir la importación nacional. */ }
-  data.versionGeocodificador = SALUD_GEOCODIFICADOR_VERSION
-  const pendientes = []
+  const nuevos = [], reintentos = []
   for (const p of data.items) {
-    const hit = official.get(p.id) || cache.get(claveDireccion(p))
+    const hit = cache.get(claveDireccion(p))
     if (hit) Object.assign(p, hit)
-    else {
-      const address = preparaDireccionSalud(p)
-      if (address) pendientes.push({ p, address })
-      else p.precisionUbicacion = 'sin-ubicar'
-    }
+    // Solo se geocodifica dirección postal. Urgencias no la publica (su
+    // «dirección» es el nombre del centro) y buscar por nombre devuelve
+    // calles ajenas: quedan en el listado, sin pin inventado.
+    else if (p.direccion) (sinUbicarPrevios.has(claveDireccion(p)) ? reintentos : nuevos).push(p)
+    else p.precisionUbicacion = 'sin-ubicar'
   }
-  // Priorizar los portales con dirección completa; una ficha sin dirección queda sólo en el listado.
-  pendientes.sort((a, b) => Number(!!b.address.portal) - Number(!!a.address.portal))
+  const ordena = lista => lista.sort((a, b) => (/\d/.test(b.direccion || '')) - (/\d/.test(a.direccion || '')))
+  const pendientes = [...ordena(nuevos), ...ordena(reintentos)]
   const lote = pendientes.slice(0, io.geocodeLimit ?? SALUD_GEOCODE_POR_PASADA)
   let cursor = 0
   async function worker() {
     while (cursor < lote.length) {
-      const { p, address } = lote[cursor++]
+      const p = lote[cursor++]
+      const q = consultaGeo(p)
       try {
-        const url = 'https://www.cartociudad.es/geocoder/api/geocoder/candidates?q=' + encodeURIComponent(address.query) + '&limit=5'
+        const url = 'https://www.cartociudad.es/geocoder/api/geocoder/candidates?q=' + encodeURIComponent(q) + '&limit=5'
         const { text } = await download(url, { fetch: io.fetch, maxBytes: 512 * 1024, timeoutMs: 15000, allowedHost: 'www.cartociudad.es' })
         const candidates = JSON.parse(text)
-        if (!Array.isArray(candidates)) continue
-        const matching = candidates.filter(c => coincideDireccionSalud(p, address, c)
-          && coordenadasPublicas('salud-oficial', c.lat, c.lng))
-        const elegido = new Set(matching.map(c => c.lat.toFixed(5) + ',' + c.lng.toFixed(5))).size === 1 ? matching[0] : null
+        const elegido = Array.isArray(candidates) ? candidates.find(c => c && ['portal', 'callejero'].includes(c.type)
+          && coordenadasPublicas('salud-oficial', c.lat, c.lng)
+          && (!p.cp || !c.postalCode || c.postalCode === p.cp)
+          && (!c.muni || foldGeo(c.muni) === foldGeo(p.municipio) || (p.cp && c.postalCode === p.cp))) : null
         if (elegido) {
           p.lat = elegido.lat; p.lon = elegido.lng
-          p.precisionUbicacion = elegido.type === 'portal' && elegido.noNumber !== true ? 'portal' : 'calle'
+          // CartoCiudad devuelve el portal más cercano, no siempre el pedido:
+          // «portal» solo si el número coincide; si no, precisión de calle.
+          p.precisionUbicacion = elegido.type === 'portal' && elegido.noNumber !== true
+            && numeroPortal(p) !== null && elegido.portalNumber === numeroPortal(p) ? 'portal' : 'calle'
         } else p.precisionUbicacion = 'sin-ubicar'
       } catch { /* Sin resultado esta pasada: queda pendiente, no «sin-ubicar». */ }
     }
@@ -157,11 +171,10 @@ async function geocodificaSalud(data, previous, io) {
   const portal = data.items.filter(p => p.precisionUbicacion === 'portal').length
   const calle = data.items.filter(p => p.precisionUbicacion === 'calle').length
   const sinUbicar = data.items.filter(p => p.precisionUbicacion === 'sin-ubicar').length
-  const oficiales = data.items.filter(p => p.precisionUbicacion === 'oficial-euskadi').length
-  const porIntentar = data.items.length - portal - calle - sinUbicar - oficiales
+  const porIntentar = data.items.length - portal - calle - sinUbicar
   data.avisos.push('Ubicación en el mapa: ' + portal.toLocaleString('es-ES') + ' fichas a nivel de portal y ' + calle.toLocaleString('es-ES')
     + ' a nivel de calle, geocodificadas desde la dirección oficial; ' + sinUbicar.toLocaleString('es-ES')
-    + ' sin un punto fiable, ' + oficiales.toLocaleString('es-ES') + ' con GPS de Open Data Euskadi y ' + porIntentar.toLocaleString('es-ES') + ' aún por geocodificar. Todas están en el listado.')
+    + ' sin un punto fiable y ' + porIntentar.toLocaleString('es-ES') + ' aún por geocodificar. Todas están en el listado.')
   return validaFuentePublica(data, io.now)
 }
 export async function descargaSalud(io = {}, previous = null) {
@@ -213,7 +226,7 @@ export function particionaFuentePublica(data, now = Date.now()) {
   function add(archivo, raw, total) { artifacts.push({ archivo, raw }); return { archivo, total, ...integrity(raw) } }
   pages(sorted, SERVICIOS_PUBLICOS_LISTA_FILAS).forEach((page, i) => {
     lists.push(add(`listas/${i}.json`, page.raw, page.rows.length))
-    page.rows.forEach((p, position) => { search.push(textoFichaBusquedaPublica(p)); references.push([p.id, i, position]) })
+    page.rows.forEach((p, position) => { search.push(normalizaBusquedaPublica(p.nombre + ' ' + p.municipio + ' ' + (p.tipo || ''))); references.push([p.id, i, position]) })
   })
   references.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
   for (let start = 0; start < references.length; start += SERVICIOS_PUBLICOS_IDENTIDADES_FILAS) {

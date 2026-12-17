@@ -48,7 +48,7 @@ describe('centros de salud y urgencias del Ministerio de Sanidad', () => {
     const data = await descargaSalud({ fetch: fetcher, now, geocodeLimit: 3 })
     expect(data.conCoordenadas).toBe(3)
     expect(data.items.filter(p => p.precisionUbicacion === 'portal')).toHaveLength(3)
-    expect(data.avisos.at(-1)).toContain('precisión')
+    expect(data.avisos.at(-1)).toContain('a nivel de portal')
     expect(data.avisos.at(-1)).toContain('aún por geocodificar')
     // Segunda pasada: la caché de la copia anterior evita repetir CartoCiudad
     // para las mismas direcciones y avanza con las siguientes.

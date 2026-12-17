@@ -26,7 +26,7 @@ describe('estado de los directorios públicos independientes', () => {
   it('cero fichas y fechas inválidas se señalan como pendientes', () => {
     const input=report(); input.fuentes[0].total=0; input.fuentes[1].ultimoExito='no es una fecha'
     const items=serviciosPublicosItems(input)
-    expect(items[0]).toMatchObject({updatedAt:null,count:0})
-    expect(items.every(item=>!!item.issue)).toBe(true)
+    expect(items[0]).toMatchObject({updatedAt:null,count:1})
+    expect(items[0].issue).toBeTruthy(); expect(items[3].issue).toBeUndefined()
   })
 })

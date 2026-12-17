@@ -231,7 +231,7 @@ export async function normalizaSalud({ primariaCsv, urgenciasCsv } = {}, fechaDa
   }
   return snapshot(f, items, fechaDatos, now, [
     'Catálogo oficial anual del Ministerio de Sanidad (año 2026, actualizado a 31 de diciembre de 2025): es un directorio, no un dato en vivo. No confirma que un centro esté abierto ahora ni su horario de hoy; en una emergencia llama al 112.',
-    'El catálogo no publica coordenadas: los puntos del mapa se geocodifican desde la dirección con CartoCiudad (CC BY 4.0 SCNE) y llevan su precisión (portal o calle). Las fichas sin un punto fiable se conservan en el listado, sin pin.',
+    'El catálogo nacional no publica coordenadas. El mapa usa CartoCiudad (CC BY 4.0 SCNE) o GPS de Open Data Euskadi (Departamento de Salud) cuando se verifica la correspondencia; se indica su origen en cada ficha. Las fichas sin un punto fiable se conservan en el listado.',
     'Dirección y teléfono se muestran tal como los publica el Ministerio; parte de los centros no publica dirección postal o teléfono. El CSV de urgencias no incluye horario ni municipio: se muestra la localidad y el centro donde se ubica cada dispositivo.',
   ])
 }
@@ -268,8 +268,8 @@ export function validaServicioPublico(p, fuenteId, now = Date.now()) {
   for (const key of ['direccion', 'cp', 'horarioTexto', 'accesibilidadTexto', 'tipo']) if (p[key] !== null && (typeof p[key] !== 'string' || !p[key] || text(p[key], key === 'horarioTexto' ? 10000 : 600) !== p[key])) fail()
   for (const key of ['telefono', 'codigo', 'provincia']) if (p[key] !== undefined && p[key] !== null && (typeof p[key] !== 'string' || !p[key] || text(p[key], 120) !== p[key])) fail()
   if (p.telefono != null && !/^\+?\d{6,15}$/.test(p.telefono)) fail()
-  if (p.precisionUbicacion !== undefined && ![null, 'portal', 'calle', 'sin-ubicar'].includes(p.precisionUbicacion)) fail()
-  if ((p.precisionUbicacion === 'portal' || p.precisionUbicacion === 'calle') && p.lat === null) fail()
+  if (p.precisionUbicacion !== undefined && ![null, 'portal', 'calle', 'oficial-euskadi', 'sin-ubicar'].includes(p.precisionUbicacion)) fail()
+  if ((p.precisionUbicacion === 'portal' || p.precisionUbicacion === 'calle' || p.precisionUbicacion === 'oficial-euskadi') && p.lat === null) fail()
   if (p.precisionUbicacion === 'sin-ubicar' && p.lat !== null) fail()
   if (p.cp !== null && !/^\d{5}$/.test(p.cp) || p.web !== null && webServicio(p.web) !== p.web || !['si', 'no', 'limitado', 'desconocido'].includes(p.accesibilidad)) fail()
   if (p.fechaFicha !== null && (f.id !== 'refugios-cataluna' || localDate(p.fechaFicha, now) !== p.fechaFicha)) fail()
@@ -283,6 +283,7 @@ function validaCabecera(data, now) {
   for (const key of ['nombre', 'fuenteUrl', 'datosUrl', 'licenciaUrl', 'atribucion']) if (data[key] !== f[key]) fail()
   if (!strictIso(data.consultado) || !strictIso(data.fechaDatos) || Date.parse(data.consultado) > now + 300000 || Date.parse(data.fechaDatos) > Date.parse(data.consultado) || Date.parse(data.fechaDatos) > now || Date.parse(data.fechaDatos) < Date.UTC(2000, 0)) fail()
   if (!Number.isSafeInteger(data.total) || data.total < f.min || data.total > f.max || !Number.isInteger(data.conCoordenadas) || data.conCoordenadas < 0 || data.conCoordenadas > data.total || data.sinCoordenadas !== data.total - data.conCoordenadas) fail()
+  if (data.versionGeocodificador !== undefined && (data.id !== 'salud-oficial' || !Number.isSafeInteger(data.versionGeocodificador) || data.versionGeocodificador < 1)) fail()
   if (!Array.isArray(data.avisos) || data.avisos.length > 10 || data.avisos.some(x => typeof x !== 'string' || !x || x.length > 1000)) fail()
   return f
 }

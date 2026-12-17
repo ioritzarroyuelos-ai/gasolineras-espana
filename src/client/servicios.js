@@ -31,7 +31,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
   const glyphs = { banos: 'WC', 'agua-potable': '≈', aparcamientos: 'P', farmacias: '+', 'farmacias-guardia': '+', hospitales: '+', supermercados: 'S', cajeros: '€', parques: '♧', bibliotecas: 'L', playas: '≈', trenes: 'T', autobuses: 'B', metro: 'M', 'parques-infantiles': '☆', 'camaras-cataluna': 'C', 'calidad-aire': 'A', 'trafico': '!', 'salud-oficial': '+' };
   const url = new URL(location.href);
   let categories = [], selected = new Set(), records = new Map(), nextPages = new Map(), source = null, itvSource = null, availableZones = [];
-  let origin = null, originLabel = 'desde el centro del mapa', town = '', favoritesOnly = url.searchParams.get('favoritos') === '1';
+  let origin = null, originLabel = 'desde el centro del mapa', town = '', townName = '', favoritesOnly = url.searchParams.get('favoritos') === '1';
   let revision = 0, controller, mapTimer, searchTimer, searchController, loadKey = '', shown = 60, partial = false, loading = false, fuelMode = false;
   let servicesView = null;
   let layer = null, markerById = new Map(), focusedId = url.searchParams.get('servicio') || '', services, navigation = 0;
@@ -179,7 +179,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
         if (data.desactualizado || Date.now() - Date.parse(data.consultado) >= 30 * 3600000) box.append(el('p', 'Directorio pendiente de renovar. Se conserva una copia anterior con su fecha original.', 'sv-warning'));
       }
       if (publicErrors.has(definition.id)) box.append(el('p', 'No se han podido comprobar todas las fichas de esta zona. Consulta el listado y la fuente oficial.', 'sv-warning'));
-      box.append(el('p', definition.id === 'refugios-cataluna' ? 'Este catálogo no confirma que un refugio esté activado ni abierto ahora.' : definition.id === 'salud-oficial' ? 'Catálogo anual del Ministerio de Sanidad (2026, actualizado a 31 de diciembre de 2025): no confirma que un centro esté abierto ahora ni su horario de hoy. Los puntos se geocodifican desde la dirección oficial con su precisión; sin punto fiable, la ficha queda en el listado. En una emergencia, llama al 112.' : 'El catálogo no informa de plazas libres ni confirma apertura en este momento.'));
+      box.append(el('p', definition.id === 'refugios-cataluna' ? 'Este catálogo no confirma que un refugio esté activado ni abierto ahora.' : definition.id === 'salud-oficial' ? 'Catálogo anual del Ministerio de Sanidad (2026, actualizado a 31 de diciembre de 2025): no confirma que un centro esté abierto ahora ni su horario de hoy. Se indica el origen de cada punto comprobado; sin punto fiable, la ficha queda en el listado. En una emergencia, llama al 112.' : 'El catálogo no informa de plazas libres ni confirma apertura en este momento.'));
       box.append(el('p', 'Los filtros de horario y gratuidad no se aplican a este catálogo. Accesible sólo incluye fichas que lo indican expresamente.'));
       box.append(link('Consultar fuente oficial', definition.fuenteUrl), link('Condiciones de reutilización', definition.licenciaUrl));
     }
@@ -379,6 +379,12 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
     $('sv-more').disabled = loading;
     if (favoritesOnly) notice(items.length ? items.length + ' lugares guardados. Abre una ficha para comprobar su información actual.' : 'Todavía no tienes lugares guardados. Pulsa la estrella de una ficha para añadirla aquí.');
     else if (loadKey) notice((items.length ? items.length + ' lugares cargados dentro del mapa' : 'No hay coincidencias entre los lugares cargados') + (partial || nextPages.size ? '. La lista está incompleta: carga más o acerca el mapa.' : '. El directorio puede no recoger todos los lugares.') + (loading ? ' Cargando…' : ''));
+    if (!favoritesOnly && !loading && selected.has('salud-oficial') && publicSources.has('salud-oficial')
+      && !items.some(p => p.fuenteId === 'salud-oficial')) {
+      const consulta = town ? townName : '';
+      box.append(el('p', 'No vemos puntos del catálogo de salud en esta vista. Puede haber centros en el listado sin un punto comprobado.', 'sv-warning'),
+        link('Ver listado de centros de salud', '/servicios/salud-oficial' + (consulta ? '?q=' + encodeURIComponent(consulta) : '')));
+    }
     if (items.length > shown) box.append(el('p', 'Mostrando ' + shown + ' de ' + items.length + ' lugares cargados.', 'sv-meta'));
     if (favoriteLookupMessage?.navigation === navigation) notice(favoriteLookupMessage.text);
     const m = mapInstance();
@@ -560,7 +566,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
       const data = await townInfo(ine);
       if (currentNavigation !== navigation) return;
       if (!coords({ lat: data.lat, lon: data.lng })) throw Error('no_coordinates');
-      town = ine; favoritesOnly = false; focusedId = ''; $('sv-query').value = data.nombre; $('sv-suggestions').replaceChildren();
+      town = ine; townName = data.nombre; favoritesOnly = false; focusedId = ''; $('sv-query').value = data.nombre; $('sv-suggestions').replaceChildren();
       const official = $('sv-local-official'); official.replaceChildren(el('h3', 'También en ' + data.nombre));
       for (const service of data.servicios || []) if (/^\/(?!\/)/.test(service.url)) official.append(link(service.titulo, service.url));
       const save = button('☆ Guardar municipio', async () => {
@@ -806,7 +812,8 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
     if (poi.fechaFicha) card.append(el('p', 'Fecha literal de la ficha: ' + poi.fechaFicha.replace('T', ' · ') + ' (zona horaria no publicada).', 'sv-meta'));
     else card.append(el('p', 'La fuente no publica una fecha individual de esta ficha.', 'sv-meta'));
     card.append(el('p', poi.fuenteId === 'refugios-cataluna' ? 'El catálogo no confirma que esté activado como refugio ni abierto ahora.' : poi.fuenteId === 'salud-oficial' ? 'Catálogo anual del Ministerio de Sanidad (2026): no confirma apertura ahora. Emergencias: 112.' : 'No se comprueban plazas libres ni apertura en este momento.', 'sv-warning'));
-    if (poi.fuenteId === 'salud-oficial' && poi.precisionUbicacion) card.append(el('p', 'Punto geocodificado desde la dirección oficial (' + (poi.precisionUbicacion === 'portal' ? 'precisión de portal' : 'precisión de calle') + '), no publicado por el Ministerio.', 'sv-meta'));
+    if (poi.fuenteId === 'salud-oficial' && poi.precisionUbicacion === 'oficial-euskadi') card.append(link('GPS: Open Data Euskadi · Departamento de Salud', 'https://opendata.euskadi.eus/catalogo/-/centros-de-salud-publicos-en-euskadi/'));
+    else if (poi.fuenteId === 'salud-oficial' && poi.precisionUbicacion) card.append(el('p', 'Punto geocodificado desde la dirección oficial (' + (poi.precisionUbicacion === 'portal' ? 'precisión de portal' : 'precisión de calle') + '), no publicado por el Ministerio.', 'sv-meta'));
     if (poi.telefono) card.append(el('p', 'Teléfono publicado: ' + poi.telefono));
     const data = publicSources.get(poi.fuenteId);
     if (data?.desactualizado || Date.now() - Date.parse(data?.consultado) >= 30 * 3600000) card.append(el('p', 'Copia anterior: confirma la información en la fuente.', 'sv-warning'));

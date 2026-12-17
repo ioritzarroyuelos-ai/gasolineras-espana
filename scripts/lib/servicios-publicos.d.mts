@@ -8,9 +8,9 @@ export interface ServicioPublico {
   tipo: string | null; aguaPotable: boolean | null; lavabos: boolean | null; climatizacion: boolean | null; descanso: boolean | null;
   telefono?: string | null; codigo?: string | null; provincia?: string | null;
   /** Precisión del punto geocodificado en importación; 'sin-ubicar' = se intentó sin resultado fiable. */
-  precisionUbicacion?: 'portal' | 'calle' | 'sin-ubicar' | null;
+  precisionUbicacion?: 'portal' | 'calle' | 'oficial-euskadi' | 'sin-ubicar' | null;
 }
-export interface FuentePublica { schema: 1; id: FuentePublicaId; nombre: string; consultado: string; fechaDatos: string; fuenteUrl: string; datosUrl: string; licenciaUrl: string; atribucion: string; total: number; conCoordenadas: number; sinCoordenadas: number; avisos: string[]; items: ServicioPublico[] }
+export interface FuentePublica { schema: 1; id: FuentePublicaId; nombre: string; consultado: string; fechaDatos: string; fuenteUrl: string; datosUrl: string; licenciaUrl: string; atribucion: string; total: number; conCoordenadas: number; sinCoordenadas: number; avisos: string[]; versionGeocodificador?: number; items: ServicioPublico[] }
 export interface EstadoFuentePublica { id: FuentePublicaId; nombre: string; estado: 'actual' | 'conservada' | 'error'; ultimoExito: string | null; fechaDatos: string | null; total: number; bytes: number; sha256: string | null; manifestBytes: number; manifestSha256: string | null; error?: string }
 export interface DescriptorPublico { archivo: string; total: number; bytes: number; sha256: string }
 export interface DescriptorIdentidadesPublicas extends DescriptorPublico { desde: string; hasta: string }

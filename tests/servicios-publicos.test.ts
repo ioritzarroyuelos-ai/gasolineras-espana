@@ -11,7 +11,7 @@ import { actualizaServiciosPublicos, descargaRefugios, descargaSalasMadrid, comp
 const now = Date.parse('2026-11-21T12:00:00Z'), updated = '2026-11-20T12:00:00.000Z'
 const refs = (n = 1000) => Array.from({ length: n }, (_, i) => ({ ':id': 'row-' + i, nom: 'Refugi ' + i, indicador_refugi: '080018|REFUGI_' + i, codi_municipi: '080018', municipi: 'Abrera', latitud: '41.51957423', longitud: '1.90278811', adreca: 'Plaça del poble', accessibilitat: 'Sí', aigua: 'Sí', lavabo: 'No', ultima_actualitzacio: '2026-05-14T13:40:00.000' }))
 const salas = (n = 30) => ({ '@graph': Array.from({ length: n }, (_, i) => ({ id: String(i + 1), title: 'Sala ' + i, relation: 'http://www.madrid.es/sites/v/index.jsp?vgnextoid=' + i, address: { locality: 'MADRID', 'street-address': 'CALLE EJEMPLO ' + i, 'postal-code': '28033' }, location: { latitude: 40.47777, longitude: -3.6583 }, organization: { accesibility: '1', schedule: 'De lunes a domingo de 9 a 21. Cerrado el 1 de enero.', services: 'Aforo: 60 plazas' } })) })
-function fetcher(options: { rows?: any[]; salas?: any; changedMeta?: boolean; short?: boolean; failCat?: boolean; failMadrid?: boolean; last?: string; changedHead?: boolean } = {}) {
+function fetcher(options: { rows?: any[]; salas?: any; changedMeta?: boolean; short?: boolean; failCat?: boolean; failMadrid?: boolean; failSalud?: boolean; last?: string; changedHead?: boolean } = {}) {
   let metadata = 0, heads = 0
   const rows = options.rows || refs(1001), payload = JSON.stringify(options.salas || salas()), last = options.last || updated
   return vi.fn(async (url: any, init: any = {}) => {
@@ -23,6 +23,15 @@ function fetcher(options: { rows?: any[]; salas?: any; changedMeta?: boolean; sh
       const offset = Number(u.searchParams.get('$offset')), size = Number(u.searchParams.get('$limit'))
       return Response.json(rows.slice(offset, offset + size - (options.short ? 1 : 0)))
     }
+    if (u.hostname === 'dana.sanidad.gob.es') {
+      if (options.failSalud) return new Response('No disponible', { status: 503 })
+      const primaria = ['Código CCN;Nombre;Tipo de Centro;Dirección;Código Postal;Teléfono;Localidad;Municipio;Provincia',
+        ...Array.from({ length: 9001 }, (_, i) => `0141${1000000 + i};CENTRO ${i};CENTRO SALUD;CALLE EJEMPLO ${i};41001;954000001;SEVILLA;Sevilla;Sevilla`)].join('\n')
+      const urgencias = ['ID;Nombre;Teléfono;Localidad;Provincia;Comunidad Autónoma;Código Postal;Dirección',
+        ...Array.from({ length: 1001 }, (_, i) => `${2600 + i};PUNTO DE ATENCIÓN CONTINUADA (PAC);;SEVILLA;Sevilla;Andalucía;;CENTRO SALUD ${i}`)].join('\n')
+      return new Response(u.searchParams.get('metodo') === 'dispositivosCSV' ? urgencias : primaria)
+    }
+    if (u.hostname === 'www.cartociudad.es') return Response.json([])
     if (options.failMadrid) return new Response('No disponible', { status: 503 })
     const secondHead = init.method === 'HEAD' && heads++ > 0
     const headers = { 'content-length': String(new TextEncoder().encode(payload).length), 'last-modified': new Date(Date.parse(last) + (options.changedHead && secondHead ? 1000 : 0)).toUTCString(), etag: '"example-version"' }
@@ -182,11 +191,11 @@ describe('descarga completa y consistente', () => {
 describe('publicación atómica independiente e índice de estado', () => {
   it('una fuente caída conserva su fichero y último éxito; la otra avanza y se marca el fallo', async () => {
     const dir = await mkdtemp(resolve(tmpdir(), 'servicios-publicos-')); temporary.push(dir)
-    const first = await actualizaServiciosPublicos({ dir, fetch: fetcher(), now })
+    const first = await actualizaServiciosPublicos({ dir, fetch: fetcher(), now, geocodeLimit: 0 })
     expect(first.failed).toBe(false)
     const file = resolve(dir, 'refugios-cataluna.json'), saved = await readFile(file, 'utf8')
     const manifestFile = resolve(dir, 'refugios-cataluna/manifest.json'), manifestSaved = await readFile(manifestFile, 'utf8')
-    const second = await actualizaServiciosPublicos({ dir, fetch: fetcher({ failCat: true, last: '2026-11-21T12:00:00.000Z' }), now: now + 86400000 })
+    const second = await actualizaServiciosPublicos({ dir, fetch: fetcher({ failCat: true, last: '2026-11-21T12:00:00.000Z' }), now: now + 86400000, geocodeLimit: 0 })
     expect(second.failed).toBe(true)
     expect(await readFile(file, 'utf8')).toBe(saved)
     expect(await readFile(manifestFile, 'utf8')).toBe(manifestSaved)
@@ -200,18 +209,18 @@ describe('publicación atómica independiente e índice de estado', () => {
   })
   it('cambiar fichas crea versión nueva; el robot limpia sólo versiones SHA antiguas tras escribir el índice', async () => {
     const dir = await mkdtemp(resolve(tmpdir(), 'servicios-publicos-')); temporary.push(dir)
-    await actualizaServiciosPublicos({ dir, fetch: fetcher(), now })
+    await actualizaServiciosPublicos({ dir, fetch: fetcher(), now, geocodeLimit: 0 })
     const sourceDir = resolve(dir, 'refugios-cataluna'), old = JSON.parse(await readFile(resolve(sourceDir, 'manifest.json'), 'utf8'))
     await writeFile(resolve(sourceDir, 'conservar.txt'), 'archivo ajeno a las versiones')
     const rows = refs(1001); rows[0].nom = 'Nombre oficialmente corregido'
-    const update = await actualizaServiciosPublicos({ dir, fetch: fetcher({ rows }), now: now + 86400000 })
+    const update = await actualizaServiciosPublicos({ dir, fetch: fetcher({ rows }), now: now + 86400000, geocodeLimit: 0 })
     const current = JSON.parse(await readFile(resolve(sourceDir, 'manifest.json'), 'utf8')), entries = await readdir(sourceDir)
     expect(update.failed).toBe(false); expect(current.version).not.toBe(old.version)
     expect(entries).not.toContain(old.version); expect(entries).toContain(current.version); expect(entries).toContain('conservar.txt')
   })
   it('sin copia previa registra error por fuente y no finge una descarga correcta', async () => {
     const dir = await mkdtemp(resolve(tmpdir(), 'servicios-publicos-')); temporary.push(dir)
-    const result = await actualizaServiciosPublicos({ dir, fetch: fetcher({ failCat: true, failMadrid: true }), now })
+    const result = await actualizaServiciosPublicos({ dir, fetch: fetcher({ failCat: true, failMadrid: true, failSalud: true }), now, geocodeLimit: 0 })
     expect(result.failed).toBe(true)
     for (const row of result.index.fuentes) expect(row).toMatchObject({ estado: 'error', ultimoExito: null, fechaDatos: null, total: 0, bytes: 0, sha256: null })
     expect(result.index.fuentes.map(x => x.id)).toEqual(SERVICIOS_PUBLICOS_FUENTES.map(x => x.id))

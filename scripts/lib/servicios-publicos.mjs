@@ -2,6 +2,12 @@ import { webServicio, servicioTileBbox } from './servicios.mjs'
 
 const GENCAT = 'https://analisi.transparenciacatalunya.cat'
 const MADRID = 'https://datos.madrid.es/dataset/217921-0-salas-estudio'
+// Ministerio de Sanidad: catálogos 2026 de Atención Primaria y de Atención
+// Urgente Extrahospitalaria (actualizados a 31-12-2025). La descarga completa
+// en CSV se enlaza desde el buscador oficial de centros; no trae coordenadas.
+export const SALUD_CATALOGO_FECHA = '2025-12-31T00:00:00.000Z'
+export const SALUD_PRIMARIA_CSV = 'https://dana.sanidad.gob.es/estadEstudios/centros.do?localidad=&zonaBasica=&municipio=&botonCentros=1&6578706f7274=1&areaSalud=&provincia=%25&comunidad=%25&accion=Consultar&d-4015022-e=1'
+export const SALUD_URGENCIAS_CSV = 'https://dana.sanidad.gob.es/estadEstudios/centros.do?metodo=dispositivosCSV'
 export const SERVICIOS_PUBLICOS_FUENTES = Object.freeze([
   Object.freeze({ id: 'refugios-cataluna', nombre: 'Refugios climáticos de Cataluña', categoria: 'refugios-climaticos',
     fuenteUrl: GENCAT + '/Seguretat/Refugis-clim-tics-dels-municipis-de-Catalunya/9gu7-iwci', datosUrl: GENCAT + '/resource/9gu7-iwci.json',
@@ -11,11 +17,17 @@ export const SERVICIOS_PUBLICOS_FUENTES = Object.freeze([
     fuenteUrl: MADRID, datosUrl: MADRID + '/resource/217921-0-salas-estudio-json/download/217921-0-salas-estudio.json',
     metaUrl: MADRID + '/resource/217921-5-salas-estudio/download/estructura_ds_conjuntodatos.pdf',
     licenciaUrl: 'https://creativecommons.org/licenses/by/4.0/', atribucion: 'Ayuntamiento de Madrid. Datos abiertos, CC BY 4.0.', min: 30, max: 1000, maxBytes: 2 * 1024 * 1024 }),
+  Object.freeze({ id: 'salud-oficial', nombre: 'Centros de salud y urgencias', categoria: 'centros-salud',
+    fuenteUrl: 'https://www.sanidad.gob.es/estadEstudios/estadisticas/sisInfSanSNS/ofertaRecursos/centrosSalud/home.htm', datosUrl: SALUD_PRIMARIA_CSV,
+    metaUrl: 'https://dana.sanidad.gob.es/estadEstudios/centrosCA.do',
+    licenciaUrl: 'https://www.sanidad.gob.es/estadEstudios/estadisticas/bancoDatos.htm',
+    atribucion: 'Ministerio de Sanidad. Catálogo de Centros de Atención Primaria del SNS y Catálogo de Centros de Atención Urgente Extrahospitalaria, año 2026 (actualizados a 31 de diciembre de 2025), como fuente primaria del dato.',
+    min: 10000, max: 25000, maxBytes: 16 * 1024 * 1024 }),
 ])
 export const SERVICIOS_PUBLICOS_MAX_SNAPSHOT_BYTES = 12 * 1024 * 1024
 export const SERVICIOS_PUBLICOS_MAX_MANIFEST_BYTES = 512 * 1024
 export const SERVICIOS_PUBLICOS_MAX_SHARD_BYTES = 128 * 1024
-export const SERVICIOS_PUBLICOS_MAX_BUSQUEDA_BYTES = 1024 * 1024
+export const SERVICIOS_PUBLICOS_MAX_BUSQUEDA_BYTES = 2 * 1024 * 1024
 export const SERVICIOS_PUBLICOS_LISTA_FILAS = 50
 export const SERVICIOS_PUBLICOS_MAPA_FILAS = 200
 export const SERVICIOS_PUBLICOS_IDENTIDADES_FILAS = 100
@@ -36,7 +48,10 @@ const number = x => typeof x === 'number' ? x : typeof x === 'string' && /^-?\d+
 export function coordenadasPublicas(id, lat, lon) {
   if (![lat, lon].every(Number.isFinite)) return false
   return id === 'refugios-cataluna' ? lat >= 40.4 && lat <= 43 && lon >= 0 && lon <= 3.5
-    : id === 'salas-estudio-madrid' ? lat >= 40.3 && lat <= 40.7 && lon >= -3.9 && lon <= -3.5 : false
+    : id === 'salas-estudio-madrid' ? lat >= 40.3 && lat <= 40.7 && lon >= -3.9 && lon <= -3.5
+    // Península, Baleares, Ceuta y Melilla, o Canarias: la caja no prueba el
+    // país; la geocodificación exige además municipio o código postal afines.
+    : id === 'salud-oficial' ? (lat >= 35 && lat <= 44.5 && lon >= -10 && lon <= 4.5) || (lat >= 27 && lat <= 30 && lon >= -19 && lon <= -13) : false
 }
 function coords(id, latitude, longitude) {
   const lat = number(latitude), lon = number(longitude)
@@ -55,7 +70,8 @@ function common(f, id, nombre, municipio) {
   if (!nombre || !municipio) fail()
   return { id, nombre, categoria: f.categoria, lat: null, lon: null, direccion: null, municipio, cp: null, web: null,
     horarioTexto: null, fechaFicha: null, accesibilidad: 'desconocido', accesibilidadTexto: null,
-    tipo: null, aguaPotable: null, lavabos: null, climatizacion: null, descanso: null }
+    tipo: null, aguaPotable: null, lavabos: null, climatizacion: null, descanso: null,
+    telefono: null, codigo: null, provincia: null, precisionUbicacion: null }
 }
 async function sha(value) {
   const result = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
@@ -105,6 +121,120 @@ export function normalizaSalasMadrid(data, fechaDatos, now = Date.now()) {
   return snapshot(f, items, fechaDatos, now, ['Catálogo municipal de salas de estudio y lectura. No informa de plazas libres ni confirma apertura en este momento.',
     'Los horarios se muestran como texto de la fuente, incluidas sus excepciones. La fecha del archivo no es una comprobación individual de cada sala.'])
 }
+// --- Centros de salud y urgencias (Ministerio de Sanidad) ---
+// Los CSV oficiales no traen coordenadas. Aquí solo se normaliza el
+// directorio; el robot geocodifica direcciones en importación con caché y
+// precisión etiquetada, y lo que no se ubica con fiabilidad queda sin pin.
+const foldHeader = value => String(value).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const SALUD_COLUMNAS = {
+  nombre: ['nombre', 'siap centros nombre', 'nombre centro', 'centro'],
+  tipo: ['tipocentro', 'tipo centro', 'tipo de centro', 'tipo'],
+  direccion: ['direccion', 'domicilio'],
+  cp: ['cp', 'codigo postal', 'cod postal'],
+  telefono: ['telefono', 'telefonos', 'telefono contacto', 'telf'],
+  localidad: ['localidad'],
+  municipio: ['municipio'],
+  provincia: ['provincia', 'siap provincias nombre'],
+  comunidad: ['comunidad autonoma', 'comunidad', 'siap ccaa nombre'],
+  codigo: ['codigo ccn', 'ccn', 'codigo regcess', 'regcess', 'codigo ccn regcess'],
+  idcentro: ['idcentro', 'id centro', 'id'],
+  horario: ['horario'],
+}
+function parseCsvSalud(raw) {
+  if (typeof raw !== 'string' || raw.length < 10) fail()
+  const text0 = raw.replace(/^\uFEFF/, '')
+  const firstLine = text0.slice(0, text0.indexOf('\n') > 0 ? text0.indexOf('\n') : text0.length)
+  const delimiter = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ';' : ','
+  const rows = []
+  let row = [], field = '', quoted = false
+  for (let i = 0; i < text0.length; i++) {
+    const c = text0[i]
+    if (quoted) {
+      if (c === '"') { if (text0[i + 1] === '"') { field += '"'; i++ } else quoted = false }
+      else field += c
+    } else if (c === '"') quoted = true
+    else if (c === delimiter) { row.push(field); field = '' }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text0[i + 1] === '\n') i++
+      row.push(field); field = ''
+      if (row.some(v => v.trim())) rows.push(row)
+      row = []
+    } else field += c
+  }
+  if (quoted) fail()
+  row.push(field)
+  if (row.some(v => v.trim())) rows.push(row)
+  if (rows.length < 2) fail()
+  const headers = rows[0].map(foldHeader), index = {}
+  for (const [fieldName, aliases] of Object.entries(SALUD_COLUMNAS)) {
+    const at = headers.findIndex(h => aliases.includes(h))
+    if (at >= 0) index[fieldName] = at
+  }
+  // Cabecera distinta de la documentada: no se adivinan columnas.
+  if (index.nombre === undefined || (index.municipio === undefined && index.localidad === undefined)) fail()
+  return rows.slice(1).map(values => {
+    const out = {}
+    for (const [fieldName, at] of Object.entries(index)) out[fieldName] = values[at] ?? ''
+    return out
+  })
+}
+const cleanSalud = (value, max = 300) => {
+  if (typeof value !== 'string') return null
+  const v = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+  return v && v.length <= max ? v : null
+}
+function telefonoSalud(value) {
+  const digits = String(value || '').replace(/[^\d+]/g, '')
+  return /^\+34\d{9}$/.test(digits) || /^\d{9}$/.test(digits) ? digits : null
+}
+function cpSalud(value) {
+  const v = String(value || '').trim()
+  return /^\d{5}$/.test(v) ? v : /^\d{4}$/.test(v) ? '0' + v : null
+}
+export async function normalizaSalud({ primariaCsv, urgenciasCsv } = {}, fechaDatos = SALUD_CATALOGO_FECHA, now = Date.now()) {
+  const f = source('salud-oficial')
+  const primaria = parseCsvSalud(primariaCsv), urgencias = parseCsvSalud(urgenciasCsv)
+  if (primaria.length < 8000 || primaria.length > 20000 || urgencias.length < 1000 || urgencias.length > 5000) fail()
+  const items = []
+  let omitidas = 0
+  for (const r of primaria) {
+    const nombre = cleanSalud(r.nombre), municipio = cleanSalud(r.municipio) || cleanSalud(r.localidad)
+    if (!nombre || !municipio) { omitidas++; continue }
+    const codigo = cleanSalud(r.codigo, 20), idcentro = cleanSalud(r.idcentro, 20)
+    const base = codigo && /^[a-zA-Z0-9-]+$/.test(codigo) ? 'salud-ap-' + codigo.toLowerCase()
+      : idcentro && /^[a-zA-Z0-9-]+$/.test(idcentro) ? 'salud-ap-' + idcentro.toLowerCase()
+      : 'salud-ap-' + (await sha(nombre + '\n' + (r.direccion || '') + '\n' + municipio)).slice(0, 24)
+    items.push({ ...common(f, base, nombre, municipio), tipo: cleanSalud(r.tipo, 120),
+      direccion: cleanSalud(r.direccion), cp: cpSalud(r.cp), telefono: telefonoSalud(r.telefono),
+      codigo, provincia: cleanSalud(r.provincia, 80), horarioTexto: cleanSalud(r.horario, 2000) })
+  }
+  for (const r of urgencias) {
+    // En este CSV «Nombre» es el dispositivo (PAC, SUAP…) y «Dirección» el
+    // centro donde se ubica, no una calle; no hay municipio ni horario.
+    const tipo = cleanSalud(r.nombre, 160), ubicacion = cleanSalud(r.direccion), municipio = cleanSalud(r.municipio) || cleanSalud(r.localidad)
+    if (!tipo || !municipio) { omitidas++; continue }
+    const idcentro = cleanSalud(r.idcentro, 20)
+    const base = idcentro && /^[a-zA-Z0-9-]+$/.test(idcentro) ? 'salud-urg-' + idcentro.toLowerCase()
+      : 'salud-urg-' + (await sha(tipo + '\n' + (ubicacion || '') + '\n' + municipio)).slice(0, 24)
+    items.push({ ...common(f, base, ubicacion || tipo, municipio), tipo,
+      cp: cpSalud(r.cp), telefono: telefonoSalud(r.telefono), provincia: cleanSalud(r.provincia, 80),
+      horarioTexto: cleanSalud(r.horario, 2000) })
+  }
+  if (omitidas > items.length * 0.02) fail()
+  // Un mismo código con fichas distintas no se fusiona a ciegas: cada ficha
+  // conserva identidad propia derivada de su contenido.
+  const byId = new Map()
+  for (const item of items) byId.set(item.id, [...(byId.get(item.id) || []), item])
+  for (const group of byId.values()) {
+    if (group.length < 2 || group.every(p => JSON.stringify(p) === JSON.stringify(group[0]))) continue
+    for (const item of group) item.id = item.id + '-' + (await sha(item.nombre + '\n' + (item.direccion || '') + '\n' + item.municipio)).slice(0, 8)
+  }
+  return snapshot(f, items, fechaDatos, now, [
+    'Catálogo oficial anual del Ministerio de Sanidad (año 2026, actualizado a 31 de diciembre de 2025): es un directorio, no un dato en vivo. No confirma que un centro esté abierto ahora ni su horario de hoy; en una emergencia llama al 112.',
+    'El catálogo no publica coordenadas: los puntos del mapa se geocodifican desde la dirección con CartoCiudad (CC BY 4.0 SCNE) y llevan su precisión (portal o calle). Las fichas sin un punto fiable se conservan en el listado, sin pin.',
+    'Dirección y teléfono se muestran tal como los publica el Ministerio; parte de los centros no publica dirección postal o teléfono. El CSV de urgencias no incluye horario ni municipio: se muestra la localidad y el centro donde se ubica cada dispositivo.',
+  ])
+}
 function snapshot(f, items, fechaDatos, now, avisos) {
   const unique = new Map()
   for (const item of items) {
@@ -120,16 +250,27 @@ function snapshot(f, items, fechaDatos, now, avisos) {
   validaFuentePublica(data, now)
   return data
 }
-const ITEM_FIELDS = new Set(['id', 'nombre', 'categoria', 'lat', 'lon', 'direccion', 'municipio', 'cp', 'web', 'horarioTexto', 'fechaFicha', 'accesibilidad', 'accesibilidadTexto', 'tipo', 'aguaPotable', 'lavabos', 'climatizacion', 'descanso'])
+const ITEM_FIELDS = new Set(['id', 'nombre', 'categoria', 'lat', 'lon', 'direccion', 'municipio', 'cp', 'web', 'horarioTexto', 'fechaFicha', 'accesibilidad', 'accesibilidadTexto', 'tipo', 'aguaPotable', 'lavabos', 'climatizacion', 'descanso', 'telefono', 'codigo', 'provincia', 'precisionUbicacion'])
+// Campos añadidos después: las copias anteriores no los traen y se leen como
+// null; las nuevas siempre los escriben.
+const ITEM_FIELDS_NUEVOS = new Set(['telefono', 'codigo', 'provincia', 'precisionUbicacion'])
 export function identidadPublicaValida(id, fuenteId) {
-  return typeof id === 'string' && (fuenteId === 'refugios-cataluna' ? /^refugio-cat-[a-f0-9]{64}$/.test(id) : fuenteId === 'salas-estudio-madrid' && /^estudio-madrid-[1-9]\d{0,15}$/.test(id))
+  return typeof id === 'string' && (fuenteId === 'refugios-cataluna' ? /^refugio-cat-[a-f0-9]{64}$/.test(id)
+    : fuenteId === 'salas-estudio-madrid' ? /^estudio-madrid-[1-9]\d{0,15}$/.test(id)
+    : fuenteId === 'salud-oficial' && /^salud-(ap|urg)-[a-z0-9-]{1,48}$/.test(id))
 }
 export function validaServicioPublico(p, fuenteId, now = Date.now()) {
   const f = source(fuenteId)
-  if (!f || !Number.isFinite(now) || !object(p) || Object.keys(p).length !== ITEM_FIELDS.size || Object.keys(p).some(k => !ITEM_FIELDS.has(k)) || typeof p.id !== 'string' || p.categoria !== f.categoria) fail()
+  if (!f || !Number.isFinite(now) || !object(p) || Object.keys(p).some(k => !ITEM_FIELDS.has(k))
+    || [...ITEM_FIELDS].some(k => !ITEM_FIELDS_NUEVOS.has(k) && !(k in p)) || typeof p.id !== 'string' || p.categoria !== f.categoria) fail()
   if (!identidadPublicaValida(p.id, f.id)) fail()
   for (const key of ['nombre', 'municipio']) if (typeof p[key] !== 'string' || !p[key] || text(p[key]) !== p[key]) fail()
   for (const key of ['direccion', 'cp', 'horarioTexto', 'accesibilidadTexto', 'tipo']) if (p[key] !== null && (typeof p[key] !== 'string' || !p[key] || text(p[key], key === 'horarioTexto' ? 10000 : 600) !== p[key])) fail()
+  for (const key of ['telefono', 'codigo', 'provincia']) if (p[key] !== undefined && p[key] !== null && (typeof p[key] !== 'string' || !p[key] || text(p[key], 120) !== p[key])) fail()
+  if (p.telefono != null && !/^\+?\d{6,15}$/.test(p.telefono)) fail()
+  if (p.precisionUbicacion !== undefined && ![null, 'portal', 'calle', 'sin-ubicar'].includes(p.precisionUbicacion)) fail()
+  if ((p.precisionUbicacion === 'portal' || p.precisionUbicacion === 'calle') && p.lat === null) fail()
+  if (p.precisionUbicacion === 'sin-ubicar' && p.lat !== null) fail()
   if (p.cp !== null && !/^\d{5}$/.test(p.cp) || p.web !== null && webServicio(p.web) !== p.web || !['si', 'no', 'limitado', 'desconocido'].includes(p.accesibilidad)) fail()
   if (p.fechaFicha !== null && (f.id !== 'refugios-cataluna' || localDate(p.fechaFicha, now) !== p.fechaFicha)) fail()
   for (const key of ['aguaPotable', 'lavabos', 'climatizacion', 'descanso']) if (p[key] !== null && typeof p[key] !== 'boolean') fail()
@@ -165,7 +306,7 @@ function descriptor(d, archivo, maxRows, maxBytes) {
 }
 export function validaManifestPublicos(data, now = Date.now()) {
   validaCabecera(data, now)
-  if ('items' in data || typeof data.version !== 'string' || !/^[a-f0-9]{64}$/.test(data.version) || !Array.isArray(data.listas) || !data.listas.length || data.listas.length > data.total || !object(data.mapa) || Object.keys(data.mapa).length > 500) fail()
+  if ('items' in data || typeof data.version !== 'string' || !/^[a-f0-9]{64}$/.test(data.version) || !Array.isArray(data.listas) || !data.listas.length || data.listas.length > data.total || !object(data.mapa) || Object.keys(data.mapa).length > 1500) fail()
   let listTotal = 0, mapTotal = 0
   data.listas.forEach((d, i) => { descriptor(d, `listas/${i}.json`, SERVICIOS_PUBLICOS_LISTA_FILAS, SERVICIOS_PUBLICOS_MAX_SHARD_BYTES); listTotal += d.total })
   for (const [zona, pages] of Object.entries(data.mapa)) {

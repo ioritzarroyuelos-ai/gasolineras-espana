@@ -3,7 +3,7 @@ import { readFile, mkdir, writeFile, rename, rm, readdir, lstat, realpath } from
 import { dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
-import { SERVICIOS_PUBLICOS_FUENTES, normalizaRefugios, normalizaSalasMadrid, validaFuentePublica, validaIndicePublicos, validaManifestPublicos, validaBusquedaPublicos, validaIdentidadesPublicas, normalizaBusquedaPublica, leeJsonPublico,
+import { SERVICIOS_PUBLICOS_FUENTES, normalizaRefugios, normalizaSalasMadrid, normalizaSalud, SALUD_CATALOGO_FECHA, SALUD_PRIMARIA_CSV, SALUD_URGENCIAS_CSV, coordenadasPublicas, validaFuentePublica, validaIndicePublicos, validaManifestPublicos, validaBusquedaPublicos, validaIdentidadesPublicas, normalizaBusquedaPublica, leeJsonPublico,
   SERVICIOS_PUBLICOS_LISTA_FILAS, SERVICIOS_PUBLICOS_MAPA_FILAS, SERVICIOS_PUBLICOS_MAX_SHARD_BYTES, SERVICIOS_PUBLICOS_MAX_BUSQUEDA_BYTES, SERVICIOS_PUBLICOS_MAX_MANIFEST_BYTES, SERVICIOS_PUBLICOS_IDENTIDADES_FILAS, SERVICIOS_PUBLICOS_MAX_IDENTIDADES_BYTES } from './lib/servicios-publicos.mjs'
 import { servicioTileId } from './lib/servicios.mjs'
 
@@ -14,8 +14,9 @@ const PAGE = 1000
 // El contrato admite hasta 200; el perfil real del Worker exige más margen.
 const MAPA_TARGET_FILAS = 100
 const REFUGIOS_FIELDS = ':id,nom,indicador_refugi,municipi,codi_municipi,latitud,longitud,accessibilitat,aigua,climatitzacio,area_descans,lavabo,adreca,informacio_web,tipologia,origen_identificador,ultima_actualitzacio'
-async function download(url, { fetch: fetcher, method = 'GET', maxBytes = 1024 * 1024 }) {
-  const response = await fetcher(url, { method, redirect: 'error', signal: AbortSignal.timeout(30000), headers: { Accept: 'application/json' } })
+async function download(url, { fetch: fetcher, method = 'GET', maxBytes = 1024 * 1024, accept = 'application/json', timeoutMs = 30000, encoding = 'utf-8', allowedHost = null }) {
+  const response = await fetcher(url, { method, redirect: allowedHost ? 'follow' : 'error', signal: AbortSignal.timeout(timeoutMs), headers: { Accept: accept, 'User-Agent': 'gasolineras-espana/1.9 (+https://webapp-3ft.pages.dev)' } })
+  if (allowedHost && response.url && new URL(response.url).hostname !== allowedHost) { try { await response.body?.cancel() } catch {} fail() }
   if (!response.ok) { try { await response.body?.cancel() } catch {} fail() }
   const declared = response.headers.get('content-length')
   if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) { try { await response.body?.cancel() } catch {} fail() }
@@ -35,7 +36,10 @@ async function download(url, { fetch: fetcher, method = 'GET', maxBytes = 1024 *
   const data = new Uint8Array(bytes)
   let offset = 0
   for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.length }
-  return { headers: response.headers, text: new TextDecoder('utf-8', { fatal: true }).decode(data), bytes }
+  let text
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(data) }
+  catch { if (encoding !== 'auto') fail(); text = new TextDecoder('windows-1252').decode(data) }
+  return { headers: response.headers, text, bytes }
 }
 async function json(url, io, maxBytes) { return leeJsonPublico((await download(url, { ...io, maxBytes })).text) }
 function catMeta(meta, now) {
@@ -94,6 +98,71 @@ export async function descargaSalasMadrid(io = {}) {
   if (before.version !== during.version || before.version !== after.version || during.bytes !== null && response.bytes !== during.bytes) fail()
   return normalizaSalasMadrid(leeJsonPublico(response.text), during.fecha, now)
 }
+// --- Centros de salud y urgencias: CSV oficiales + geocodificación ---
+// La exportación completa de primaria tarda en generarse en el servidor del
+// Ministerio: timeout amplio y una sola pasada por CSV, sin reintentos en
+// bucle. Si falla, se conserva la copia anterior como en el resto de fuentes.
+const SALUD_GEOCODE_POR_PASADA = 4000
+const foldGeo = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
+const claveDireccion = p => [p.id, p.direccion || p.nombre, p.cp || '', p.municipio].join('\n')
+async function geocodificaSalud(data, previous, io) {
+  const cache = new Map()
+  for (const p of previous?.items || []) {
+    if (p.lat !== null && p.precisionUbicacion) cache.set(claveDireccion(p), { lat: p.lat, lon: p.lon, precisionUbicacion: p.precisionUbicacion })
+    else if (p.precisionUbicacion === 'sin-ubicar') cache.set(claveDireccion(p), { lat: null, lon: null, precisionUbicacion: 'sin-ubicar' })
+  }
+  const pendientes = []
+  for (const p of data.items) {
+    const hit = cache.get(claveDireccion(p))
+    if (hit) Object.assign(p, hit)
+    else if (p.direccion || p.nombre) pendientes.push(p)
+  }
+  // Primero primaria con dirección postal (más geocodificable); urgencias,
+  // cuya «dirección» es el centro donde se ubica el dispositivo, después.
+  pendientes.sort((a, b) => (a.id.startsWith('salud-urg-') - b.id.startsWith('salud-urg-')) || ((/\d/.test(b.direccion || '')) - (/\d/.test(a.direccion || ''))))
+  const lote = pendientes.slice(0, io.geocodeLimit ?? SALUD_GEOCODE_POR_PASADA)
+  let cursor = 0
+  async function worker() {
+    while (cursor < lote.length) {
+      const p = lote[cursor++]
+      const q = [p.direccion || p.nombre, p.cp, p.municipio, p.provincia].filter(Boolean).join(', ')
+      try {
+        const url = 'https://www.cartociudad.es/geocoder/api/geocoder/candidates?q=' + encodeURIComponent(q) + '&limit=5'
+        const { text } = await download(url, { fetch: io.fetch, maxBytes: 512 * 1024, timeoutMs: 15000, allowedHost: 'www.cartociudad.es' })
+        const candidates = JSON.parse(text)
+        const elegido = Array.isArray(candidates) ? candidates.find(c => c && ['portal', 'callejero'].includes(c.type)
+          && coordenadasPublicas('salud-oficial', c.lat, c.lng)
+          && (!p.cp || !c.postalCode || c.postalCode === p.cp)
+          && (!c.muni || foldGeo(c.muni) === foldGeo(p.municipio) || (p.cp && c.postalCode === p.cp))) : null
+        if (elegido) {
+          p.lat = elegido.lat; p.lon = elegido.lng
+          p.precisionUbicacion = elegido.type === 'portal' && elegido.noNumber !== true ? 'portal' : 'calle'
+        } else p.precisionUbicacion = 'sin-ubicar'
+      } catch { /* Sin resultado esta pasada: queda pendiente, no «sin-ubicar». */ }
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()])
+  data.conCoordenadas = data.items.filter(p => p.lat !== null).length
+  data.sinCoordenadas = data.total - data.conCoordenadas
+  const portal = data.items.filter(p => p.precisionUbicacion === 'portal').length
+  const calle = data.items.filter(p => p.precisionUbicacion === 'calle').length
+  const sinUbicar = data.items.filter(p => p.precisionUbicacion === 'sin-ubicar').length
+  const porIntentar = data.items.length - portal - calle - sinUbicar
+  data.avisos.push('Ubicación en el mapa: ' + portal.toLocaleString('es-ES') + ' fichas a nivel de portal y ' + calle.toLocaleString('es-ES')
+    + ' a nivel de calle, geocodificadas desde la dirección oficial; ' + sinUbicar.toLocaleString('es-ES')
+    + ' sin un punto fiable y ' + porIntentar.toLocaleString('es-ES') + ' aún por geocodificar. Todas están en el listado.')
+  return validaFuentePublica(data, io.now)
+}
+export async function descargaSalud(io = {}, previous = null) {
+  const opts = { fetch: io.fetch || fetch }, now = io.now ?? Date.now()
+  const f = SERVICIOS_PUBLICOS_FUENTES.find(x => x.id === 'salud-oficial')
+  const csv = url => download(url, { ...opts, maxBytes: f.maxBytes, accept: 'text/csv', timeoutMs: 180000, encoding: 'auto', allowedHost: 'dana.sanidad.gob.es' }).then(r => r.text)
+  const primariaCsv = await csv(SALUD_PRIMARIA_CSV)
+  const urgenciasCsv = await csv(SALUD_URGENCIAS_CSV)
+  const data = await normalizaSalud({ primariaCsv, urgenciasCsv }, SALUD_CATALOGO_FECHA, now)
+  return geocodificaSalud(data, previous, { ...io, fetch: opts.fetch, now })
+}
+const DESCARGAS = { 'refugios-cataluna': descargaRefugios, 'salas-estudio-madrid': descargaSalasMadrid, 'salud-oficial': descargaSalud }
 export function compruebaContinuidadPublica(previous, next) {
   if (!previous) return
   if (previous.id !== next.id || Date.parse(next.fechaDatos) < Date.parse(previous.fechaDatos) || next.total < previous.total * 0.7
@@ -133,7 +202,7 @@ export function particionaFuentePublica(data, now = Date.now()) {
   function add(archivo, raw, total) { artifacts.push({ archivo, raw }); return { archivo, total, ...integrity(raw) } }
   pages(sorted, SERVICIOS_PUBLICOS_LISTA_FILAS).forEach((page, i) => {
     lists.push(add(`listas/${i}.json`, page.raw, page.rows.length))
-    page.rows.forEach((p, position) => { search.push(normalizaBusquedaPublica(p.nombre + ' ' + p.municipio)); references.push([p.id, i, position]) })
+    page.rows.forEach((p, position) => { search.push(normalizaBusquedaPublica(p.nombre + ' ' + p.municipio + ' ' + (p.tipo || ''))); references.push([p.id, i, position]) })
   })
   references.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
   for (let start = 0; start < references.length; start += SERVICIOS_PUBLICOS_IDENTIDADES_FILAS) {
@@ -193,12 +262,12 @@ async function cleanOldVersions(dir, id, keep) {
 }
 export async function actualizaServiciosPublicos(options = {}) {
   const now = options.now ?? Date.now(), dir = resolve(options.dir || process.env.SERVICIOS_PUBLICOS_DIR || resolve(ROOT, 'public/data/servicios-publicos'))
-  const io = { now, fetch: options.fetch || fetch }, fuentes = [], versions = new Map()
+  const io = { now, fetch: options.fetch || fetch, geocodeLimit: options.geocodeLimit }, fuentes = [], versions = new Map()
   await mkdir(dir, { recursive: true })
   for (const f of SERVICIOS_PUBLICOS_FUENTES) {
     const path = resolve(dir, f.id + '.json'), previous = await readPrevious(path, f.id, now)
     try {
-      const next = await (f.id === 'refugios-cataluna' ? descargaRefugios(io) : descargaSalasMadrid(io))
+      const next = await DESCARGAS[f.id](io, previous?.data)
       compruebaContinuidadPublica(previous?.data, next)
       const { version, ...hash } = await publishSource(next, dir, now)
       versions.set(f.id, version)

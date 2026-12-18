@@ -58,6 +58,14 @@ afterEach(async () => {
   }
 })
 
+describe('índice publicado de servicios públicos', () => {
+  it('incluye un estado explícito para cada fuente del registro', async () => {
+    const raw = await readFile(new URL('../public/data/servicios-publicos/index.json', import.meta.url), 'utf8')
+    expect(validaIndicePublicos(JSON.parse(raw)).fuentes.map(f => f.id).sort())
+      .toEqual(SERVICIOS_PUBLICOS_FUENTES.map(f => f.id).sort())
+  })
+})
+
 describe('contrato fiel a las fuentes oficiales', () => {
   it('mantiene el identificador oficial estable aunque cambie el nombre visible', async () => {
     const data = refs(); data[0].nom = 'Nombre actualizado'

@@ -35,6 +35,10 @@ describe('embalses del Boletín Hidrológico Semanal', () => {
     expect(() => normalizaEmbalses(embalses(10), now)).toThrow()
     const imposible = embalses(); imposible.features[0].properties.agua_actual = 999
     expect(() => normalizaEmbalses(imposible, now)).toThrow()
+    // La capa real redondea capacidades e incluye embalses de 5 hm³ o menos:
+    // se omiten, no tumban la fuente entera.
+    const redondeado = embalses(); redondeado.features[0].properties.agua_total = 5; redondeado.features[0].properties.agua_actual = 3
+    expect(normalizaEmbalses(redondeado, now).total).toBe(374)
   })
 })
 
@@ -54,6 +58,9 @@ describe('playas del censo de zonas de aguas de baño', () => {
     expect(() => normalizaPlayas(mezclado, now)).toThrow()
     const raro = playas(); raro.features[0].properties.localId = 'ES999M000001'
     expect(() => normalizaPlayas(raro, now)).toThrow()
+    // El censo real trae algunos localId con letra final (p. ej. ES511M194670A).
+    const conLetra = playas(); conLetra.features[0].properties.localId = 'ES511M194670A'
+    expect(normalizaPlayas(conLetra, now).items.some(p => p.id === 'playa-es511m194670a')).toBe(true)
     expect(() => normalizaPlayas(playas(10), now)).toThrow()
   })
 })

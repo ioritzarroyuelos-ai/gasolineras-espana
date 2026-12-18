@@ -9,7 +9,7 @@ for (const width of [320, 390, 1280]) test('directorio distingue fuente y territ
   const response = await page.goto('/servicios/')
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Todo España Útil, en un sitio.')
-  await expect(page.locator('.sd-source-card')).toHaveCount(12)
+  await expect(page.locator('.sd-source-card')).toHaveCount(14)
   await expect(page.getByRole('link', { name: 'Festivos y calendario laboral →', exact: true })).toHaveAttribute('href', '/festivos/')
   await expect(page.getByRole('link', { name: 'Centros de salud y urgencias →', exact: true })).toHaveAttribute('href', '/servicios/salud-oficial')
   const madrid = page.locator('.sd-source-card').filter({ has: page.getByRole('link', { name: 'Aparcamientos de Madrid →', exact: true }) })

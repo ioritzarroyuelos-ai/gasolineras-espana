@@ -28,7 +28,7 @@ export const SERVICIOS_CATEGORIAS = [
   ['bibliotecas','Bibliotecas','publicos'], ['salas-estudio','Salas de estudio','publicos'],
   ['wifi','Wifi público','publicos'], ['centros-culturales','Centros culturales','publicos'],
   ['parques','Parques','ocio'], ['parques-infantiles','Parques infantiles','ocio'],
-  ['parques-perros','Parques para perros','ocio'], ['playas','Playas','ocio'],
+  ['parques-perros','Parques para perros','ocio'], ['playas','Playas','ocio'], ['embalses','Embalses','ocio'],
   ['campings','Campings','ocio'], ['consignas','Consignas de equipaje','ocio'],
   ['piscinas','Piscinas','ocio'], ['polideportivos','Polideportivos','ocio'],
 ].map(([id,nombre,grupo])=>Object.freeze({id,nombre,grupo}))

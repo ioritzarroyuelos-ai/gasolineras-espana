@@ -1,4 +1,4 @@
-const SOURCES = [['refugios-cataluna', 'Refugios climáticos de Cataluña'], ['salas-estudio-madrid', 'Salas de estudio de Madrid'], ['salud-oficial', 'Centros de salud y urgencias']]
+const SOURCES = [['refugios-cataluna', 'Refugios climáticos de Cataluña'], ['salas-estudio-madrid', 'Salas de estudio de Madrid'], ['salud-oficial', 'Centros de salud y urgencias'], ['embalses', 'Embalses'], ['playas-oficial', 'Playas y zonas de baño']]
 
 // La comprobación de descarga no acredita apertura, activación de un refugio
 // ni plazas disponibles. Se conserva la fecha del último éxito de cada fuente.

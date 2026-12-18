@@ -1,7 +1,7 @@
-export type FuentePublicaId = 'refugios-cataluna' | 'salas-estudio-madrid' | 'salud-oficial'
-export interface DefinicionFuentePublica { id: FuentePublicaId; nombre: string; categoria: 'refugios-climaticos' | 'salas-estudio' | 'centros-salud'; fuenteUrl: string; datosUrl: string; metaUrl: string; licenciaUrl: string; atribucion: string; min: number; max: number; maxBytes: number }
+export type FuentePublicaId = 'refugios-cataluna' | 'salas-estudio-madrid' | 'salud-oficial' | 'embalses' | 'playas-oficial'
+export interface DefinicionFuentePublica { id: FuentePublicaId; nombre: string; categoria: 'refugios-climaticos' | 'salas-estudio' | 'centros-salud' | 'embalses' | 'playas'; fuenteUrl: string; datosUrl: string; metaUrl: string; licenciaUrl: string; atribucion: string; min: number; max: number; maxBytes: number }
 export interface ServicioPublico {
-  id: string; nombre: string; categoria: 'refugios-climaticos' | 'salas-estudio' | 'centros-salud'; lat: number | null; lon: number | null;
+  id: string; nombre: string; categoria: 'refugios-climaticos' | 'salas-estudio' | 'centros-salud' | 'embalses' | 'playas'; lat: number | null; lon: number | null;
   direccion: string | null; municipio: string; cp: string | null; web: string | null; horarioTexto: string | null;
   /** Fecha literal sin zona horaria de la ficha, o null cuando no se publica. */
   fechaFicha: string | null; accesibilidad: 'si' | 'no' | 'limitado' | 'desconocido'; accesibilidadTexto: string | null;
@@ -36,6 +36,8 @@ export function normalizaSalasMadrid(data: unknown, fechaDatos: string, now?: nu
 export const SALUD_CATALOGO_FECHA: string
 export const SALUD_PRIMARIA_CSV: string
 export const SALUD_URGENCIAS_CSV: string
+export function normalizaEmbalses(data: unknown, now?: number): FuentePublica
+export function normalizaPlayas(data: unknown, now?: number): FuentePublica
 export function normalizaSalud(csv: { primariaCsv: string; urgenciasCsv: string }, fechaDatos?: string, now?: number): Promise<FuentePublica>
 export function validaServicioPublico(item: unknown, fuenteId: FuentePublicaId, now?: number): ServicioPublico
 export function validaFuentePublica(data: unknown, now?: number): FuentePublica

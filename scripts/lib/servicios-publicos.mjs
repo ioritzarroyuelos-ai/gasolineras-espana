@@ -23,6 +23,26 @@ export const SERVICIOS_PUBLICOS_FUENTES = Object.freeze([
     licenciaUrl: 'https://www.sanidad.gob.es/estadEstudios/estadisticas/bancoDatos.htm',
     atribucion: 'Ministerio de Sanidad. Catálogo de Centros de Atención Primaria del SNS y Catálogo de Centros de Atención Urgente Extrahospitalaria, año 2026 (actualizados a 31 de diciembre de 2025), como fuente primaria del dato.',
     min: 10000, max: 25000, maxBytes: 16 * 1024 * 1024 }),
+  // MITECO: capa oficial del Boletín Hidrológico Semanal (dashboard público
+  // del Ministerio). Reserva y capacidad por embalse peninsular >5 hm3,
+  // dato semanal provisional con la fecha del parte; nunca en directo.
+  Object.freeze({ id: 'embalses', nombre: 'Embalses', categoria: 'embalses',
+    fuenteUrl: 'https://www.miteco.gob.es/es/agua/temas/evaluacion-de-los-recursos-hidricos/boletin-hidrologico.html',
+    datosUrl: 'https://services-eu1.arcgis.com/RvnYk1PBUJ9rrAuT/arcgis/rest/services/Embalses_Mapa/FeatureServer/0/query',
+    metaUrl: 'https://services-eu1.arcgis.com/RvnYk1PBUJ9rrAuT/arcgis/rest/services/Embalses_Mapa/FeatureServer/0?f=json',
+    licenciaUrl: 'https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas.html',
+    atribucion: 'Fuente: «© Ministerio para la Transición Ecológica y el Reto Demográfico». Boletín Hidrológico Semanal: embalses peninsulares de más de 5 hm³, datos provisionales sujetos a revisión.',
+    min: 300, max: 600, maxBytes: 4 * 1024 * 1024 }),
+  // MITECO/NÁYADE: censo anual de zonas de aguas de baño declaradas por las
+  // autoridades competentes. Inventario con punto; no hay fuente nacional
+  // en vivo de bandera de hoy, medusas ni cierres, y no se inventa.
+  Object.freeze({ id: 'playas-oficial', nombre: 'Playas y zonas de baño', categoria: 'playas',
+    fuenteUrl: 'https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/agua/censo-aguas-bano.html',
+    datosUrl: 'https://services-eu1.arcgis.com/RvnYk1PBUJ9rrAuT/arcgis/rest/services/UP_CENSO_AGUAS_BA%C3%91O_2022/FeatureServer/0/query',
+    metaUrl: 'https://services-eu1.arcgis.com/RvnYk1PBUJ9rrAuT/arcgis/rest/services/UP_CENSO_AGUAS_BA%C3%91O_2022/FeatureServer/0?f=json',
+    licenciaUrl: 'https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/agua/censo-aguas-bano.html',
+    atribucion: 'Fuente: «© Ministerio para la Transición Ecológica y el Reto Demográfico». Censo de Zonas de Aguas de Baño declarado vía NÁYADE (Ministerio de Sanidad).',
+    min: 1500, max: 4000, maxBytes: 8 * 1024 * 1024 }),
 ])
 export const SERVICIOS_PUBLICOS_MAX_SNAPSHOT_BYTES = 12 * 1024 * 1024
 export const SERVICIOS_PUBLICOS_MAX_MANIFEST_BYTES = 512 * 1024
@@ -51,7 +71,7 @@ export function coordenadasPublicas(id, lat, lon) {
     : id === 'salas-estudio-madrid' ? lat >= 40.3 && lat <= 40.7 && lon >= -3.9 && lon <= -3.5
     // Península, Baleares, Ceuta y Melilla, o Canarias: la caja no prueba el
     // país; la geocodificación exige además municipio o código postal afines.
-    : id === 'salud-oficial' ? (lat >= 35 && lat <= 44.5 && lon >= -10 && lon <= 4.5) || (lat >= 27 && lat <= 30 && lon >= -19 && lon <= -13) : false
+    : ['salud-oficial', 'embalses', 'playas-oficial'].includes(id) ? (lat >= 35 && lat <= 44.5 && lon >= -10 && lon <= 4.5) || (lat >= 27 && lat <= 30 && lon >= -19 && lon <= -13) : false
 }
 function coords(id, latitude, longitude) {
   const lat = number(latitude), lon = number(longitude)
@@ -235,6 +255,83 @@ export async function normalizaSalud({ primariaCsv, urgenciasCsv } = {}, fechaDa
     'Dirección y teléfono se muestran tal como los publica el Ministerio; parte de los centros no publica dirección postal o teléfono. El CSV de urgencias no incluye horario ni municipio: se muestra la localidad y el centro donde se ubica cada dispositivo.',
   ])
 }
+
+// --- Embalses (Boletín Hidrológico Semanal, MITECO) y playas (censo NÁYADE) ---
+// Ambas capas oficiales son GeoJSON de ArcGIS. Ninguna publica municipio:
+// embalses muestra su ámbito hidrográfico y playas la provincia/isla del
+// código NUTS3 de su identificador INSPIRE, etiquetados como tales.
+const PROVINCIA_NUTS3 = { ES111: 'A Coruña', ES112: 'Lugo', ES113: 'Ourense', ES114: 'Pontevedra', ES120: 'Asturias', ES130: 'Cantabria',
+  ES211: 'Araba/Álava', ES212: 'Gipuzkoa', ES213: 'Bizkaia', ES220: 'Navarra', ES230: 'La Rioja', ES241: 'Huesca', ES242: 'Teruel', ES243: 'Zaragoza',
+  ES300: 'Madrid', ES411: 'Ávila', ES412: 'Burgos', ES413: 'León', ES414: 'Palencia', ES415: 'Salamanca', ES416: 'Segovia', ES417: 'Soria',
+  ES418: 'Valladolid', ES419: 'Zamora', ES421: 'Albacete', ES422: 'Ciudad Real', ES423: 'Cuenca', ES424: 'Guadalajara', ES425: 'Toledo',
+  ES431: 'Badajoz', ES432: 'Cáceres', ES511: 'Barcelona', ES512: 'Girona', ES513: 'Lleida', ES514: 'Tarragona', ES521: 'Alicante/Alacant',
+  ES522: 'Castellón/Castelló', ES523: 'Valencia/València', ES531: 'Eivissa y Formentera', ES532: 'Mallorca', ES533: 'Menorca',
+  ES611: 'Almería', ES612: 'Cádiz', ES613: 'Córdoba', ES614: 'Granada', ES615: 'Huelva', ES616: 'Jaén', ES617: 'Málaga', ES618: 'Sevilla',
+  ES620: 'Murcia', ES630: 'Ceuta', ES640: 'Melilla', ES703: 'El Hierro', ES704: 'Fuerteventura', ES705: 'Gran Canaria', ES706: 'La Gomera',
+  ES707: 'La Palma', ES708: 'Lanzarote', ES709: 'Tenerife' }
+const TIPO_BANO = { coastalBathingWater: 'Zona de baño costera', riverBathingWater: 'Zona de baño fluvial',
+  lakeBathingWater: 'Zona de baño en lago o embalse', transitionalBathingWater: 'Zona de baño de transición' }
+const fmtNum = (v, dec = 0) => v.toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec })
+function featuresGeojson(data, f) {
+  const rows = data?.features
+  if (!Array.isArray(rows) || rows.length < f.min || rows.length > f.max) fail()
+  return rows
+}
+function puntoGeojson(f, feature) {
+  const c = feature?.geometry?.coordinates
+  if (feature?.geometry?.type !== 'Point' || !Array.isArray(c) || c.length !== 2) return { lat: null, lon: null }
+  return coords(f.id, c[1], c[0])
+}
+export function normalizaEmbalses(data, now = Date.now()) {
+  const f = source('embalses'), rows = featuresGeojson(data, f), items = []
+  let fecha = null
+  for (const feature of rows) {
+    const r = feature?.properties
+    if (!object(r) || !Number.isSafeInteger(r.EMBALSE_ID) || r.EMBALSE_ID < 1) fail()
+    const nombre = text(r.embalse_nombre, 160), ambito = text(r.ambito_nombre, 120)
+    const capacidad = number(r.agua_total), reserva = number(r.agua_actual)
+    if (!nombre || !ambito || !(capacidad > 5) || !(reserva >= 0) || reserva > capacidad * 1.05) fail()
+    if (!Number.isFinite(r.fecha) || r.fecha > now || r.fecha < now - 45 * 86400000) fail()
+    if (fecha === null) fecha = r.fecha
+    else if (r.fecha !== fecha) fail()
+    const parte = new Date(fecha).toISOString().slice(0, 10).split('-').reverse().join('/')
+    const uso = text(r.Uso, 60)
+    items.push({ ...common(f, 'embalse-' + r.EMBALSE_ID, nombre, 'Ámbito ' + ambito), ...puntoGeojson(f, feature),
+      tipo: 'Reserva ' + fmtNum(reserva) + ' hm³ de ' + fmtNum(capacidad) + ' hm³ (' + fmtNum(reserva / capacidad * 100, 1) + ' %) · parte semanal provisional del ' + parte + (uso ? ' · uso ' + uso.toLowerCase() : ''),
+      codigo: String(r.EMBALSE_ID) })
+  }
+  return snapshot(f, items, new Date(fecha).toISOString(), now, [
+    'Boletín Hidrológico Semanal de MITECO: solo embalses peninsulares de más de 5 hm³. La reserva es el dato provisional de la semana del parte, sujeto a revisión; no es un dato en directo ni de hoy.',
+    'La capa oficial no publica el municipio de cada embalse: la ficha muestra su ámbito hidrográfico. El punto es la localización oficial del embalse, no un acceso ni un aparcamiento.',
+    'El porcentaje se calcula con la reserva y la capacidad publicadas en el mismo parte.',
+  ])
+}
+export function normalizaPlayas(data, now = Date.now()) {
+  const f = source('playas-oficial'), rows = featuresGeojson(data, f), items = []
+  let anyo = null
+  for (const feature of rows) {
+    const r = feature?.properties
+    if (!object(r) || typeof r.localId !== 'string' || !/^ES\d{3}[A-Z]\d{1,10}$/.test(r.localId) || !Number.isSafeInteger(r.cYear)) fail()
+    const provincia = PROVINCIA_NUTS3[r.localId.slice(0, 5)]
+    const bruto = text(r.nameTxtInt, 200)
+    if (!provincia || !bruto || !TIPO_BANO[r.spZoneType]) fail()
+    if (anyo === null) anyo = r.cYear
+    else if (r.cYear !== anyo) fail()
+    // El censo publica el nombre en mayúsculas; se presenta en caja normal
+    // sin añadir acentos ni corregir el nombre oficial.
+    const nombre = bruto.toLowerCase().replace(/(^|[\s\-/])([a-záéíóúñü])/g, (_, s, c) => s + c.toUpperCase()).replace(/\bpm(\d+)\b/g, 'PM$1')
+    const web = webServicio(r.link)
+    items.push({ ...common(f, 'playa-' + r.localId.toLowerCase(), nombre, provincia), ...puntoGeojson(f, feature),
+      tipo: TIPO_BANO[r.spZoneType] + ' · censo ' + anyo, provincia, codigo: r.localId,
+      web: web && new URL(web).hostname === 'nayadeciudadano.sanidad.gob.es' ? web : null })
+  }
+  if (!anyo || anyo < 2020 || anyo > new Date(now).getUTCFullYear()) fail()
+  return snapshot(f, items, anyo + '-01-01T00:00:00.000Z', now, [
+    'Censo anual de zonas de aguas de baño ' + anyo + ' declarado vía NÁYADE: es un inventario oficial, no el estado de hoy. No existe una fuente oficial nacional en vivo de bandera del día, medusas ni cierres temporales, así que no se muestra ninguna.',
+    'La capa oficial no publica el municipio: la ficha muestra la provincia o isla del código territorial de cada zona. El punto es la localización censada, no un acceso ni un aparcamiento.',
+    'Calidad del agua y Bandera Azul no se incluyen: solo se mostrarían cruzadas con su año visible.',
+  ])
+}
 function snapshot(f, items, fechaDatos, now, avisos) {
   const unique = new Map()
   for (const item of items) {
@@ -257,7 +354,9 @@ const ITEM_FIELDS_NUEVOS = new Set(['telefono', 'codigo', 'provincia', 'precisio
 export function identidadPublicaValida(id, fuenteId) {
   return typeof id === 'string' && (fuenteId === 'refugios-cataluna' ? /^refugio-cat-[a-f0-9]{64}$/.test(id)
     : fuenteId === 'salas-estudio-madrid' ? /^estudio-madrid-[1-9]\d{0,15}$/.test(id)
-    : fuenteId === 'salud-oficial' && /^salud-(ap|urg)-[a-z0-9-]{1,48}$/.test(id))
+    : fuenteId === 'salud-oficial' ? /^salud-(ap|urg)-[a-z0-9-]{1,48}$/.test(id)
+    : fuenteId === 'embalses' ? /^embalse-[1-9]\d{0,9}$/.test(id)
+    : fuenteId === 'playas-oficial' && /^playa-es\d{3}[a-z]\d{1,10}$/.test(id))
 }
 export function validaServicioPublico(p, fuenteId, now = Date.now()) {
   const f = source(fuenteId)

@@ -3,7 +3,7 @@ import { readFile, mkdir, writeFile, rename, rm, readdir, lstat, realpath } from
 import { dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
-import { SERVICIOS_PUBLICOS_FUENTES, normalizaRefugios, normalizaSalasMadrid, normalizaSalud, SALUD_CATALOGO_FECHA, SALUD_PRIMARIA_CSV, SALUD_URGENCIAS_CSV, coordenadasPublicas, validaFuentePublica, validaIndicePublicos, validaManifestPublicos, validaBusquedaPublicos, validaIdentidadesPublicas, textoFichaBusquedaPublica, leeJsonPublico,
+import { SERVICIOS_PUBLICOS_FUENTES, normalizaRefugios, normalizaSalasMadrid, normalizaSalud, normalizaEmbalses, normalizaPlayas, SALUD_CATALOGO_FECHA, SALUD_PRIMARIA_CSV, SALUD_URGENCIAS_CSV, coordenadasPublicas, validaFuentePublica, validaIndicePublicos, validaManifestPublicos, validaBusquedaPublicos, validaIdentidadesPublicas, textoFichaBusquedaPublica, leeJsonPublico,
   SERVICIOS_PUBLICOS_LISTA_FILAS, SERVICIOS_PUBLICOS_MAPA_FILAS, SERVICIOS_PUBLICOS_MAX_SHARD_BYTES, SERVICIOS_PUBLICOS_MAX_BUSQUEDA_BYTES, SERVICIOS_PUBLICOS_MAX_MANIFEST_BYTES, SERVICIOS_PUBLICOS_IDENTIDADES_FILAS, SERVICIOS_PUBLICOS_MAX_IDENTIDADES_BYTES } from './lib/servicios-publicos.mjs'
 import { servicioTileId } from './lib/servicios.mjs'
 import { coincideDireccionSalud, preparaDireccionSalud, ubicacionesSaludEuskadi } from './lib/salud-geocodificacion.mjs'
@@ -173,7 +173,36 @@ export async function descargaSalud(io = {}, previous = null) {
   const data = await normalizaSalud({ primariaCsv, urgenciasCsv }, SALUD_CATALOGO_FECHA, now)
   return geocodificaSalud(data, previous, { ...io, fetch: opts.fetch, now })
 }
-const DESCARGAS = { 'refugios-cataluna': descargaRefugios, 'salas-estudio-madrid': descargaSalasMadrid, 'salud-oficial': descargaSalud }
+// --- Embalses y playas: capas GeoJSON oficiales de MITECO (ArcGIS) ---
+// Paginación ordenada y completa: si el servidor anuncia más filas de las
+// recibidas o el total sale de los límites, se conserva la copia anterior.
+async function descargaArcgis(id, normaliza, campos, orden, io = {}) {
+  const opts = { fetch: io.fetch || fetch }, now = io.now ?? Date.now()
+  const f = SERVICIOS_PUBLICOS_FUENTES.find(x => x.id === id), features = []
+  let totalBytes = 0
+  for (let offset = 0; ; offset += 2000) {
+    const url = new URL(f.datosUrl)
+    url.searchParams.set('where', '1=1'); url.searchParams.set('outFields', campos)
+    url.searchParams.set('returnGeometry', 'true'); url.searchParams.set('outSR', '4326')
+    url.searchParams.set('orderByFields', orden); url.searchParams.set('resultRecordCount', '2000')
+    url.searchParams.set('resultOffset', String(offset)); url.searchParams.set('f', 'geojson')
+    const page = await download(url.href, { ...opts, maxBytes: f.maxBytes, accept: 'application/geo+json', timeoutMs: 60000, allowedHost: 'services-eu1.arcgis.com' })
+    totalBytes += page.bytes
+    if (totalBytes > f.maxBytes) fail()
+    const data = leeJsonPublico(page.text)
+    if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features) || !data.features.length) fail()
+    features.push(...data.features)
+    if (features.length > f.max) fail()
+    if (!data.properties?.exceededTransferLimit) break
+    if (data.features.length < 2000) fail()
+  }
+  return normaliza({ type: 'FeatureCollection', features }, now)
+}
+export const descargaEmbalses = io => descargaArcgis('embalses', normalizaEmbalses,
+  'EMBALSE_ID,embalse_nombre,agua_total,agua_actual,ambito_nombre,fecha,Uso', 'EMBALSE_ID', io)
+export const descargaPlayas = io => descargaArcgis('playas-oficial', normalizaPlayas,
+  'localId,nameTxtInt,spZoneType,cYear,link', 'FID', io)
+const DESCARGAS = { 'refugios-cataluna': descargaRefugios, 'salas-estudio-madrid': descargaSalasMadrid, 'salud-oficial': descargaSalud, 'embalses': descargaEmbalses, 'playas-oficial': descargaPlayas }
 export function compruebaContinuidadPublica(previous, next) {
   if (!previous) return
   if (previous.id !== next.id || Date.parse(next.fechaDatos) < Date.parse(previous.fechaDatos) || next.total < previous.total * 0.7

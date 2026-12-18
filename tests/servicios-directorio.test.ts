@@ -17,7 +17,7 @@ const officialLinks = [
   '/cerca?categorias=aparcamientos-madrid', '/cerca?categorias=aparcamientos-vigo',
   '/cerca?categorias=bicis-zaragoza', '/transporte/metro-bilbao', '/trafico/',
   '/farmacias/guardia', '/cerca?categorias=camaras-cataluna', '/itv/',
-  '/servicios/refugios-cataluna', '/servicios/salas-estudio-madrid', '/servicios/salud-oficial',
+  '/servicios/refugios-cataluna', '/servicios/salas-estudio-madrid', '/servicios/salud-oficial', '/servicios/embalses', '/servicios/playas-oficial',
 ]
 
 describe('descubrimiento de servicios y cobertura por fuente', () => {

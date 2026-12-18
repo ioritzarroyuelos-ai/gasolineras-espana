@@ -11,7 +11,7 @@ import { actualizaServiciosPublicos, descargaRefugios, descargaSalasMadrid, comp
 const now = Date.parse('2026-11-21T12:00:00Z'), updated = '2026-11-20T12:00:00.000Z'
 const refs = (n = 1000) => Array.from({ length: n }, (_, i) => ({ ':id': 'row-' + i, nom: 'Refugi ' + i, indicador_refugi: '080018|REFUGI_' + i, codi_municipi: '080018', municipi: 'Abrera', latitud: '41.51957423', longitud: '1.90278811', adreca: 'Plaça del poble', accessibilitat: 'Sí', aigua: 'Sí', lavabo: 'No', ultima_actualitzacio: '2026-05-14T13:40:00.000' }))
 const salas = (n = 30) => ({ '@graph': Array.from({ length: n }, (_, i) => ({ id: String(i + 1), title: 'Sala ' + i, relation: 'http://www.madrid.es/sites/v/index.jsp?vgnextoid=' + i, address: { locality: 'MADRID', 'street-address': 'CALLE EJEMPLO ' + i, 'postal-code': '28033' }, location: { latitude: 40.47777, longitude: -3.6583 }, organization: { accesibility: '1', schedule: 'De lunes a domingo de 9 a 21. Cerrado el 1 de enero.', services: 'Aforo: 60 plazas' } })) })
-function fetcher(options: { rows?: any[]; salas?: any; changedMeta?: boolean; short?: boolean; failCat?: boolean; failMadrid?: boolean; failSalud?: boolean; last?: string; changedHead?: boolean } = {}) {
+function fetcher(options: { rows?: any[]; salas?: any; changedMeta?: boolean; short?: boolean; failCat?: boolean; failMadrid?: boolean; failSalud?: boolean; failAgua?: boolean; last?: string; changedHead?: boolean } = {}) {
   let metadata = 0, heads = 0
   const rows = options.rows || refs(1001), payload = JSON.stringify(options.salas || salas()), last = options.last || updated
   return vi.fn(async (url: any, init: any = {}) => {
@@ -32,6 +32,7 @@ function fetcher(options: { rows?: any[]; salas?: any; changedMeta?: boolean; sh
       return new Response(u.searchParams.get('metodo') === 'dispositivosCSV' ? urgencias : primaria)
     }
     if (u.hostname === 'services-eu1.arcgis.com') {
+      if (options.failAgua) return new Response('No disponible', { status: 503 })
       const offset = Number(u.searchParams.get('resultOffset'))
       const features = u.pathname.includes('Embalses')
         ? Array.from({ length: 375 }, (_, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [-5.77, 36.3] }, properties: { EMBALSE_ID: i + 1, embalse_nombre: 'Embalse ' + i, agua_total: 45, agua_actual: 33, ambito_nombre: 'Guadalete-Barbate', fecha: now - 3 * 86400000, Uso: 'Consuntivo' } }))
@@ -228,7 +229,7 @@ describe('publicación atómica independiente e índice de estado', () => {
   })
   it('sin copia previa registra error por fuente y no finge una descarga correcta', async () => {
     const dir = await mkdtemp(resolve(tmpdir(), 'servicios-publicos-')); temporary.push(dir)
-    const result = await actualizaServiciosPublicos({ dir, fetch: fetcher({ failCat: true, failMadrid: true, failSalud: true }), now, geocodeLimit: 0 })
+    const result = await actualizaServiciosPublicos({ dir, fetch: fetcher({ failCat: true, failMadrid: true, failSalud: true, failAgua: true }), now, geocodeLimit: 0 })
     expect(result.failed).toBe(true)
     for (const row of result.index.fuentes) expect(row).toMatchObject({ estado: 'error', ultimoExito: null, fechaDatos: null, total: 0, bytes: 0, sha256: null })
     expect(result.index.fuentes.map(x => x.id)).toEqual(SERVICIOS_PUBLICOS_FUENTES.map(x => x.id))

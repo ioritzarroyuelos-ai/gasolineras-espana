@@ -319,7 +319,9 @@ export function normalizaPlayas(data, now = Date.now()) {
     else if (r.cYear !== anyo) fail()
     // El censo publica el nombre en mayúsculas; se presenta en caja normal
     // sin añadir acentos ni corregir el nombre oficial.
-    const nombre = bruto.toLowerCase().replace(/(^|[\s\-/])([a-záéíóúñü])/g, (_, s, c) => s + c.toUpperCase()).replace(/\bpm(\d+)\b/g, 'PM$1')
+    const nombre = bruto.toLowerCase().split(' ').map((w, i) => /^pm\d+$/.test(w) ? w.toUpperCase()
+      : i > 0 && ['de', 'la', 'el', 'los', 'las', 'y', 'en', 'a', 'del'].includes(w) ? w
+      : w.replace(/(^|[-/])([a-záéíóúñü])/g, (_, s, c) => s + c.toUpperCase())).join(' ')
     const web = webServicio(r.link)
     items.push({ ...common(f, 'playa-' + r.localId.toLowerCase(), nombre, provincia), ...puntoGeojson(f, feature),
       tipo: TIPO_BANO[r.spZoneType] + ' · censo ' + anyo, provincia, codigo: r.localId,

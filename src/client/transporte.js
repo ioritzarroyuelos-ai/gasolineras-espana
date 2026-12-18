@@ -66,7 +66,7 @@ import { ahoraParteMetro, metroParteActual, validaParteMetro } from '../../scrip
     $('mt-warnings').replaceChildren(...data.warnings.map(w => node('li', w)));
     $('mt-notices').replaceChildren(...(active ? data.avisos.map(a => node('li', 'La fuente indica un tren cancelado hacia ' + a.destino + '.')) : []));
     if (!active) { unavailable('El parte está pendiente de actualizar. No se muestran llegadas hasta poder comprobarlas.'); return; }
-    $('mt-status').textContent = (data.estado === 'parcial' ? 'Parte incompleto: se muestran sólo las llegadas comprobadas. ' : '') + 'Parte de CTB del ' + date(data.fechaDatos) + '.';
+    $('mt-status').textContent = (data.estado === 'parcial' ? 'Parte incompleto: se muestran sólo las llegadas comprobadas. ' : '') + (data.origen === 'moveuskadi' ? 'Parte de Moveuskadi del ' : 'Parte de CTB del ') + date(data.fechaDatos) + '.';
     expires = expiry; prune();
   }
   async function refresh() {

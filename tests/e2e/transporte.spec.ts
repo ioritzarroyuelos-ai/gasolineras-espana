@@ -8,7 +8,7 @@ let clientScript = ''
 test.beforeAll(async () => { clientScript = (await build({ entryPoints: ['src/client/transporte.js'], bundle: true, write: false, format: 'iife', target: 'es2020' })).outputFiles[0].text })
 function fixtureData(now: number): Parte {
   const iso = (n: number) => new Date(n).toISOString()
-  return { schema: 1, redId: 'metro-bilbao', red: 'Metro Bilbao', evaluadoEn: iso(now), consultado: iso(now), fechaDatos: iso(now), caduca: iso(now + 120000), estado: 'actual', directorioActual: true, fechaDirectorio: iso(now - 3600000), directorioConsultado: iso(now - 3000000),
+  return { schema: 1, origen: 'ctb', redId: 'metro-bilbao', red: 'Metro Bilbao', evaluadoEn: iso(now), consultado: iso(now), fechaDatos: iso(now), caduca: iso(now + 120000), estado: 'actual', directorioActual: true, fechaDirectorio: iso(now - 3600000), directorioConsultado: iso(now - 3000000),
     fuenteUrl: 'https://data.ctb.eus/dataset/metro-bilbao-online', datosUrl: 'https://ctb-gtfs-rt.s3.eu-south-2.amazonaws.com/metro-bilbao-trip-updates.pb', directorioUrl: 'https://data.ctb.eus/dataset/horario-metro-bilbao', licenciaUrl: 'https://creativecommons.org/licenses/by/4.0/', atribucion: 'CTB · Metro Bilbao', total: 42, llegadasTotal: 2, rechazadas: 0, avisos: [], warnings: ['Una lista vacía no confirma que no haya trenes.'],
     items: Array.from({ length: 42 }, (_, i) => ({ id: 'metro-bilbao-' + (i + 1), nombre: i === 0 ? 'Abando' : i === 1 ? 'San Mamés' : 'Estación ' + (i + 1), lat: 43.26, lon: -2.93, llegadasTotal: i < 2 ? 1 : 0, limitado: false, avisos: [], llegadas: i < 2 ? [{ viajeId: String(i + 1), paradaId: '1.0', destino: i === 0 ? 'Etxebarri' : '<img src=x onerror=alert(1)>', llegada: iso(now + (i + 1) * 60000), tipo: 'llegada_estimada', fechaParte: iso(now) }] : [] })) }
 }
@@ -28,7 +28,7 @@ for (const width of [1280, 390, 320]) test('Metro Bilbao: 42 estaciones accesibl
   await expect(page.locator('.mt-arrival')).toHaveCount(2)
   await expect(page.locator('.mt-arrival small').first()).toContainText('Parte de las')
   await expect(page.locator('.mt-station img')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Ver estaciones de Metro Bilbao en el mapa' })).toHaveAttribute('href', '/cerca?municipio=48020&categorias=metro-bilbao')
+  await expect(page.getByRole('link', { name: 'Ver estaciones en el mapa' })).toHaveAttribute('href', '/cerca?municipio=48020&categorias=metro-bilbao')
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   expect((await new AxeBuilder({ page }).include('.mt-main').analyze()).violations).toEqual([])
   await page.screenshot({ path: info.outputPath('metro-' + width + '.png'), fullPage: false })

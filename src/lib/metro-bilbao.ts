@@ -6,6 +6,14 @@ const { transit_realtime } = gtfsRealtimeBindings
 export const METRO_RT_URL = 'https://ctb-gtfs-rt.s3.eu-south-2.amazonaws.com/metro-bilbao-trip-updates.pb'
 export const METRO_FUENTE = 'https://data.ctb.eus/dataset/metro-bilbao-online'
 export const METRO_STATIC_FUENTE = 'https://data.ctb.eus/dataset/horario-metro-bilbao'
+export const MOVEUSKADI_METRO_FUENTE = 'https://opendata.euskadi.eus/catalogo/-/moveuskadi-datos-de-la-red-de-transporte-publico-de-euskadi-operadores-horarios-paradas-calendario-tarifas-etc/'
+// Destino publicado por la redirección del catálogo oficial; no seguimos redirecciones arbitrarias.
+export const MOVEUSKADI_METRO_RT_URL = 'https://s3.itbatera.euskadi.eus/02-pro-e3525cfb1b3d99109c5220a2b24bcb30-inet/transport/moveuskadi/metro_bilbao/gtfsrt_metro_bilbao_trip_updates.pb'
+type MetroFuente = 'moveuskadi' | 'ctb'
+const fuentesRT = {
+  moveuskadi: { url: MOVEUSKADI_METRO_RT_URL, fuente: MOVEUSKADI_METRO_FUENTE, nombre: 'Moveuskadi · Open Data Euskadi', licencia: 'https://opendata.euskadi.eus/general/-/informacion-legal-opendata/' },
+  ctb: { url: METRO_RT_URL, fuente: METRO_FUENTE, nombre: 'Consorcio de Transportes de Bizkaia (CTB)', licencia: 'https://creativecommons.org/licenses/by/4.0/' },
+} as const
 export const METRO_RT_MAX_AGE = 120000
 export const METRO_STATIC_MAX_AGE = 72 * 3600000
 type Station = { id: string; nombre: string; lat: number; lon: number }
@@ -18,7 +26,7 @@ export type MetroCatalogo = {
 export type MetroAssets = { fetch: (request: Request) => Promise<Response> }
 type Store = { match: (key: string) => Promise<Response | undefined>; put: (key: string, value: Response) => Promise<void> }
 export type MetroIO = { fetch?: typeof fetch; cache?: Store; now?: number; timeoutMs?: number }
-type RealtimeCopy = { raw: Uint8Array<ArrayBuffer>; modified: string; checked: string; at: number }
+type RealtimeCopy = { raw: Uint8Array<ArrayBuffer>; modified: string; checked: string; at: number; origen: MetroFuente }
 // Respaldo acotado (una copia por función de transporte, normalmente una por
 // isolate). Sólo guarda bytes validados; no conserva promesas ni peticiones.
 const realtimeMemory = new WeakMap<typeof fetch, RealtimeCopy>()
@@ -110,7 +118,8 @@ function seconds(value: unknown): number | null {
   const n = typeof value === 'number' ? value : typeof value === 'object' && 'toNumber' in value && typeof value.toNumber === 'function' ? value.toNumber() : Number(String(value))
   return Number.isSafeInteger(n) && n > 0 ? n * 1000 : null
 }
-export function normalizaMetroRealtime(catalog: MetroCatalogo, raw: Uint8Array, modified: string, consultado: string, now = Date.now()) {
+export function normalizaMetroRealtime(catalog: MetroCatalogo, raw: Uint8Array, modified: string, consultado: string, now = Date.now(), origen: MetroFuente = 'ctb') {
+  const fuente = fuentesRT[origen]
   if (raw.length > 512000) return fail()
   const feed = transit_realtime.FeedMessage.decode(raw), stamp = seconds(feed.header?.timestamp), modifiedStamp = Date.parse(modified)
   if (feed.header?.gtfsRealtimeVersion !== '2.0' || feed.header.incrementality !== 0 || stamp === null || stamp > now || !Number.isFinite(modifiedStamp) || modifiedStamp > now || feed.entity.length > 1000) return fail()
@@ -165,40 +174,57 @@ export function normalizaMetroRealtime(catalog: MetroCatalogo, raw: Uint8Array, 
   if (!directoryFresh) warnings.push('El catálogo de estaciones y destinos necesita actualizarse. No se unen llegadas con un catálogo antiguo.')
   if (skew) warnings.push('La fuente presenta un pequeño desfase en algunos relojes. La hora mostrada corresponde a la publicación completa del parte.')
   if (rejected) warnings.push('Algunas actualizaciones no se han podido unir con seguridad al catálogo y no se muestran.')
-  warnings.push('Son llegadas estimadas publicadas por CTB, no horas de salida ni el horario completo. Una lista vacía no confirma que no haya trenes.')
+  warnings.push('Son llegadas estimadas, no horas de salida ni el horario completo. Una lista vacía no confirma que no haya trenes.')
   const items = Object.entries(catalog.estaciones).map(([id, station]) => {
     const list = (arrivals.get(id) || []).sort((a, b) => a.llegada.localeCompare(b.llegada))
     return { ...station, llegadas: list.slice(0, 5), llegadasTotal: list.length, limitado: list.length > 5, avisos: notices.get(id) || [] }
   }).sort((a, b) => compareNames(a.nombre, b.nombre))
   return { schema: 1, redId: 'metro-bilbao', red: 'Metro Bilbao', consultado, fechaDatos: new Date(published).toISOString(), caduca: new Date(published + METRO_RT_MAX_AGE).toISOString(),
     estado: !fresh || !directoryFresh ? 'sin_actualizar' : rejected ? 'parcial' : 'actual', directorioActual: directoryFresh, fechaDirectorio: catalog.fechaDatos, directorioConsultado: catalog.ts,
-    fuenteUrl: METRO_FUENTE, datosUrl: METRO_RT_URL, directorioUrl: METRO_STATIC_FUENTE, licenciaUrl: 'https://creativecommons.org/licenses/by/4.0/', atribucion: 'Consorcio de Transportes de Bizkaia (CTB) · Metro Bilbao · CC-BY4.0',
+    origen, fuenteUrl: fuente.fuente, datosUrl: fuente.url, directorioUrl: METRO_STATIC_FUENTE, licenciaUrl: fuente.licencia, atribucion: fuente.nombre + ' · Metro Bilbao',
     total: items.length, llegadasTotal: items.reduce((sum, item) => sum + item.llegadasTotal, 0), rechazadas: rejected, avisos: cancellations, warnings, items }
 }
 export async function cargaMetroBilbao(assets: MetroAssets, io: MetroIO = {}) {
-  const now = io.now ?? Date.now(), catalog = await cargaCatalogoMetro(assets, now), key = 'https://webapp-3ft.pages.dev/__cache/metro-bilbao/v1/rt'
+  const clock = () => io.now ?? Date.now()
+  const now = clock(), catalog = await cargaCatalogoMetro(assets, now), key = 'https://webapp-3ft.pages.dev/__cache/metro-bilbao/v2/rt'
   const fetcher = io.fetch || fetch, memory = realtimeMemory.get(fetcher)
-  if (memory && now >= memory.at && now - memory.at < 30000) return normalizaMetroRealtime(catalog, memory.raw, memory.modified, memory.checked, now)
+  const normalize = (copy: RealtimeCopy) => normalizaMetroRealtime(catalog, copy.raw, copy.modified, copy.checked, clock(), copy.origen)
+  if (memory && now >= memory.at && now - memory.at < 30000) return normalize(memory)
   if (io.cache) try {
     const hit = await io.cache.match(key)
     if (hit) {
-      const checked = hit.headers.get('X-EU-Consultado') || '', age = now - Date.parse(checked)
-      if (Number.isFinite(age) && age >= 0 && age < 30000) {
-        const raw = await bytes(hit, 512000), modified = hit.headers.get('Last-Modified') || ''
-        const data = normalizaMetroRealtime(catalog, raw, modified, checked, now)
-        realtimeMemory.set(fetcher, { raw, modified, checked, at: Date.parse(checked) })
+      const checked = hit.headers.get('X-EU-Consultado') || '', age = now - Date.parse(checked), origen = hit.headers.get('X-EU-Fuente-Metro')
+      if (Number.isFinite(age) && age >= 0 && age < 30000 && (origen === 'moveuskadi' || origen === 'ctb')) {
+        const copy: RealtimeCopy = { raw: await bytes(hit, 512000), modified: hit.headers.get('Last-Modified') || '', checked, at: Date.parse(checked), origen }
+        const data = normalize(copy)
+        realtimeMemory.set(fetcher, copy)
         return data
       }
       if (hit.body) void hit.body.cancel().catch(() => {})
     }
   } catch {}
-  const controller = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('Metro Bilbao no respondió a tiempo')) }, io.timeoutMs ?? 6000) })
-  try {
-    const result = await Promise.race([timeout, (async () => { const response = await fetcher(METRO_RT_URL, { redirect: 'manual', signal: controller.signal, headers: { Accept: 'application/x-protobuf' } }); return { raw: await bytes(response, 512000), modified: response.headers.get('Last-Modified') || '' } })()])
-    const checked = new Date(io.now ?? Date.now()).toISOString(), data = normalizaMetroRealtime(catalog, result.raw, result.modified, checked, io.now ?? Date.now())
-    realtimeMemory.set(fetcher, { ...result, checked, at: Date.parse(checked) })
-    if (io.cache) try { await io.cache.put(key, new Response(result.raw, { headers: { 'Cache-Control': 'public, max-age=30', 'Last-Modified': result.modified, 'X-EU-Consultado': checked, 'Content-Type': 'application/x-protobuf' } })) } catch {}
-    return data
-  } finally { if (timer !== undefined) clearTimeout(timer) }
+  const budget = io.timeoutMs ?? 6000, first = Math.max(1, Math.floor(budget / 2))
+  async function download(origen: MetroFuente, limit: number) {
+    const controller = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('Metro Bilbao no respondió a tiempo')) }, limit) })
+    try {
+      return await Promise.race([timeout, (async () => {
+        const response = await fetcher(fuentesRT[origen].url, { redirect: 'manual', signal: controller.signal, headers: { Accept: 'application/x-protobuf' } })
+        const raw = await bytes(response, 512000), at = clock()
+        const copy = { raw, modified: response.headers.get('Last-Modified') || '', checked: new Date(at).toISOString(), at, origen }
+        return { copy, data: normalize(copy) }
+      })()])
+    } finally { if (timer !== undefined) clearTimeout(timer) }
+  }
+  let candidate = await download('moveuskadi', first).catch(() => null)
+  if (candidate?.data.estado !== 'actual') {
+    const fallback = await download('ctb', Math.max(1, budget - first)).catch(() => null)
+    if (fallback && (!candidate || fallback.data.estado === 'actual' || candidate.data.estado === 'sin_actualizar' && fallback.data.estado === 'parcial')) candidate = fallback
+  }
+  if (!candidate) return fail()
+  const { copy } = candidate
+  const data = normalize(copy)
+  realtimeMemory.set(fetcher, copy)
+  if (io.cache) try { await io.cache.put(key, new Response(copy.raw, { headers: { 'Cache-Control': 'public, max-age=30', 'Last-Modified': copy.modified, 'X-EU-Consultado': copy.checked, 'X-EU-Fuente-Metro': copy.origen, 'Content-Type': 'application/x-protobuf' } })) } catch {}
+  return data
 }

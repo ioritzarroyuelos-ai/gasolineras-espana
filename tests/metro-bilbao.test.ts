@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { transit_realtime as gtfs } from 'gtfs-realtime-bindings'
 import { Hono } from 'hono'
 import type { Env } from '../src/index'
-import { validaCatalogoMetro, normalizaMetroRealtime, cargaCatalogoMetro, cargaMetroBilbao, METRO_FUENTE, METRO_STATIC_FUENTE, METRO_RT_URL, type MetroIO } from '../src/lib/metro-bilbao'
+import { validaCatalogoMetro, normalizaMetroRealtime, cargaCatalogoMetro, cargaMetroBilbao, METRO_FUENTE, METRO_STATIC_FUENTE, METRO_RT_URL, MOVEUSKADI_METRO_FUENTE, MOVEUSKADI_METRO_RT_URL, type MetroIO } from '../src/lib/metro-bilbao'
 import { registerTransporteRoutes } from '../src/routes/transporte'
 
 const now = Date.parse('2026-11-21T00:30:00Z'), iso = (n = now) => new Date(n).toISOString(), http = (n = now) => new Date(n).toUTCString()
@@ -131,8 +131,26 @@ describe('Metro Bilbao: llegadas verificadas sin inventar salidas', () => {
     const second = await cargaMetroBilbao(a, { fetch: fetcher, cache, now: now + 29000 })
     expect(fetcher).toHaveBeenCalledTimes(1); expect(second.consultado).toBe(first.consultado)
     await cargaMetroBilbao(a, { fetch: fetcher, cache, now: now + 30000 }); expect(fetcher).toHaveBeenCalledTimes(2)
-    expect(fetcher.mock.calls[0][0]).toBe(METRO_RT_URL)
+    expect(fetcher.mock.calls[0][0]).toBe(MOVEUSKADI_METRO_RT_URL)
     expect(fetcher.mock.calls[0][1]).toMatchObject({ redirect: 'manual', headers: { Accept: 'application/x-protobuf' } })
+  })
+  it('usa Moveuskadi primero y publica su procedencia sin mezclar partes', async () => {
+    const fetcher = vi.fn(async () => new Response(new Uint8Array(feed()), { headers: { 'Last-Modified': http() } }))
+    const result = await cargaMetroBilbao(assets(), { fetch: fetcher, now })
+    expect(result).toMatchObject({ origen: 'moveuskadi', fuenteUrl: MOVEUSKADI_METRO_FUENTE, llegadasTotal: 1 })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+  it.each(['caducado', 'incompatible', 'caído'])('usa CTB con su propia procedencia si Moveuskadi está %s', async mode => {
+    const fetcher = vi.fn(async (url: string | Request | URL) => {
+      if (url === MOVEUSKADI_METRO_RT_URL) {
+        if (mode === 'caído') return new Response(null, { status: 503 })
+        if (mode === 'incompatible') return new Response(new Uint8Array(feed([entity('999')])), { headers: { 'Last-Modified': http() } })
+        return new Response(new Uint8Array(feed([entity()], now - 120000)), { headers: { 'Last-Modified': http() } })
+      }
+      return new Response(new Uint8Array(feed()), { headers: { 'Last-Modified': http() } })
+    })
+    expect(await cargaMetroBilbao(assets(), { fetch: fetcher, now })).toMatchObject({ origen: 'ctb', fuenteUrl: METRO_FUENTE, llegadasTotal: 1 })
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([MOVEUSKADI_METRO_RT_URL, METRO_RT_URL])
   })
   it('un fallo de Cache API conserva respaldo acotado30s sin rejuvenecer el parte', async () => {
     const a = assets(), cache: NonNullable<MetroIO['cache']> = { match: async () => { throw Error('cache down') }, put: async () => { throw Error('cache down') } }

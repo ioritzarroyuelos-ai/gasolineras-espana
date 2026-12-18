@@ -148,12 +148,12 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
     }
     if (selected.has(METRO_CATEGORY.id)) {
       box.append(link('Ver todas las estaciones y llegadas de Metro Bilbao', '/transporte/metro-bilbao'));
-      box.append(el('p', 'Fuente: Consorcio de Transportes de Bizkaia · Metro Bilbao. Son llegadas estimadas, no salidas ni el horario completo. Se comprueban cada 30 segundos mientras consultas esta capa.'));
+      box.append(el('p', 'Fuentes: Moveuskadi y Consorcio de Transportes de Bizkaia (CTB). Son llegadas estimadas, no salidas ni el horario completo. Se comprueban cada 30 segundos mientras consultas esta capa.'));
       if (metroSource) box.append(el('p', metroSource.total + ' estaciones en el catálogo del ' + date(metroSource.fechaDirectorio) + '. Parte de llegadas del ' + new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(metroSource.fechaDatos)) + '.'));
       if (!metroCurrent()) box.append(el('p', 'No hay un parte reciente comprobable. Una lista vacía no confirma que no haya trenes.', 'sv-warning'));
       else if (metroSource.estado === 'parcial') box.append(el('p', 'Parte incompleto: sólo se muestran las llegadas comprobadas.', 'sv-warning'));
       box.append(el('p', 'Los filtros de horario, gratuidad y accesibilidad no se aplican a estas llegadas. La fuente no confirma esos datos.'));
-      box.append(link('Fuente oficial de llegadas · CTB', 'https://data.ctb.eus/dataset/metro-bilbao-online'), link('Licencia CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'));
+      box.append(link('Moveuskadi · Open Data Euskadi', 'https://opendata.euskadi.eus/catalogo/-/moveuskadi-datos-de-la-red-de-transporte-publico-de-euskadi-operadores-horarios-paradas-calendario-tarifas-etc/'), link('Fuente oficial de llegadas · CTB', 'https://data.ctb.eus/dataset/metro-bilbao-online'), link('Licencia CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'));
     }
     if (selected.has(CARGADORES_CATEGORIA)) {
       if (chargingSource) box.append(el('p', chargingSource.total.toLocaleString('es-ES') + ' puntos de recarga en el directorio. Copia consultada: ' + date(chargingSource.consultado) + '.'));
@@ -832,7 +832,7 @@ import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico
   }
   function metroDetails(poi, popup) {
     const card = el(popup ? 'div' : 'article', null, popup ? 'sv-popup' : 'sv-card'); card.dataset.servicio = poi.id;
-    card.append(el('p', 'Metro Bilbao · CTB', 'sv-kind'), el('h3', poi.nombre));
+    card.append(el('p', metroSource?.origen === 'moveuskadi' ? 'Metro Bilbao · Moveuskadi' : 'Metro Bilbao · CTB', 'sv-kind'), el('h3', poi.nombre));
     const distance = distanciaServicio(reference(), poi);
     if (distance !== null) card.append(el('p', (distance < 1 ? Math.round(distance * 1000) + ' m' : distance.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' km') + ' ' + originLabel + ' · en línea recta', 'sv-meta'));
     const arrivals = metroCurrent() ? metroLlegadasActuales(poi, metroSource, metroNow()) : [];

@@ -31,6 +31,14 @@ function fetcher(options: { rows?: any[]; salas?: any; changedMeta?: boolean; sh
         ...Array.from({ length: 1001 }, (_, i) => `${2600 + i};PUNTO DE ATENCIÓN CONTINUADA (PAC);;SEVILLA;Sevilla;Andalucía;;CENTRO SALUD ${i}`)].join('\n')
       return new Response(u.searchParams.get('metodo') === 'dispositivosCSV' ? urgencias : primaria)
     }
+    if (u.hostname === 'services-eu1.arcgis.com') {
+      const offset = Number(u.searchParams.get('resultOffset'))
+      const features = u.pathname.includes('Embalses')
+        ? Array.from({ length: 375 }, (_, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [-5.77, 36.3] }, properties: { EMBALSE_ID: i + 1, embalse_nombre: 'Embalse ' + i, agua_total: 45, agua_actual: 33, ambito_nombre: 'Guadalete-Barbate', fecha: now - 3 * 86400000, Uso: 'Consuntivo' } }))
+        : Array.from({ length: 2304 }, (_, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [2.567, 41.5802] }, properties: { localId: 'ES511M' + String(6624 + i).padStart(6, '0'), nameTxtInt: 'PLAYA EJEMPLO', spZoneType: 'coastalBathingWater', cYear: 2025, link: null } }))
+      const page = features.slice(offset, offset + 2000)
+      return Response.json({ type: 'FeatureCollection', properties: { exceededTransferLimit: offset + page.length < features.length }, features: page })
+    }
     if (u.hostname === 'www.cartociudad.es') return Response.json([])
     if (options.failMadrid) return new Response('No disponible', { status: 503 })
     const secondHead = init.method === 'HEAD' && heads++ > 0

@@ -284,13 +284,16 @@ function puntoGeojson(f, feature) {
 }
 export function normalizaEmbalses(data, now = Date.now()) {
   const f = source('embalses'), rows = featuresGeojson(data, f), items = []
-  let fecha = null
+  let fecha = null, omitidos = 0
   for (const feature of rows) {
     const r = feature?.properties
     if (!object(r) || !Number.isSafeInteger(r.EMBALSE_ID) || r.EMBALSE_ID < 1) fail()
     const nombre = text(r.embalse_nombre, 160), ambito = text(r.ambito_nombre, 120)
     const capacidad = number(r.agua_total), reserva = number(r.agua_actual)
-    if (!nombre || !ambito || !(capacidad > 5) || !(reserva >= 0) || reserva > capacidad * 1.05) fail()
+    if (!nombre || !ambito || !(capacidad > 0) || !(reserva >= 0) || reserva > capacidad * 1.05) fail()
+    // La capa redondea la capacidad a hm³ enteros e incluye algunos embalses
+    // de 5 hm3 o menos; el boletín es de más de 5, así que se omiten esos.
+    if (capacidad <= 5) { omitidos++; continue }
     if (!Number.isFinite(r.fecha) || r.fecha > now || r.fecha < now - 45 * 86400000) fail()
     if (fecha === null) fecha = r.fecha
     else if (r.fecha !== fecha) fail()
@@ -300,6 +303,7 @@ export function normalizaEmbalses(data, now = Date.now()) {
       tipo: 'Reserva ' + fmtNum(reserva) + ' hm³ de ' + fmtNum(capacidad) + ' hm³ (' + fmtNum(reserva / capacidad * 100, 1) + ' %) · parte semanal provisional del ' + parte + (uso ? ' · uso ' + uso.toLowerCase() : ''),
       codigo: String(r.EMBALSE_ID) })
   }
+  if (omitidos > rows.length * 0.1) fail()
   return snapshot(f, items, new Date(fecha).toISOString(), now, [
     'Boletín Hidrológico Semanal de MITECO: solo embalses peninsulares de más de 5 hm³. La reserva es el dato provisional de la semana del parte, sujeto a revisión; no es un dato en directo ni de hoy.',
     'La capa oficial no publica el municipio de cada embalse: la ficha muestra su ámbito hidrográfico. El punto es la localización oficial del embalse, no un acceso ni un aparcamiento.',
@@ -311,7 +315,7 @@ export function normalizaPlayas(data, now = Date.now()) {
   let anyo = null
   for (const feature of rows) {
     const r = feature?.properties
-    if (!object(r) || typeof r.localId !== 'string' || !/^ES\d{3}[A-Z]\d{1,10}$/.test(r.localId) || !Number.isSafeInteger(r.cYear)) fail()
+    if (!object(r) || typeof r.localId !== 'string' || !/^ES\d{3}[A-Z]\d{1,10}[A-Z]?$/.test(r.localId) || !Number.isSafeInteger(r.cYear)) fail()
     const provincia = PROVINCIA_NUTS3[r.localId.slice(0, 5)]
     const bruto = text(r.nameTxtInt, 200)
     if (!provincia || !bruto || !TIPO_BANO[r.spZoneType]) fail()
@@ -358,7 +362,7 @@ export function identidadPublicaValida(id, fuenteId) {
     : fuenteId === 'salas-estudio-madrid' ? /^estudio-madrid-[1-9]\d{0,15}$/.test(id)
     : fuenteId === 'salud-oficial' ? /^salud-(ap|urg)-[a-z0-9-]{1,48}$/.test(id)
     : fuenteId === 'embalses' ? /^embalse-[1-9]\d{0,9}$/.test(id)
-    : fuenteId === 'playas-oficial' && /^playa-es\d{3}[a-z]\d{1,10}$/.test(id))
+    : fuenteId === 'playas-oficial' && /^playa-es\d{3}[a-z]\d{1,10}[a-z]?$/.test(id))
 }
 export function validaServicioPublico(p, fuenteId, now = Date.now()) {
   const f = source(fuenteId)

@@ -107,8 +107,16 @@ test.describe('Sondeos sin JavaScript', () => {
   test('Congreso y Senado tienen fichas propias y el reparto europeo se consulta desde la portada', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/politica/')
-    const indice: IndexFile = await (await page.request.get('/api/politica/elecciones')).json()
-    const convocatoria = indice.elecciones.find(e => e.id === 'generales')!.fecha
+    // La API limita a 120 llamadas/min por cliente y la suite E2E la
+    // presiona: un 429 transitorio no debe tumbar la prueba.
+    let indice: IndexFile | undefined
+    for (let intento = 0; intento < 15 && !indice?.elecciones; intento++) {
+      const respuesta = await page.request.get('/api/politica/elecciones')
+      if (respuesta.ok()) indice = await respuesta.json()
+      else await page.waitForTimeout(2000)
+    }
+    expect(indice?.elecciones).toBeTruthy()
+    const convocatoria = indice!.elecciones.find(e => e.id === 'generales')!.fecha
     const generales: EleccionFile = await (await page.request.get('/data/politica/generales.json')).json()
     const tarjeta = page.locator('article.el').filter({ has: page.locator('a.go[href="/politica/generales"]') })
     if (convocatoria.confirmada && convocatoria.fuente) {

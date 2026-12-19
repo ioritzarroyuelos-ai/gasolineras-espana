@@ -278,5 +278,13 @@
   }
   window.addEventListener('focus', refreshFavorites);
   draw();
-  void drawPvpc();
+  // La luz se pide solo cuando su tarjeta o el dato de Hoy entran en
+  // pantalla: la portada no gasta una llamada a la API si nadie la ve.
+  const pvpcTargets = [...document.querySelectorAll('[data-pvpc], [data-pvpc-hoy]')];
+  if (pvpcTargets.length && 'IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); void drawPvpc(); }
+    }, { rootMargin: '200px' });
+    for (const target of pvpcTargets) observer.observe(target);
+  } else if (pvpcTargets.length) void drawPvpc();
 })();

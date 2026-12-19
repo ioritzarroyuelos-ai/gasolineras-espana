@@ -219,6 +219,7 @@ test('la tarjeta de la luz muestra el PVPC de /api/pvpc y declara sus límites',
   await page.goto('/mi-dia')
   const tarjeta = page.locator('[data-dia-module="luz"]')
   await expect(tarjeta).toBeVisible()
+  await tarjeta.scrollIntoViewIfNeeded()
   await expect(tarjeta).toContainText('0,0984')
   await expect(tarjeta).toContainText('14:00 · 0,0659 €/kWh')
   await expect(tarjeta).toContainText('20:00 · 0,1633 €/kWh')

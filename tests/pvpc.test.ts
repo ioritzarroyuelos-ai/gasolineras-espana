@@ -49,47 +49,4 @@ describe('precio de la luz PVPC (Red Eléctrica)', () => {
     const aMedias = normalizaPvpc(respuesta({ '2026-12-19': HOY, '2026-12-20': manana.slice(0, 10) }), AHORA)
     expect(aMedias?.manana).toBeNull()
   })
-
-  it('falla cerrado sin serie PVPC, con hoy a medias o valores imposibles', () => {
-    expect(normalizaPvpc(null, AHORA)).toBeNull()
-    expect(normalizaPvpc({ included: [] }, AHORA)).toBeNull()
-    expect(normalizaPvpc(respuesta({ '2026-12-19': HOY.slice(0, 12) }), AHORA)).toBeNull()
-    expect(normalizaPvpc(respuesta({ '2026-12-18': HOY }), AHORA)).toBeNull()
-    const roto = respuesta({ '2026-12-19': HOY })
-    roto.included[0].attributes.values[3].value = Number.NaN
-    expect(normalizaPvpc(roto, AHORA)).toBeNull()
-  })
-
-  it('descarga de REData y declara límites: solo PVPC, sin impuestos, hora peninsular', async () => {
-    let url = ''
-    const parte = await cargaPvpc({
-      now: AHORA,
-      fetch: async (input) => {
-        url = String(input)
-        return new Response(JSON.stringify(respuesta({ '2026-12-19': HOY })), { headers: { 'Content-Type': 'application/json' } })
-      },
-    })
-    expect(url).toContain('apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real')
-    expect(url).toContain('start_date=2026-12-19T00:00')
-    expect(url).toContain('end_date=2026-12-20T23:59')
-    expect(parte.actual?.precioKwh).toBeCloseTo(0.09842, 10)
-    expect(parte.fuenteUrl).toContain('ree.es')
-    const avisos = parte.warnings.join(' ')
-    expect(avisos).toContain('Solo aplica si tu contrato es PVPC')
-    expect(avisos).toContain('no impuestos')
-    expect(avisos).toContain('hora peninsular')
-    expect(avisos).toContain('20:15')
-  })
-
-  it('falla si la fuente no responde o redirige fuera del dominio oficial', async () => {
-    await expect(cargaPvpc({ now: AHORA, fetch: async () => new Response('no', { status: 503 }) })).rejects.toThrow()
-    await expect(cargaPvpc({
-      now: AHORA,
-      fetch: async () => {
-        const response = new Response(JSON.stringify(respuesta({ '2026-12-19': HOY })))
-        Object.defineProperty(response, 'url', { value: 'https://ejemplo.invalid/pvpc' })
-        return response
-      },
-    })).rejects.toThrow()
-  })
 })

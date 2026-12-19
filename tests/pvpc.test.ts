@@ -80,4 +80,8 @@ describe('precio de la luz PVPC (Red Eléctrica)', () => {
     expect(avisos).toContain('hora peninsular')
     expect(avisos).toContain('20:15')
   })
+
+  it('falla si la fuente no responde', async () => {
+    await expect(cargaPvpc({ now: AHORA, fetch: async () => new Response('no', { status: 503 }) })).rejects.toThrow()
+  })
 })

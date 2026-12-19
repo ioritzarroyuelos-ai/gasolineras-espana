@@ -36,6 +36,7 @@ a{color:var(--eu-accent);text-underline-offset:4px}button,input,select{font:inhe
 .eu-weather-strip{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}.eu-weather-strip a{font-size:12px;color:var(--eu-ink);padding:7px 9px;border-radius:9px;background:#ffffff8c;text-decoration:none}
 .eu-gas{background:#0b5563;color:#fff;border-color:#0b5563}.eu-gas .eu-muted,.eu-gas .eu-source{color:#cfe0e2}.eu-gas a{color:var(--eu-amber)}.eu-gas .eu-price{color:var(--eu-amber)}.eu-gas .eu-bookmark{border-color:#3d7a85;color:#fff}.eu-gas .eu-bookmark.is-saved{background:#0d2b33}.eu-gas .eu-button{background:var(--eu-lime);color:#0d2b33;border-color:var(--eu-lime)}
 .eu-price{font-weight:740;font-size:43px;letter-spacing:-.045em;line-height:1.2;margin:8px 0 3px!important}.eu-price small{font-size:17px;letter-spacing:0;font-weight:500}.eu-price-label{font-size:12px;color:#cfe0e2;margin-bottom:6px!important}
+.eu-luz .eu-price{color:var(--eu-accent)}.eu-luz .eu-price-label{color:var(--eu-muted)}.eu-luz-horas{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.eu-luz-horas div{border:1px solid var(--eu-line);border-radius:6px;padding:10px 12px}.eu-luz-horas small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.07em;font-weight:750;color:var(--eu-muted);margin-bottom:4px}.eu-luz-horas b{font-size:17px;font-variant-numeric:tabular-nums}.eu-luz-horas .eu-luz-barata{border-color:var(--eu-amber);background:#fdf6e0}
 .eu-pharmacy{background:#eef1f2}.eu-pharmacy-symbol{display:flex;justify-content:center;align-items:center;width:56px;height:56px;border-radius:6px;background:#0b5563;color:#fff;font-size:38px;font-weight:400;margin:6px 0 18px}
 .eu-score{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;align-items:center;padding:15px 0;border-top:1px solid var(--eu-line);border-bottom:1px solid var(--eu-line);font-size:14px;font-weight:650;margin-bottom:13px}
 .eu-score b{font-size:26px;font-variant-numeric:tabular-nums}
@@ -76,7 +77,7 @@ body.eu-landing .eu-main{padding:28px 36px 56px}
 body.eu-landing .eu-hero{display:none}
 .eu-hoy{display:block;margin:0 0 22px}
 .eu-hoy h2{font-size:30px;margin:0 0 14px;letter-spacing:-.03em}
-.eu-hoy-fila{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--eu-line);border-radius:6px;background:var(--eu-surface);overflow:hidden}
+.eu-hoy-fila{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1px solid var(--eu-line);border-radius:6px;background:var(--eu-surface);overflow:hidden}
 .eu-hoy-dato{padding:16px 18px;border-left:1px solid var(--eu-line);text-decoration:none;color:var(--eu-ink);min-height:104px}
 .eu-hoy-dato:first-child{border-left:0}
 .eu-hoy-dato:hover{background:var(--eu-soft)}

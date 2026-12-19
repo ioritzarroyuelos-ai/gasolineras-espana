@@ -39,7 +39,7 @@ describe('portada, Mi día y observatorio de precios', () => {
     expect(res.headers.get('location')).toBe('/gasolineras/mapa?action=cheapest')
   })
 
-  it('/mi-dia conserva los seis accesos aunque no haya datos', async () => {
+  it('/mi-dia conserva los siete accesos aunque no haya datos', async () => {
     const res = await app.request('/mi-dia', {}, { ASSETS: assets404() })
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toContain('text/html')
@@ -51,6 +51,10 @@ describe('portada, Mi día y observatorio de precios', () => {
       expect(html).toContain('data-dia-module="' + id + '"')
       expect(html).toContain('href="/' + id + '/"')
     }
+    // El precio de la luz no es una sección con URL propia: vive en Mi día.
+    expect(html).toContain('data-dia-module="luz"')
+    expect(html).toContain('Precio de la luz')
+    expect(html).toContain('data-pvpc')
     expect(html).not.toMatch(/\sstyle=/)
     expect(res.headers.get('content-security-policy')).not.toContain('unsafe-inline')
   })

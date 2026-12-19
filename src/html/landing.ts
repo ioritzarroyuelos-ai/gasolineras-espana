@@ -31,18 +31,20 @@ export interface LandingData {
 const MODULOS = [
   { id: 'tiempo', nombre: 'El tiempo', url: '/tiempo/' },
   { id: 'gasolineras', nombre: 'Gasolineras', url: '/gasolineras/' },
+  { id: 'luz', nombre: 'Precio de la luz', url: '/mi-dia' },
   { id: 'deportes', nombre: 'Deportes', url: '/deportes/' },
   { id: 'farmacias', nombre: 'Farmacias de guardia', url: '/farmacias/' },
   { id: 'itv', nombre: 'ITV', url: '/itv/' },
   { id: 'politica', nombre: 'Política', url: '/politica/' },
 ] as const
 type Modulo = typeof MODULOS[number]['id']
-const PREDETERMINADOS: Modulo[] = ['tiempo', 'gasolineras', 'deportes']
+const PREDETERMINADOS: Modulo[] = ['tiempo', 'gasolineras', 'luz', 'deportes']
 
 function icono(id: string): string {
   const paths: Record<string, string> = {
     tiempo: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
     gasolineras: '<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M2 21h14M4 11h10M14 12h2a2 2 0 0 1 2 2v3a2 2 0 0 0 4 0V8l-4-4M19 5v4h3"/>',
+    luz: '<path d="M13 2 4 14h6l-1 8 9-12h-6z"/>',
     farmacias: '<path d="M8 3h8v5h5v8h-5v5H8v-5H3V8h5z"/>',
     deportes: '<circle cx="12" cy="12" r="9"/><path d="m12 7 5 4-2 6H9l-2-6zM12 3v4m9 4h-4M17 20l-2-3M7 20l2-3M3 11h4"/>',
     itv: '<path d="m4 10 2-6h12l2 6M3 10h18v9H3zM6 19v2m12-2v2M6 14h2m8 0h2"/>',
@@ -110,9 +112,19 @@ function tarjetaDeportes(data: LandingData, day: boolean): string {
     + (day ? '<h3>Lo que sigues</h3><div class="eu-favorites" data-dia-sport-favs><p>Pulsa ☆ en Deportes para seguir equipos, pilotos y competiciones.</p></div>' : '')
     + '<div class="eu-direct"><a href="/deportes/futbol">Fútbol</a><a href="/deportes/baloncesto">Baloncesto</a><a href="/deportes/motor">Motor</a></div><div class="eu-card-foot"><a href="/deportes/">Ver deportes y clasificaciones →</a></div></article>'
 }
+function tarjetaLuz(day: boolean): string {
+  // Los precios llegan de /api/pvpc (Red Eléctrica) al cargar; sin JavaScript
+  // queda el enlace oficial. Nunca se pinta un precio de reserva.
+  return abreTarjeta('luz', day, 'eu-luz')
+    + '<h2>La luz, hora a hora.</h2>'
+    + '<div data-pvpc aria-live="polite"><p class="eu-muted">Consultando los precios de hoy en Red Eléctrica…</p></div>'
+    + '<p class="eu-source">Precio PVPC (tarifa regulada), término de energía sin impuestos, en hora peninsular. Si tu contrato es de mercado libre, tu precio es el de tu contrato.</p>'
+    + `<div class="eu-card-foot"><a href="https://www.ree.es/es/operacion/sistema-electrico/pvpc" rel="noopener">Precios en Red Eléctrica →</a></div></article>`
+}
 function tarjeta(id: Modulo, data: LandingData, day: boolean): string {
   if (id === 'tiempo') return tarjetaTiempo(data, day)
   if (id === 'gasolineras') return tarjetaGas(data, day)
+  if (id === 'luz') return tarjetaLuz(day)
   if (id === 'deportes') return tarjetaDeportes(data, day)
   const m = data.localidad
   if (id === 'farmacias') return abreTarjeta(id, day, 'eu-pharmacy')
@@ -163,6 +175,7 @@ function franjaHoy(data: LandingData): string {
   return `<section class="eu-hoy" aria-labelledby="hoy-titulo"><h2 id="hoy-titulo">Hoy en ${esc(m?.nombre || 'España')}</h2><div class="eu-hoy-fila">`
     + dato(m?.tiempo.url || t?.url || '/tiempo/', 'El tiempo', t ? esc(t.tmax ?? '—') + '°' : '—', t ? 'Máxima de hoy · mínima ' + (t.tmin ?? '—') + '° · ' + (t.cielo || t.fuente || 'AEMET') : 'Sin resumen vigente para hoy; consulta la previsión')
     + dato(m?.gas.url || '/gasolineras/', 'Gasolina 95', precio ? esc(precio.toFixed(3).replace('.', ',')) + ' <small>€/L</small>' : '—', m ? (precio ? 'La más barata publicada en tu municipio' : 'Precios pendientes de actualizar') : 'Media nacional del Ministerio')
+    + `<a class="eu-hoy-dato" href="/mi-dia${query}" data-pvpc-hoy><small>Precio de la luz</small><b>—</b><span>PVPC de esta hora, según Red Eléctrica</span></a>`
     + dato(m?.farmacias.url || '/farmacias/guardia', 'Farmacia de guardia', m?.farmacias.count ? esc(String(m.farmacias.count)) : '—', m?.farmacias.count ? 'En el turno publicado; llama antes de ir' : 'Consulta turnos y horarios oficiales')
     + dato('/cerca' + query + (query ? '&' : '?') + 'categorias=cargadores-electricos', 'Cargadores eléctricos', 'Mapa', 'Operador, conector y potencia; sin disponibilidad en directo')
     + datoFestivo(m)
@@ -200,7 +213,7 @@ export function buildLandingPage(nonce = '', reqUrl = 'https://webapp-3ft.pages.
     ${localidadHtml(data.localidad, data.encontrados, data.query, day ? '/mi-dia' : '/')}${day ? '' : panelMapa(data)}
     ${day ? '<section class="eu-home-favorites" aria-label="Lugares favoritos">' + favoritosLugares() + '</section>' : ''}
     ${day ? '<noscript><p class="eu-muted">Puedes consultar estos servicios sin JavaScript. Para personalizar los bloques y recordar tus preferencias, activa JavaScript en tu navegador.</p></noscript><section id="mi-dia-vacio" class="eu-empty" hidden><h2>Tu día empieza aquí</h2><p>Añade los bloques que quieras ver, o vuelve a la selección inicial.</p><button type="button" class="eu-button" data-dia-reset>Restaurar mis bloques</button></section>' : '<div class="eu-section-head" id="cerca-servicios"><h2>Lo que necesitas, a un toque.</h2><p>Guarda tus bloques y aparecerán en tus favoritos y en Mi día.</p></div>'}
-    <div class="eu-grid${day ? '' : ' eu-home-grid'}"${day ? ' id="mi-dia-modulos"' : ''}>${(day ? MODULOS.map(m => m.id) : ['tiempo', 'gasolineras', 'farmacias', 'deportes', 'itv', 'politica'] as Modulo[]).map(id => tarjeta(id, data, day)).join('')}</div>
+    <div class="eu-grid${day ? '' : ' eu-home-grid'}"${day ? ' id="mi-dia-modulos"' : ''}>${(day ? MODULOS.map(m => m.id) : ['tiempo', 'gasolineras', 'luz', 'farmacias', 'deportes', 'itv', 'politica'] as Modulo[]).map(id => tarjeta(id, data, day)).join('')}</div>
     <p class="sr-only" id="mi-dia-estado" role="status" aria-live="polite"></p>
     <section class="eu-support"><div><h2>${day ? 'Tus favoritos vienen contigo.' : 'Menos buscar. Más hacer.'}</h2><p>${day ? 'Las estrellas del mapa y de Deportes aparecen también aquí. Elige tu municipio para tener a mano sus servicios.' : 'Entra en Mi día, elige lo que te interesa y ordénalo como prefieras. La próxima vez, lo encontrarás a tu gusto.'}</p></div><a class="eu-button secondary" href="${day ? '/gasolineras/mapa?action=favs' : '/mi-dia' + query}">${day ? 'Ver favoritas en el mapa' : 'Descubrir Mi día →'}</a></section>
     <nav class="eu-direct" aria-label="Más información"><a href="/precios-carburantes">Resumen de precios de carburantes</a><a href="/farmacias/guardia">Guardias por provincia</a><a href="/acerca">Fuentes de los datos</a></nav>

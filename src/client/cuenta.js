@@ -378,7 +378,7 @@
     await prepareServiceChange();
     if (!window.confirm('¿Vaciar los favoritos y ajustes de esta cuenta en España Útil? Se enviará el cambio cuando haya conexión. No cierra la sesión de Google ni cancela las suscripciones de Telegram. El historial de servicios de este navegador también se borrará.')) return false;
     const empty = { gs_favs_v1: [], gs_profile_v1: {}, 'eu-deportes-favoritos-v1': [],
-      'eu-mi-dia-v1': { version: 1, visible: [], order: ['tiempo', 'gasolineras', 'deportes', 'farmacias', 'itv', 'politica'] },
+      'eu-mi-dia-v1': { version: 1, visible: [], order: ['tiempo', 'gasolineras', 'luz', 'deportes', 'farmacias', 'itv', 'politica'] },
       'espana-util-municipio': null, [serviceStorageName]: [], [servicePrefsStorageName]: { version: 1, categorias: [], municipios: [] }, [itvKey]: { version: 1, recordatorio: null } };
     apply(empty); saveHistory({ enabled: false, items: [] });
     await Promise.all(keys.map(changed));

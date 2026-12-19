@@ -4,9 +4,9 @@
   const key = 'eu-mi-dia-v1';
   const gasKey = 'gs_favs_v1', sportKey = 'eu-deportes-favoritos-v1';
   const serviceStorageName = 'eu-servicios-favoritos-v1';
-  const modules = ['tiempo', 'gasolineras', 'deportes', 'farmacias', 'itv', 'politica'];
-  const names = { tiempo: 'El tiempo', gasolineras: 'Gasolineras', deportes: 'Deportes', farmacias: 'Farmacias de guardia', itv: 'ITV', politica: 'Política' };
-  const defaults = () => ({ version: 1, visible: modules.slice(0, 3), order: [...modules] });
+  const modules = ['tiempo', 'gasolineras', 'luz', 'deportes', 'farmacias', 'itv', 'politica'];
+  const names = { tiempo: 'El tiempo', gasolineras: 'Gasolineras', luz: 'Precio de la luz', deportes: 'Deportes', farmacias: 'Farmacias de guardia', itv: 'ITV', politica: 'Política' };
+  const defaults = () => ({ version: 1, visible: modules.slice(0, 4), order: [...modules] });
   const panel = document.querySelector('[data-mi-dia]');
   const homeFavorites = document.getElementById('mis-favoritos');
   const grid = document.getElementById('mi-dia-modulos');
@@ -112,7 +112,7 @@
     });
   }
   for (const button of document.querySelectorAll('[data-dia-reset]')) button.addEventListener('click', () => {
-    state = defaults(); save('Mi día vuelve a mostrar el tiempo, gasolineras y deportes.');
+    state = defaults(); save('Mi día vuelve a mostrar el tiempo, gasolineras, el precio de la luz y deportes.');
     customize?.focus();
   });
   function setOrganizer(open) {
@@ -181,7 +181,7 @@
     drawFavorites('[data-dia-service-favs]', places, 'Guarda lugares con la estrella de Servicios cerca de ti y aparecerán aquí.');
     if (!homeFavorites) return;
     const selected = configured ? state.order.filter(id => state.visible.includes(id)) : [];
-    const urls = { tiempo: '/tiempo/', gasolineras: '/gasolineras/mapa', deportes: '/deportes/', farmacias: '/farmacias/guardia', itv: '/itv/', politica: '/politica/' };
+    const urls = { tiempo: '/tiempo/', gasolineras: '/gasolineras/mapa', luz: '/mi-dia', deportes: '/deportes/', farmacias: '/farmacias/guardia', itv: '/itv/', politica: '/politica/' };
     drawFavorites('[data-home-module-favs]', selected.map(id => ({ nombre: names[id], url: urls[id] })), 'Pulsa Guardar en los bloques de esta página para tenerlos a mano.');
     homeFavorites.hidden = !window.EUCuenta?.user && !gas.length && !sport.length && !places.length && !selected.length;
     if (!homeFavorites.hidden && !favoriteAnchorRestored && location.hash === '#mis-favoritos') {
@@ -204,6 +204,79 @@
     } else if (detail.keys?.some(value => [gasKey, sportKey, serviceStorageName].includes(value))) refreshFavorites();
   });
   window.addEventListener('pageshow', () => { if (!unsaved) { state = readState(); configured = hasSavedState(); } draw(); });
+
+  // Precio de la luz PVPC: llega de /api/pvpc (Red Eléctrica vía servidor).
+  // Si la fuente falla se dice y queda el enlace oficial; nunca un precio
+  // guardado de otro día.
+  async function drawPvpc() {
+    const cajas = [...document.querySelectorAll('[data-pvpc]')];
+    const hoy = document.querySelector('[data-pvpc-hoy]');
+    if (!cajas.length && !hoy) return;
+    const precio = v => typeof v === 'number' && Number.isFinite(v)
+      ? v.toFixed(4).replace('.', ',') : null;
+    const hora = h => h && typeof h.hora === 'string' ? h.hora : null;
+    try {
+      const res = await fetch('/api/pvpc', { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error('pvpc');
+      const d = await res.json();
+      const actual = precio(d?.actual?.precioKwh), barata = d?.hoy?.barata, cara = d?.hoy?.cara;
+      const proxima = d?.proximaBarata;
+      if (!actual || !precio(barata?.precioKwh) || !precio(cara?.precioKwh)) throw new Error('pvpc');
+      const manana = d.manana && precio(d.manana.barata?.precioKwh)
+        ? 'Mañana, la hora más barata será las ' + hora(d.manana.barata) + ' (' + precio(d.manana.barata.precioKwh) + ' €/kWh).'
+        : 'Los precios de mañana se publican hacia las 20:15.';
+      for (const caja of cajas) {
+        caja.textContent = '';
+        const etiqueta = document.createElement('p');
+        etiqueta.className = 'eu-price-label';
+        etiqueta.textContent = 'PVPC esta hora (' + hora(d.actual) + ' peninsular)';
+        const grande = document.createElement('p');
+        grande.className = 'eu-price';
+        grande.textContent = actual + ' ';
+        const unidad = document.createElement('small');
+        unidad.textContent = '€/kWh';
+        grande.append(unidad);
+        const horas = document.createElement('div');
+        horas.className = 'eu-luz-horas';
+        const bloque = (titulo, h, clase) => {
+          const div = document.createElement('div');
+          if (clase) div.className = clase;
+          const small = document.createElement('small');
+          small.textContent = titulo;
+          const b = document.createElement('b');
+          b.textContent = hora(h) + ' · ' + precio(h.precioKwh) + ' €/kWh';
+          div.append(small, b);
+          return div;
+        };
+        horas.append(
+          bloque(proxima && proxima.hora !== barata.hora ? 'Más barata que queda hoy' : 'Hora más barata de hoy', proxima || barata, 'eu-luz-barata'),
+          bloque('Hora más cara de hoy', cara),
+        );
+        const nota = document.createElement('p');
+        nota.className = 'eu-muted';
+        nota.textContent = manana;
+        caja.append(etiqueta, grande, horas, nota);
+      }
+      if (hoy) {
+        const b = hoy.querySelector('b'), span = hoy.querySelector('span');
+        if (b) b.textContent = actual + ' €/kWh';
+        if (span) span.textContent = 'PVPC de las ' + hora(d.actual) + ' · más barata hoy a las ' + hora(barata);
+      }
+    } catch {
+      for (const caja of cajas) {
+        caja.textContent = '';
+        const p = document.createElement('p');
+        p.className = 'eu-muted';
+        p.textContent = 'No se puede comprobar el precio ahora. Consulta los precios publicados por Red Eléctrica.';
+        caja.append(p);
+      }
+      if (hoy) {
+        const span = hoy.querySelector('span');
+        if (span) span.textContent = 'No se puede comprobar ahora; consulta Red Eléctrica';
+      }
+    }
+  }
   window.addEventListener('focus', refreshFavorites);
   draw();
+  void drawPvpc();
 })();

@@ -59,4 +59,25 @@ describe('precio de la luz PVPC (Red Eléctrica)', () => {
     roto.included[0].attributes.values[3].value = Number.NaN
     expect(normalizaPvpc(roto, AHORA)).toBeNull()
   })
+
+  it('descarga de REData y declara límites: solo PVPC, sin impuestos, hora peninsular', async () => {
+    let url = ''
+    const parte = await cargaPvpc({
+      now: AHORA,
+      fetch: async (input) => {
+        url = String(input)
+        return new Response(JSON.stringify(respuesta({ '2026-12-19': HOY })), { headers: { 'Content-Type': 'application/json' } })
+      },
+    })
+    expect(url).toContain('apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real')
+    expect(url).toContain('start_date=2026-12-19T00:00')
+    expect(url).toContain('end_date=2026-12-20T23:59')
+    expect(parte.actual?.precioKwh).toBeCloseTo(0.09842, 10)
+    expect(parte.fuenteUrl).toContain('ree.es')
+    const avisos = parte.warnings.join(' ')
+    expect(avisos).toContain('Solo aplica si tu contrato es PVPC')
+    expect(avisos).toContain('no impuestos')
+    expect(avisos).toContain('hora peninsular')
+    expect(avisos).toContain('20:15')
+  })
 })

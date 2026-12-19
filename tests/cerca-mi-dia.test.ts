@@ -134,10 +134,10 @@ describe('salida segura y navegación de la portada', () => {
     expect(landingHeaders('prueba-nonce')['Cache-Control']).toBe('no-store')
   })
 
-  it('mantiene los seis servicios en HTML, con tres visibles inicialmente en Mi día y selección sin JS', () => {
+  it('mantiene los siete servicios en HTML, con cuatro visibles inicialmente en Mi día y selección sin JS', () => {
     const doc = pagina({ vista: 'mi-dia', localidad: localidad(), query: 'Durango', encontrados: [{ ine: '48027', nombre: 'Durango', provinciaNombre: 'Bizkaia' }] })
-    expect(doc.querySelectorAll('#mi-dia-modulos [data-dia-module]')).toHaveLength(6)
-    expect(doc.querySelectorAll('#mi-dia-modulos [data-dia-module]:not([hidden])').map(el => el.getAttribute('data-dia-module'))).toEqual(['tiempo', 'gasolineras', 'deportes'])
+    expect(doc.querySelectorAll('#mi-dia-modulos [data-dia-module]')).toHaveLength(7)
+    expect(doc.querySelectorAll('#mi-dia-modulos [data-dia-module]:not([hidden])').map(el => el.getAttribute('data-dia-module'))).toEqual(['tiempo', 'gasolineras', 'luz', 'deportes'])
     expect(doc.querySelectorAll('#localidad-servicios a')).toHaveLength(4)
     expect(doc.querySelector('#localidad-titulo')?.text).toBe('Tu municipio: Durango')
     expect(doc.querySelector('.localidad ul a')?.getAttribute('href')).toBe('/mi-dia?municipio=48027')

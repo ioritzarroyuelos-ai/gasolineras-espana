@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { ministryFixture } from './ministry-fixture'
 
 const clave = 'eu-mi-dia-v1'
-const porDefecto = ['tiempo', 'gasolineras', 'deportes']
+const porDefecto = ['tiempo', 'gasolineras', 'luz', 'deportes']
 const visibles = (page: Page) => page.locator('#mi-dia-modulos [data-dia-module]:visible')
 const ordenVisible = (page: Page) => visibles(page).evaluateAll(cards => cards.map(card => card.getAttribute('data-dia-module')))
 
@@ -17,11 +17,11 @@ test('Mi día guarda selección y orden, y comparte los marcadores con Cerca de 
   await page.locator('[data-dia-up="gasolineras"]').click()
   await page.locator('#mi-dia-listo').click()
   await expect(page.locator('#mi-dia-ajustes')).toBeHidden()
-  await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'deportes', 'farmacias'])
+  await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'luz', 'deportes', 'farmacias'])
   const guardado = await page.evaluate(key => localStorage.getItem(key), clave)
   expect(guardado).toBeTruthy()
   await page.reload()
-  await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'deportes', 'farmacias'])
+  await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'luz', 'deportes', 'farmacias'])
   expect(await page.evaluate(key => localStorage.getItem(key), clave)).toBe(guardado)
 
   await page.goto('/')
@@ -30,7 +30,7 @@ test('Mi día guarda selección y orden, y comparte los marcadores con Cerca de 
   await page.locator('[data-dia-toggle="tiempo"]:visible').click()
   await page.locator('[data-dia-toggle="farmacias"]').click()
   await page.goto('/mi-dia')
-  await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'tiempo', 'deportes'])
+  await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'tiempo', 'luz', 'deportes'])
 })
 
 test('vaciar el panel y restaurarlo funciona, con reordenación accesible por teclado', async ({ page }) => {
@@ -53,7 +53,7 @@ test('vaciar el panel y restaurarlo funciona, con reordenación accesible por te
   // cae al documento al deshabilitar el botón que se acaba de pulsar.
   await expect(page.locator('[data-dia-setting="gasolineras"] :focus')).toHaveCount(1)
   expect(await page.locator('[data-dia-setting="gasolineras"] :focus').isEnabled()).toBe(true)
-  await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'tiempo', 'deportes'])
+  await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'tiempo', 'luz', 'deportes'])
 })
 
 test('el municipio elegido sigue compartido al visitar Mi día y las secciones', async ({ page }) => {
@@ -115,7 +115,7 @@ test('un navegador que bloquea almacenamiento mantiene la navegación y permite 
   await expect(page.locator('#mi-dia-estado')).toContainText(/guardar|guardad|navegador|visita/i)
   await expect(page.locator('[data-dia-module="itv"]')).toBeVisible()
   await page.locator('[data-dia-down="tiempo"]').click()
-  await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'tiempo', 'deportes', 'itv'])
+  await expect.poll(() => ordenVisible(page)).toEqual(['gasolineras', 'tiempo', 'luz', 'deportes', 'itv'])
   await page.locator('#mi-dia-listo').click()
   await expect(page.locator('.mh-nav a[href="/farmacias/"]')).toBeVisible()
   expect(errores).toEqual([])
@@ -149,7 +149,7 @@ test('preferencias dañadas y favoritos ajenos al portal no crean bloques ni enl
   await expect(page.locator('[data-dia-gas-favs] a')).toHaveCount(1)
   await expect(page.locator('[data-dia-gas-favs] a')).toHaveAttribute('href', '/gasolineras/mapa?action=favs')
   await page.locator('#mi-dia-personalizar').click()
-  await expect(page.locator('[data-dia-setting]')).toHaveCount(6)
+  await expect(page.locator('[data-dia-setting]')).toHaveCount(7)
   expect(errores).toEqual([])
 })
 
@@ -201,4 +201,27 @@ test('portada, panel y ajustes caben en móvil y conservan contraste, foco y CSP
     }
   }
   expect(errores).toEqual([])
+})
+
+test('la tarjeta de la luz muestra el PVPC de /api/pvpc y declara sus límites', async ({ page }) => {
+  await page.route('**/api/pvpc', route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      actual: { hora: '11:00', precioKwh: 0.09842 },
+      hoy: {
+        barata: { hora: '14:00', precioKwh: 0.06586 },
+        cara: { hora: '20:00', precioKwh: 0.16334 },
+      },
+      proximaBarata: { hora: '14:00', precioKwh: 0.06586 },
+      manana: null,
+    }),
+  }))
+  await page.goto('/mi-dia')
+  const tarjeta = page.locator('[data-dia-module="luz"]')
+  await expect(tarjeta).toBeVisible()
+  await expect(tarjeta).toContainText('0,0984')
+  await expect(tarjeta).toContainText('14:00 · 0,0659 €/kWh')
+  await expect(tarjeta).toContainText('20:00 · 0,1633 €/kWh')
+  await expect(tarjeta).toContainText('20:15')
+  await expect(tarjeta).toContainText('mercado libre')
 })

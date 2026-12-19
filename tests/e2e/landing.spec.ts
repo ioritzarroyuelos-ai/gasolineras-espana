@@ -69,7 +69,7 @@ test.describe('Portada España Útil (/)', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/')
     await expect(page.locator('.eu-hero')).toBeHidden()
-    await expect(page.locator('.eu-hoy-dato')).toHaveCount(5)
+    await expect(page.locator('.eu-hoy-dato')).toHaveCount(6)
     await expect(page.locator('.eu-mapa-panel')).toBeVisible()
     const navBox = await page.locator('.mh-nav').boundingBox()
     const mainBox = await page.locator('.eu-main').boundingBox()

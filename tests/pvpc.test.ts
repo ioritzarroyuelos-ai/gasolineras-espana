@@ -49,4 +49,14 @@ describe('precio de la luz PVPC (Red Eléctrica)', () => {
     const aMedias = normalizaPvpc(respuesta({ '2026-12-19': HOY, '2026-12-20': manana.slice(0, 10) }), AHORA)
     expect(aMedias?.manana).toBeNull()
   })
+
+  it('falla cerrado sin serie PVPC, con hoy a medias o valores imposibles', () => {
+    expect(normalizaPvpc(null, AHORA)).toBeNull()
+    expect(normalizaPvpc({ included: [] }, AHORA)).toBeNull()
+    expect(normalizaPvpc(respuesta({ '2026-12-19': HOY.slice(0, 12) }), AHORA)).toBeNull()
+    expect(normalizaPvpc(respuesta({ '2026-12-18': HOY }), AHORA)).toBeNull()
+    const roto = respuesta({ '2026-12-19': HOY })
+    roto.included[0].attributes.values[3].value = Number.NaN
+    expect(normalizaPvpc(roto, AHORA)).toBeNull()
+  })
 })

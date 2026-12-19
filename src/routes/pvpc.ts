@@ -11,7 +11,9 @@ export function registerPvpcRoutes(app: Hono<{ Bindings: Env }>): void {
   // mañana. No necesita la ubicación de nadie: el precio es nacional.
   // Lo consume la tarjeta «Precio de la luz» de Mi día y la portada.
   app.get('/api/pvpc', async c => {
-    c.header('Cache-Control', 'no-store'); c.header('X-Content-Type-Options', 'nosniff')
+    // Respuesta idéntica para todo el mundo y con caché interna de 15 min:
+    // se puede cachear en navegador/CDN y no presiona el límite de la API.
+    c.header('Cache-Control', 'public, max-age=900, s-maxage=900'); c.header('X-Content-Type-Options', 'nosniff')
     if (new URL(c.req.url).search) return c.json({ error: 'El precio PVPC es nacional y no necesita tu ubicación.' }, 400)
     try {
       const data = await cargaPvpc({ cache: await sourceCache() })

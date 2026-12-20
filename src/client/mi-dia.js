@@ -16,7 +16,7 @@
   const rows = [...document.querySelectorAll('[data-dia-setting]')];
   const cards = [...document.querySelectorAll('[data-dia-module]')];
   const bookmarks = [...document.querySelectorAll('[data-dia-toggle]')];
-  if (!panel && !homeFavorites && !bookmarks.length) return;
+  if (!panel && !homeFavorites && !bookmarks.length && !document.querySelector('[data-avisos-aemet]')) return;
   await Promise.resolve(window.EUCuenta?.ready).catch(() => {});
 
   function cleanState(value) {
@@ -205,6 +205,75 @@
   });
   window.addEventListener('pageshow', () => { if (!unsaved) { state = readState(); configured = hasSavedState(); } draw(); });
 
+
+  // Avisos AEMET en Hoy/Mi día: banner solo con aviso EN VIGOR ahora para
+  // el municipio elegido. Sin aviso en vigor, con AEMET caído o sin
+  // municipio no se pinta nada: nunca un «sin avisos» en Hoy. Los próximos
+  // avisos se ven en la ficha de Tiempo.
+  async function drawAvisosAemet() {
+    const cajas = [...document.querySelectorAll('[data-avisos-aemet]')];
+    if (!cajas.length) return;
+    const ineValido = v => typeof v === 'string' && /^\d{5}$/.test(v) ? v : null;
+    let ine = ineValido(new URLSearchParams(location.search).get('municipio'));
+    if (!ine) { try { ine = ineValido(localStorage.getItem('espana-util-municipio')); } catch { /* sin almacenamiento */ } }
+    if (!ine) ine = cajas.map(caja => ineValido(caja.dataset.ine)).find(Boolean) || null;
+    if (!ine) return;
+    try {
+      const res = await fetch('/api/tiempo/avisos/' + ine, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (!d || d.estado !== 'verificado' || !Array.isArray(d.avisos)) return;
+      const ahora = Date.now();
+      const gravedad = { amarillo: 1, naranja: 2, rojo: 3 };
+      const enVigor = d.avisos.filter(a => a && gravedad[a.nivel]
+        && typeof a.fenomeno === 'string' && a.fenomeno.trim()
+        && Date.parse(a.inicio) <= ahora && ahora <= Date.parse(a.fin));
+      if (!enVigor.length) return;
+      const grupos = new Map();
+      for (const a of enVigor) {
+        const clave = [a.nivel, a.inicio, a.fin].join('/');
+        const grupo = grupos.get(clave) || { nivel: a.nivel, fin: a.fin, fenomenos: new Set() };
+        grupo.fenomenos.add(a.fenomeno.trim());
+        grupos.set(clave, grupo);
+      }
+      const ordenados = [...grupos.values()]
+        .sort((a, b) => gravedad[b.nivel] - gravedad[a.nivel] || Date.parse(a.fin) - Date.parse(b.fin))
+        .slice(0, 3);
+      const zonaHoraria = ['35', '38'].includes(ine.slice(0, 2)) ? 'Atlantic/Canary' : 'Europe/Madrid';
+      const hasta = fin => new Intl.DateTimeFormat('es-ES', {
+        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: zonaHoraria,
+      }).format(new Date(fin));
+      const url = typeof d.url === 'string' && d.url.startsWith('https://www.aemet.es/')
+        ? d.url : 'https://www.aemet.es/es/eltiempo/prediccion/avisos';
+      for (const caja of cajas) {
+        caja.replaceChildren();
+        for (const grupo of ordenados) {
+          const banner = document.createElement('div');
+          banner.className = 'eu-aviso-aemet eu-aviso-aemet-' + grupo.nivel;
+          const titulo = document.createElement('strong');
+          titulo.textContent = 'Aviso ' + grupo.nivel + ' en vigor · ' + [...grupo.fenomenos].join(' y ');
+          const detalle = document.createElement('p');
+          detalle.textContent = 'Zona de avisos AEMET: '
+            + (typeof d.zona === 'string' && d.zona.trim() ? d.zona.trim() : 'la zona de tu municipio')
+            + ' · hasta ' + hasta(grupo.fin) + ' (hora local)';
+          banner.append(titulo, detalle);
+          if (grupo.nivel === 'rojo') {
+            const emergencia = document.createElement('p');
+            emergencia.className = 'eu-aviso-112';
+            emergencia.textContent = 'En emergencia, llama al 112.';
+            banner.append(emergencia);
+          }
+          const enlace = document.createElement('a');
+          enlace.href = url;
+          enlace.rel = 'noopener';
+          enlace.textContent = 'Ver avisos oficiales de AEMET';
+          banner.append(enlace);
+          caja.append(banner);
+        }
+      }
+    } catch { /* Sin banner: no se afirma que no haya avisos. */ }
+  }
+
   // Precio de la luz PVPC: llega de /api/pvpc (Red Eléctrica vía servidor).
   // Si la fuente falla se dice y queda el enlace oficial; nunca un precio
   // guardado de otro día.
@@ -278,6 +347,7 @@
   }
   window.addEventListener('focus', refreshFavorites);
   draw();
+  void drawAvisosAemet();
   // La luz se pide solo cuando su tarjeta o el dato de Hoy entran en
   // pantalla: la portada no gasta una llamada a la API si nadie la ve.
   const pvpcTargets = [...document.querySelectorAll('[data-pvpc], [data-pvpc-hoy]')];

@@ -83,6 +83,7 @@ function tarjetaTiempo(data: LandingData, day: boolean): string {
     + `<h2>${esc(m?.nombre || t?.nombre || 'El tiempo cerca de ti')}</h2>`
     + (t ? `<div class="eu-weather-main"><div><div class="eu-weather-number">${esc(t.tmax ?? '—')}°</div><span class="eu-weather-range">Máxima del día · mínima ${esc(t.tmin ?? '—')}°</span></div><span class="eu-weather-symbol" aria-hidden="true">${emojiCielo(t.cielo)}</span></div><p class="eu-weather-summary">${esc(t.cielo || 'Consulta la previsión por horas')}</p><p class="eu-source">Previsión de hoy · ${esc(t.fuente || 'AEMET')}${t.elaborado ? ' · elaborado ' + esc(fecha(t.elaborado, m ? zonaTiempo(m.ine) : 'Europe/Madrid')) : ''}</p>`
       : `<div class="eu-weather-main"><p class="eu-weather-empty">${m ? 'Consulta la previsión de tu municipio.' : '¿Paraguas o gafas de sol?'}</p><span class="eu-weather-symbol" aria-hidden="true">?</span></div><p class="eu-muted">${m ? 'No tenemos un resumen vigente para hoy. Comprueba la última predicción y los avisos.' : 'Elige tu municipio para ver la previsión y los avisos de tu zona.'}</p>`)
+    + `<div data-avisos-aemet${m ? ' data-ine="' + esc(m.ine) + '"' : ''} aria-live="polite"></div>`
     + `<div class="eu-card-foot"><a href="${esc(url)}">${t ? 'Previsión por horas y avisos' : 'Consultar el tiempo'} →</a></div>`
     + (!m && !day && (data.tiempo?.length || 0) > 1 ? `<div class="eu-weather-strip">${data.tiempo!.slice(1, 4).map(x => `<a href="${esc(x.url)}">${esc(x.nombre)} · ${esc(x.tmax ?? '—')}° máx.</a>`).join('')}</div>` : '') + '</article>'
 }

@@ -16,6 +16,8 @@ const IS_CI = !!process.env.CI
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  // DIAGNÓSTICO TEMPORAL (no fusionar): bisectar el fallo E2E de hoy.
+  testIgnore: [/navegacion-movil/, /politica-lectura/, /privacidad/, /servicios/, /telegram-precios/, /tiempo\.spec/, /trafico\.spec/, /transporte/],
   metadata: { live: process.env.E2E_LIVE === '1' },
   timeout: 30_000,
   expect: { timeout: 5_000 },
@@ -60,3 +62,4 @@ export default defineConfig({
     stderr: 'pipe',
   },
 })
+

@@ -1,5 +1,5 @@
 import { appendFileSync } from 'node:fs'
-// DIAGNÓSTICO TEMPORAL (no fusionar) v6
+// DIAGNÓSTICO TEMPORAL (no fusionar) v7
 const SPECS = ['cuenta-municipio','cuenta','deportes','farmacias','gasolineras-datos-fiables','gasolineras-fiabilidad','guardias-respaldo','guardias-turnos','home','itv-busqueda','itv-presentacion','itv-telegram','landing','localidades-politica','mapa-claro','mi-dia','navegacion-movil','politica-lectura','privacidad','servicios-aparcamientos','servicios-carreras','servicios-directorio','servicios-disponibilidad','servicios-favoritos-movilidad','servicios-guardias','servicios-metro','servicios-municipales','servicios-oficiales','servicios-publicos-favoritos','servicios-publicos-listados','servicios-publicos','servicios-reloj','servicios-trafico','servicios','telegram-precios','tiempo','trafico','transporte']
 export default class E2eReporter {
   constructor() { this.fallos = [] }

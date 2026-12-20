@@ -116,6 +116,21 @@ export function registerTiempoRoutes(app: Hono<{ Bindings: Env }>): void {
     const indice = await cargaBusqueda(c)
     return c.json(buscaTiempo(indice,q).resultados,200,{'Cache-Control':indice.length ? 'public, max-age=300' : 'no-store'})
   })
+  // Avisos AEMET en vigor para Hoy/Mi día: misma consulta oficial por zona
+  // que la ficha de Tiempo (consultaAvisos), sin duplicar lógica ni clave.
+  // El cliente solo pinta el banner si hay aviso en vigor ahora; si AEMET
+  // falla, estado no_disponible y nunca un «sin avisos» inventado.
+  app.get('/api/tiempo/avisos/:ine', async c => {
+    c.header('Cache-Control', 'no-store'); c.header('X-Content-Type-Options', 'nosniff')
+    if (new URL(c.req.url).search) return c.json({ error: 'Los avisos se piden solo por código de municipio.' }, 400)
+    const ine = c.req.param('ine')
+    if (!/^\d{5}$/.test(ine)) return c.json({ error: 'Código de municipio no válido.' }, 400)
+    const catalogo = await carga(c)
+    if (!catalogo.municipios.length) return c.json({ error: 'No se puede comprobar el municipio ahora.' }, 503)
+    const m = catalogo.municipios.find(x => x.ine === ine)
+    if (!m) return c.json({ error: 'Municipio no encontrado.' }, 404)
+    return c.json(await consultaAvisos(m.ine, { slug: m.slug, cache: cfCache() ?? undefined, origenCache: c.req.url }))
+  })
   app.get('/tiempo', c => c.redirect('/tiempo/'+new URL(c.req.url).search,301))
   app.get('/tiempo/', async c => {
     const { provincias } = await carga(c)

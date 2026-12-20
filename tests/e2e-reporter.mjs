@@ -20,8 +20,9 @@ export default class E2eReporter {
     // errores: posición en grupo de 5; notices: código de palabra clave del mensaje
     for (let i = 0; i < (indice % 5) + 1; i++) console.log('::error title=diag::' + primero + ' ' + i)
     const m = this.fallos[0].msg
-    const recibido = m.match(/Received string: "([^"]*)"/)?.[1]
-    let codigo = m.includes('strict mode') ? 1 : recibido === undefined ? 2 : recibido.length === 0 ? 3 : recibido.length < 20 ? 4 : recibido.length < 40 ? 5 : 6
+    const claves = ['Test timeout', 'TimeoutError', 'waiting for', 'strict mode', 'net::', 'ERR_', 'Target page', 'locator']
+    let codigo = claves.findIndex(k => m.includes(k)) + 1
+    if (!codigo) codigo = 9
     if (this.fallos[0].title.includes('320')) codigo += 0
     for (let i = 0; i < codigo; i++) console.log('::notice title=diag-clave::' + i)
     // warnings: segundo spec, posición en su grupo; si no hay, 1 warning con grupo del primero

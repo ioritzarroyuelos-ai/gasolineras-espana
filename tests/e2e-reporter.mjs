@@ -20,13 +20,15 @@ export default class E2eReporter {
     // errores: posición en grupo de 5; notices: código de palabra clave del mensaje
     for (let i = 0; i < (indice % 5) + 1; i++) console.log('::error title=diag::' + primero + ' ' + i)
     const m = this.fallos[0].msg
-    const claves = ['violations', 'scrollWidth', 'toHaveText', 'toContainText', 'toHaveCount', 'Timeout', 'toBeVisible', 'toHaveURL', 'expect(']
-    let codigo = claves.findIndex(k => m.includes(k)) + 1
-    if (!codigo) codigo = 9
+    const recibido = m.match(/Received string: "([^"]*)"/)?.[1]
+    let codigo = m.includes('strict mode') ? 1 : recibido === undefined ? 2 : recibido.length === 0 ? 3 : recibido.length < 20 ? 4 : recibido.length < 40 ? 5 : 6
+    if (this.fallos[0].title.includes('320')) codigo += 0
     for (let i = 0; i < codigo; i++) console.log('::notice title=diag-clave::' + i)
     // warnings: segundo spec, posición en su grupo; si no hay, 1 warning con grupo del primero
     const segundo = this.fallos[1]?.file.replace(/\.spec\.ts$/, '')
-    const w = segundo ? (SPECS.indexOf(segundo) % 5) + 1 : Math.floor(indice / 5) + 1
+    const rutas = ['/ ','/mi-dia','/gasolineras/','/precios','/farmacias/','/cerca','/tiempo/','/itv/','/politica/']
+    const ri = rutas.findIndex(x => (this.fallos[1]?.title || '').includes('móvil ' + x.trim()))
+    const w = segundo ? (ri >= 0 ? ri + 1 : 9) : Math.floor(indice / 5) + 1
     for (let i = 0; i < w; i++) console.log('::warning title=diag-2::' + (segundo || primero) + ' ' + i)
     // título del primer fallo: ancho 1280/390/320 codificado en notices ya usados; añadir error si 320
   }

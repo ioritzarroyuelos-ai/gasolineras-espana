@@ -26,7 +26,7 @@
     "hono": "^5.0.3",
     "node-html-parser": "^9.0.22",
     "pdf-parse": "^2.4.5",
-    "read-excel-file": "^9.3.28",
+    "read-excel-file": "^9.3.29",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -39,9 +39,9 @@
     "@resvg/resvg-js": "^2.6.2",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.175.0"
   },
   "overrides": {
     "@hono/node-server": "^2.1.6",

@@ -23,7 +23,7 @@ export default defineConfig({
   forbidOnly: IS_CI,
   retries: IS_CI ? 1 : 0,
   workers: IS_CI ? 1 : undefined,
-  reporter: IS_CI ? [['list'], ['github'], ['./tests/e2e-reporter.mjs']] : [['list'], ['html', { open: 'never' }]],
+  reporter: IS_CI ? [['list'], ['./tests/e2e-reporter.mjs']] : [['list'], ['html', { open: 'never' }]],
 
   use: {
     baseURL: BASE_URL,
@@ -60,4 +60,5 @@ export default defineConfig({
     stderr: 'pipe',
   },
 })
+
 

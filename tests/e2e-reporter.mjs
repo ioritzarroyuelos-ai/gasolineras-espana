@@ -19,7 +19,9 @@ export default class E2eReporter {
     if (!this.fallos.length) return
     const primero = this.fallos[0].replace(/\.spec\.ts$/, '')
     const indice = SPECS.indexOf(primero)
-    const extra = Math.floor(indice / 5) + 1
+    const extra = (indice % 5) + 1
     for (let i = 0; i < extra; i++) console.log('::error title=diagnostico-e2e::' + primero + ' ' + i)
+    const segundo = this.fallos[1]?.replace(/\.spec\.ts$/, '')
+    if (segundo) { const n = Math.floor(SPECS.indexOf(segundo) / 5) + 1; for (let i = 0; i < n; i++) console.log('::notice title=diagnostico-e2e-2::' + segundo + ' ' + i) }
   }
 }

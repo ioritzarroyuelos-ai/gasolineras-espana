@@ -69,10 +69,12 @@ for (const width of [1280, 390]) test('radares fijos y de tramo legibles y acces
   await expect(fuente).toContainText('Que no haya pines allí no significa que no haya radares')
   await expect(fuente).toContainText('no incluye radares móviles')
   await expect(fuente).toContainText('Los filtros de horario, gratuidad y accesibilidad no se aplican a los radares')
-  for (const filter of ['sv-open', 'sv-free', 'sv-accessible']) {
-    await page.locator('#' + filter).check()
-    await expect(cardFijo).toHaveCount(1); await expect(cardTramo).toHaveCount(1)
-  }
+  // Solo radares: apertura y gratuidad no aplican y quedan desactivados;
+  // accesible sí se puede marcar y no oculta las fichas.
+  await expect(page.locator('#sv-open')).toBeDisabled()
+  await expect(page.locator('#sv-free')).toBeDisabled()
+  await page.locator('#sv-accessible').check()
+  await expect(cardFijo).toHaveCount(1); await expect(cardTramo).toHaveCount(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   expect((await new AxeBuilder({ page }).include('.sv-panel').analyze()).violations).toEqual([])
   await cardFijo.scrollIntoViewIfNeeded(); await expect(cardFijo).toBeInViewport()

@@ -17,7 +17,7 @@ const MAX_BYTES = 8 * 1024 * 1024
 
 type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 type CacheStore = { match: (key: string) => Promise<Response | undefined>; put: (key: string, value: Response) => Promise<void> }
-export type RadaresIO = { fetch?: Fetcher; cache?: CacheStore; now?: number; timeoutMs?: number }
+export type RadaresIO = { fetch?: Fetcher; cache?: CacheStore; now?: number; timeoutMs?: number; reintentoMs?: number }
 
 const fail = (): never => { throw Error('No se pudo comprobar el inventario de radares') }
 const cancel = (body: ReadableStream<Uint8Array> | null) => { if (body) void body.cancel().catch(() => {}) }
@@ -60,7 +60,7 @@ async function download(io: RadaresIO): Promise<{ text: string; consultado: stri
       })()])
     } catch (error) {
       ultimoError = error
-      if (intento < 2) await new Promise(resolve => setTimeout(resolve, 400 * (intento + 1)))
+      if (intento < 2) await new Promise(resolve => setTimeout(resolve, (io.reintentoMs ?? 400) * (intento + 1)))
     } finally { if (timer !== undefined) clearTimeout(timer) }
   }
   throw ultimoError instanceof Error ? ultimoError : Error('No se pudo comprobar el inventario de radares')

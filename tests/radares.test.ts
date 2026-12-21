@@ -108,9 +108,9 @@ describe('radares fijos y de tramo DGT (inventario NAP)', () => {
   })
 
   it('falla si la fuente no responde o redirige fuera del dominio oficial', async () => {
-    await expect(cargaRadares({ now: AHORA, fetch: async () => new Response('no', { status: 503 }) })).rejects.toThrow()
+    await expect(cargaRadares({ now: AHORA, reintentoMs: 0, fetch: async () => new Response('no', { status: 503 }) })).rejects.toThrow()
     await expect(cargaRadares({
-      now: AHORA,
+      now: AHORA, reintentoMs: 0,
       fetch: async () => {
         const response = new Response(xml())
         Object.defineProperty(response, 'url', { value: 'https://ejemplo.invalid/radares.xml' })

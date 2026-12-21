@@ -17,7 +17,7 @@ const officialLinks = [
   '/cerca?categorias=aparcamientos-madrid', '/cerca?categorias=aparcamientos-vigo',
   '/cerca?categorias=bicis-zaragoza', '/transporte/metro-bilbao', '/trafico/',
   '/farmacias/guardia', '/cerca?categorias=camaras-cataluna', '/itv/',
-  '/servicios/refugios-cataluna', '/servicios/salas-estudio-madrid', '/servicios/salud-oficial', '/servicios/embalses', '/servicios/playas-oficial',
+  '/servicios/refugios-cataluna', '/servicios/salas-estudio-madrid', '/servicios/salud-oficial', '/servicios/embalses', '/servicios/playas-oficial', '/cerca?categorias=radares',
 ]
 
 describe('descubrimiento de servicios y cobertura por fuente', () => {
@@ -43,7 +43,7 @@ describe('descubrimiento de servicios y cobertura por fuente', () => {
   it('separa plazas, capacidad PMR, llegadas y directorios de los estados que no acreditan', () => {
     const html = render()
     for (const text of ['Madrid · ciudad', 'Vigo · ciudad', 'Zaragoza · red Bizi', 'Red Metro Bilbao', 'Cataluña · SCT y Terrassa', 'Municipios con fuente disponible',
-      'totales, no plazas PMR libres', 'no confirma su activación ni apertura', 'no indica cuántas plazas quedan libres', 'no se confirman huecos libres', 'La hora de cada imagen es desconocida', 'No equivalen a salidas']) expect(html).toContain(text)
+      'totales, no plazas PMR libres', 'no confirma su activación ni apertura', 'excepto Cataluña y País Vasco', 'No incluye radares móviles', 'no indica cuántas plazas quedan libres', 'no se confirman huecos libres', 'La hora de cada imagen es desconocida', 'No equivalen a salidas']) expect(html).toContain(text)
     expect(html).not.toContain('No hay ocupación')
   })
   it('la antigüedad OSM sólo califica su copia, sin rejuvenecer ni calificar las otras fuentes', () => {

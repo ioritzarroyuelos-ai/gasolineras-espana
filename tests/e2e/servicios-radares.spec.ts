@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
-// Inventario artificial para comprobar la capa de radares del mapa. No acredita ningún
+// Inventario artificial para comprobar la capa de radares del mapa único. No acredita ningún
 // radar real ni envía datos a producción.
 const NOW = Date.parse('2026-12-21T10:00:00Z')
 const iso = (n = NOW) => new Date(n).toISOString()

@@ -73,8 +73,8 @@ describe('radares fijos y de tramo DGT (inventario NAP)', () => {
     expect(fija).not.toHaveProperty('kmFin')
     // Nombre publicado de localidad: la clave es el GUID y no se inventa sentido.
     const corgo = inventario?.items.find(i => i.id === 'radar-cabinacinemometro_120010')
-    expect(cargo).toBeDefined()
-    expect(cargo).not.toHaveProperty('sentido')
+    expect(corgo).toBeDefined()
+    expect(corgo).not.toHaveProperty('sentido')
     // Nunca límite de velocidad ni estado activo: la fuente no los da.
     expect(JSON.stringify(inventario)).not.toMatch(/limite|velocidadMaxima|activo/)
   })

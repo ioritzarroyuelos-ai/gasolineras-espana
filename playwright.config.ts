@@ -17,11 +17,15 @@ const IS_CI = !!process.env.CI
 export default defineConfig({
   testDir: 'tests/e2e',
   metadata: { live: process.env.E2E_LIVE === '1' },
-  timeout: 30_000,
-  expect: { timeout: 5_000 },
+  timeout: IS_CI ? 45_000 : 30_000,
+  // En CI el servidor local (wrangler) a veces tarda >5 s en pintar el
+  // encabezado en specs tardíos de la suite (listados, navegación móvil:
+  // 2026-12-20 bloquearon la publicación todo el día con timeouts de
+  // toHaveText sin texto recibido). Margen solo en CI; en local, 5 s.
+  expect: { timeout: IS_CI ? 15_000 : 5_000 },
   fullyParallel: true,
   forbidOnly: IS_CI,
-  retries: IS_CI ? 1 : 0,
+  retries: IS_CI ? 2 : 0,
   workers: IS_CI ? 1 : undefined,
   reporter: IS_CI ? [['list'], ['github'], ['./tests/e2e-reporter.mjs']] : [['list'], ['html', { open: 'never' }]],
 
@@ -60,3 +64,4 @@ export default defineConfig({
     stderr: 'pipe',
   },
 })
+

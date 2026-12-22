@@ -9,6 +9,7 @@ import { CARGADORES_CATEGORIA, cargadoresDesdeSnapshot } from '../../scripts/lib
 import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scripts/lib/calidad-aire.mjs';
 import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico-datex.mjs';
 import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/radares.mjs';
+import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
 
 // El motor cartográfico y las gasolineras siguen siendo los del mapa original.
 // Las consultas públicas llevan cuadrículas; nunca la posición GPS del visitante.
@@ -29,7 +30,7 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
   const safeWeb = value => { try { const u = new URL(value); return ['https:', 'http:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch { return null; } };
   const date = value => Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeZone: 'Europe/Madrid' }).format(new Date(value)) : 'sin fecha confirmada';
   const fold = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const glyphs = { banos: 'WC', 'agua-potable': '≈', aparcamientos: 'P', farmacias: '+', 'farmacias-guardia': '+', hospitales: '+', supermercados: 'S', cajeros: '€', parques: '♧', bibliotecas: 'L', playas: '≈', 'playas-oficial': '≈', embalses: '≋', trenes: 'T', autobuses: 'B', metro: 'M', 'parques-infantiles': '☆', 'camaras-cataluna': 'C', 'calidad-aire': 'A', 'trafico': '!', 'radares': 'R', 'salud-oficial': '+' };
+  const glyphs = { banos: 'WC', 'agua-potable': '≈', aparcamientos: 'P', farmacias: '+', 'farmacias-guardia': '+', hospitales: '+', supermercados: 'S', cajeros: '€', parques: '♧', bibliotecas: 'L', playas: '≈', 'playas-oficial': '≈', embalses: '≋', trenes: 'T', autobuses: 'B', metro: 'M', 'parques-infantiles': '☆', 'camaras-cataluna': 'C', 'calidad-aire': 'A', 'trafico': '!', 'radares': 'R', 'zonas-bajas-emisiones': 'Z', 'salud-oficial': '+' };
   const url = new URL(location.href);
   let categories = [], selected = new Set(), records = new Map(), nextPages = new Map(), source = null, itvSource = null, availableZones = [];
   let origin = null, originLabel = 'desde el centro del mapa', town = '', townName = '', favoritesOnly = url.searchParams.get('favoritos') === '1';
@@ -44,6 +45,7 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
   let trafficSources = {}, trafficPromise, trafficErrors = new Set(), trafficExpiryTimer;
   let cameraSource = null, cameraPromise, cameraError = false;
   let radarSource = null, radarPromise, radarError = false;
+  let zbeSource = null, zbePromise, zbeError = false;
   let metroSource = null, metroPromise, metroError = false, metroExpiryTimer, metroCheckedAt = -Infinity;
   const publicSources = new Map(), publicErrors = new Set();
   let guardiaRound = 0, guardiaExpiryTimer, guardiaRefreshPromise;
@@ -56,6 +58,7 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
   const CHARGING_CATEGORY = { id: CARGADORES_CATEGORIA, nombre: 'Cargadores eléctricos · registro oficial', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
   const AIRE_CATEGORY = { id: AIRE_CATEGORIA, nombre: 'Calidad del aire · índice oficial ICA', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
   const RADAR_CATEGORY = { id: RADAR_CATEGORIA, nombre: 'Radares fijos y de tramo · DGT (red estatal)', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
+  const ZBE_CATEGORY = { id: ZBE_CATEGORIA, nombre: 'Zonas de bajas emisiones · DGT (municipios publicados)', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
   const PUBLIC_CATEGORIES = SERVICIOS_PUBLICOS_FUENTES.map(f => ({ id: f.id, nombre: f.nombre + ' · catálogo oficial', grupo: ['refugios-cataluna', 'salud-oficial'].includes(f.id) ? 'salud' : ['embalses', 'playas-oficial'].includes(f.id) ? 'ocio' : 'publicos', grupoNombre: f.id === 'salud-oficial' ? 'Lo esencial' : f.id === 'refugios-cataluna' ? 'Salud' : ['embalses', 'playas-oficial'].includes(f.id) ? 'Deporte y aire libre' : 'Servicios públicos', disponibilidad: true }));
   // Fuentes nacionales: al marcarlas no se fuerza un municipio por defecto.
   const PUBLIC_NACIONALES = new Set(['salud-oficial', 'embalses', 'playas-oficial']);
@@ -79,7 +82,7 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
   const notice = text => { $('sv-status').textContent = text; };
   const coords = poi => enlacesServicio(poi) !== null;
   const chosen = () => [...selected].sort();
-  const osmChosen = () => chosen().filter(id => !['itv', 'bicis-zaragoza', TRAFICO_CATEGORIA, 'camaras-cataluna', 'farmacias-guardia', 'metro-bilbao', CARGADORES_CATEGORIA, AIRE_CATEGORIA, RADAR_CATEGORIA].includes(id) && !PUBLIC_IDS.has(id) && !fuenteAparcamiento(id));
+  const osmChosen = () => chosen().filter(id => !['itv', 'bicis-zaragoza', TRAFICO_CATEGORIA, 'camaras-cataluna', 'farmacias-guardia', 'metro-bilbao', CARGADORES_CATEGORIA, AIRE_CATEGORIA, RADAR_CATEGORIA, ZBE_CATEGORIA].includes(id) && !PUBLIC_IDS.has(id) && !fuenteAparcamiento(id));
   const guardiaTurno = () => $('sv-guardias-turno')?.value || 'todas';
   const guardiaCurrent = poi => Number.isFinite(poi._guardiaDeadline) && poi._guardiaDeadline > Date.now() && !guardiaSources.get(poi._guardiaZona)?.failed;
   const trafficCurrent = proveedor => { const parte = trafficSources[proveedor]; return !trafficErrors.has(proveedor) && parte?.estado === 'actual' && vigenteServicio(parte._plazo); };
@@ -182,6 +185,15 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
       box.append(el('p', 'Los filtros de horario, gratuidad y accesibilidad no se aplican a los radares.'));
       box.append(link('Conjunto oficial de radares · DGT en el NAP', 'https://nap.dgt.es/dataset/radares-fijos-dgt'), link('Licencia CC BY', 'https://creativecommons.org/licenses/by/4.0/'));
     }
+    if (selected.has(ZBE_CATEGORIA)) {
+      if (zbeSource) box.append(el('p', zbeSource.total.toLocaleString('es-ES') + ' zonas de bajas emisiones situadas de los ' + (zbeSource.municipiosComprobados ?? zbeSource.municipiosPublicados) + ' municipios comprobados de los ' + zbeSource.municipiosPublicados + ' publicados en el Punto de Acceso Nacional. Publicación más reciente de la fuente: ' + date(zbeSource.fechaDatos) + '.'));
+      box.append(el('p', 'Fuente: Dirección General de Tráfico (DGT) y ayuntamientos, vía Punto de Acceso Nacional (CC BY 4.0). Cobertura parcial: solo están los municipios que han publicado su zona allí. Que no haya pin en tu municipio no significa que no tenga zona de bajas emisiones ni que puedas entrar sin restricción.'));
+      box.append(el('p', 'El pin marca el centro aproximado del perímetro publicado; no delimita la zona. Quién puede entrar (distintivo, horario, residentes y exenciones) lo fija la ordenanza municipal enlazada en cada ficha: este mapa no decide si tu vehículo puede entrar.'));
+      if (zbeSource?.faltantes?.length) box.append(el('p', 'No se pudieron comprobar en esta consulta: ' + zbeSource.faltantes.join(', ') + '. Esto no significa que no tengan zona de bajas emisiones.', 'sv-warning'));
+      if (zbeError) box.append(el('p', 'No se han podido comprobar las zonas de bajas emisiones. Esto no significa que no haya zonas restringidas en esta zona.', 'sv-warning'));
+      box.append(el('p', 'Los filtros de horario, gratuidad y accesibilidad no se aplican a las zonas de bajas emisiones.'));
+      box.append(link('Conjunto oficial de zonas de bajas emisiones · DGT en el NAP', 'https://nap.dgt.es/dataset/zonas-de-bajas-emisiones'), link('Licencia CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'));
+    }
     for (const definition of SERVICIOS_PUBLICOS_FUENTES) if (selected.has(definition.id)) {
       const data = publicSources.get(definition.id);
       box.append(link('Listado completo · ' + definition.nombre, '/servicios/' + definition.id));
@@ -213,7 +225,7 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
   // Grupos del mapa único: los servicios futuros entran en su grupo sin
   // añadir checks sueltos. El orden es el de la lista.
   const GRUPOS_MAPA = [
-    ['esencial', 'Lo esencial', ['cargadores-electricos', 'calidad-aire', 'farmacias-guardia', 'farmacias', 'salud-oficial', 'urgencias', 'hospitales', 'centros-salud', 'desfibriladores', 'aparcamientos', 'banos', 'agua-potable', 'trafico', 'radares', 'camaras-cataluna']],
+    ['esencial', 'Lo esencial', ['cargadores-electricos', 'calidad-aire', 'farmacias-guardia', 'farmacias', 'salud-oficial', 'urgencias', 'hospitales', 'centros-salud', 'desfibriladores', 'aparcamientos', 'banos', 'agua-potable', 'trafico', 'radares', 'zonas-bajas-emisiones', 'camaras-cataluna']],
     ['coche-bici', 'Coche y bici', ['itv', 'aparcabicis', 'bicicletas-publicas', 'bicis-zaragoza', 'reparacion-bicicletas', 'autocaravanas', 'talleres', 'neumaticos', 'lavaderos', 'areas-descanso', 'asistencia-carretera', 'butano', 'peajes']],
     ['barrio', 'Barrio y familia', ['parques-infantiles', 'parques-perros', 'parques', 'mercados', 'supermercados', 'bibliotecas', 'centros-culturales', 'reciclaje', 'reciclaje-pilas', 'reciclaje-aceite', 'donacion-ropa', 'puntos-limpios', 'cajeros', 'ascensores', 'veterinarios', 'donacion-sangre']],
     ['deporte', 'Deporte y aire libre', ['polideportivos', 'piscinas', 'playas-oficial', 'embalses', 'campings']],
@@ -272,7 +284,7 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
   function syncControls() {
     $('sv-category-count').textContent = '(' + selected.size + ')';
     $('sv-favorites').setAttribute('aria-pressed', String(favoritesOnly));
-    const onlyPublic = selected.size > 0 && chosen().every(id => PUBLIC_IDS.has(id) || id === CARGADORES_CATEGORIA || id === AIRE_CATEGORIA || id === TRAFICO_CATEGORIA || id === RADAR_CATEGORIA);
+    const onlyPublic = selected.size > 0 && chosen().every(id => PUBLIC_IDS.has(id) || id === CARGADORES_CATEGORIA || id === AIRE_CATEGORIA || id === TRAFICO_CATEGORIA || id === RADAR_CATEGORIA || id === ZBE_CATEGORIA);
     $('sv-open').disabled = favoritesOnly || onlyPublic; $('sv-free').disabled = favoritesOnly || onlyPublic; $('sv-accessible').disabled = favoritesOnly;
     const filterHelp = $('sv-open').closest('.sv-filters')?.nextElementSibling;
     if (filterHelp?.classList.contains('sv-help')) filterHelp.textContent = onlyPublic
@@ -320,6 +332,7 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
     if (poi.proveedor === 'cargadores-oficiales') return chargingDetails(poi, popup);
     if (poi.proveedor === 'calidad-aire-oficial') return aireDetails(poi, popup);
     if (poi.proveedor === 'radares-dgt') return radarDetails(poi, popup);
+    if (poi.proveedor === 'zbe-dgt') return zbeDetails(poi, popup);
     const card = el(popup ? 'div' : 'article', null, popup ? 'sv-popup' : 'sv-card'); card.dataset.servicio = poi.id;
     card.append(el('p', (poi.categorias || [poi.categoria]).map(catalogName).join(' · '), 'sv-kind'), el('h3', poi.nombre));
     const distance = distanciaServicio(reference(), poi);
@@ -382,7 +395,7 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
     return [...records.values()].filter(p => p.categorias?.some(id => selected.has(id)) && (p.proveedor === 'aparcamientos-oficiales' && p.lat === null || inView(p))
       && (p.proveedor !== 'aparcamientos-oficiales' || parking.matches(p, { libres: $('sv-parking-free').checked, pmr: $('sv-parking-pmr').checked }))
       && (p.proveedor !== 'guardias-oficiales' || guardiaTurno() === 'todas' || guardiaCurrent(p) && p.estado === 'activa' && (guardiaTurno() !== '24h' || p.todoElDia))
-      && (['sct', 'dgt', 'dt-gv'].includes(p.proveedor) ? trafficCurrent(p.proveedor) : p.proveedor === 'calidad-aire-oficial' ? aireCurrent() : p.proveedor === 'servicios-publicos' ? !$('sv-accessible').checked || p.accesibilidad === 'si' : ['camara-sct', 'metro-bilbao', 'cargadores-oficiales', 'radares-dgt'].includes(p.proveedor) || (!$('sv-open').checked || openLabel(p).open === true) && (!$('sv-free').checked || p.gratis === true) && (!$('sv-accessible').checked || p.accesible === 'si')));
+      && (['sct', 'dgt', 'dt-gv'].includes(p.proveedor) ? trafficCurrent(p.proveedor) : p.proveedor === 'calidad-aire-oficial' ? aireCurrent() : p.proveedor === 'servicios-publicos' ? !$('sv-accessible').checked || p.accesibilidad === 'si' : ['camara-sct', 'metro-bilbao', 'cargadores-oficiales', 'radares-dgt', 'zbe-dgt'].includes(p.proveedor) || (!$('sv-open').checked || openLabel(p).open === true) && (!$('sv-free').checked || p.gratis === true) && (!$('sv-accessible').checked || p.accesible === 'si')));
   }
   function render() {
     const items = filteredRecords(), ref = reference();
@@ -437,10 +450,11 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
           const charging = zone === 'cargadores:all';
           const aire = zone === 'aire:all';
           const radares = zone === 'radares:all';
+          const zbe = zone === 'zbe:all';
           const parkingCity = zone.startsWith('parking:') ? zone.slice(8) : null;
           const publico = zone.startsWith('publicos:') ? zone.split(':') : null;
           const guardia = zone.startsWith('guardias:');
-          const data = parkingCity ? await parking.fetch(parkingCity) : guardia ? await fetchGuardias(zone.slice(9), page, signal, serial, round) : bike ? await fetchBicis() : traffic ? await fetchTraffic() : camera ? await fetchCameras() : metro ? await fetchMetro() : charging ? await fetchChargers() : aire ? await fetchAire() : radares ? await fetchRadares() : publico ? await json('/api/servicios/publicos/' + publico[1] + '?zona=' + publico[2] + '&pagina=' + page, signal) : await json(itv ? '/api/servicios/itv?zona=' + zone.slice(4) : '/api/servicios?zona=' + zone + '&categorias=' + encodeURIComponent(osmChosen().join(',')) + '&pagina=' + page, signal);
+          const data = parkingCity ? await parking.fetch(parkingCity) : guardia ? await fetchGuardias(zone.slice(9), page, signal, serial, round) : bike ? await fetchBicis() : traffic ? await fetchTraffic() : camera ? await fetchCameras() : metro ? await fetchMetro() : charging ? await fetchChargers() : aire ? await fetchAire() : radares ? await fetchRadares() : zbe ? await fetchZbe() : publico ? await json('/api/servicios/publicos/' + publico[1] + '?zona=' + publico[2] + '&pagina=' + page, signal) : await json(itv ? '/api/servicios/itv?zona=' + zone.slice(4) : '/api/servicios?zona=' + zone + '&categorias=' + encodeURIComponent(osmChosen().join(',')) + '&pagina=' + page, signal);
           if (serial !== revision) return;
           if (guardia && round !== guardiaRound) continue;
           if (!Array.isArray(data.items)) throw Error('invalid');
@@ -455,11 +469,11 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
               }
             }
           }
-          if (parkingCity) parking.accept(data, records); else if (guardia) acceptGuardias(data, zone.slice(9), page); else if (bike) acceptBicis(data); else if (traffic) acceptTraffic(data); else if (camera) acceptCameras(data); else if (metro) acceptMetro(data); else if (charging) acceptChargers(data); else if (aire) acceptAire(data); else if (radares) acceptRadares(data); else if (publico) acceptPublicos(data, publico[1]); else data.items.filter(coords).forEach(p => records.set(p.id, p));
-          if (itv) itvSource = data; else if (!parkingCity && !guardia && !bike && !traffic && !camera && !metro && !charging && !aire && !radares && !publico) source = data;
+          if (parkingCity) parking.accept(data, records); else if (guardia) acceptGuardias(data, zone.slice(9), page); else if (bike) acceptBicis(data); else if (traffic) acceptTraffic(data); else if (camera) acceptCameras(data); else if (metro) acceptMetro(data); else if (charging) acceptChargers(data); else if (aire) acceptAire(data); else if (radares) acceptRadares(data); else if (zbe) acceptZbe(data); else if (publico) acceptPublicos(data, publico[1]); else data.items.filter(coords).forEach(p => records.set(p.id, p));
+          if (itv) itvSource = data; else if (!parkingCity && !guardia && !bike && !traffic && !camera && !metro && !charging && !aire && !radares && !zbe && !publico) source = data;
           if (data.siguientePagina != null) nextPages.set(zone, data.siguientePagina); else nextPages.delete(zone);
           if (guardia && data._failed) { failed++; nextPages.set(zone, page); }
-        } catch (error) { if (serial === revision && error.name !== 'AbortError' && (!zone.startsWith('guardias:') || round === guardiaRound)) { failed++; nextPages.set(zone, page); if (zone === 'trafico:all') trafficErrors = new Set(['dgt', 'dt-gv', 'sct']); if (zone === 'gbfs:zaragoza') biciError = true; if (zone === 'camaras:cataluna') cameraError = true; if (zone === 'metro:bilbao') metroError = true; if (zone === 'cargadores:all') chargingError = true; if (zone === 'aire:all') aireError = true; if (zone === 'radares:all') radarError = true; if (zone.startsWith('publicos:')) publicErrors.add(zone.split(':')[1]); if (zone.startsWith('guardias:')) failGuardias(zone.slice(9)); if (zone.startsWith('parking:')) parking.fail(zone.slice(8)); } }
+        } catch (error) { if (serial === revision && error.name !== 'AbortError' && (!zone.startsWith('guardias:') || round === guardiaRound)) { failed++; nextPages.set(zone, page); if (zone === 'trafico:all') trafficErrors = new Set(['dgt', 'dt-gv', 'sct']); if (zone === 'gbfs:zaragoza') biciError = true; if (zone === 'camaras:cataluna') cameraError = true; if (zone === 'metro:bilbao') metroError = true; if (zone === 'cargadores:all') chargingError = true; if (zone === 'aire:all') aireError = true; if (zone === 'radares:all') radarError = true; if (zone === 'zbe:all') zbeError = true; if (zone.startsWith('publicos:')) publicErrors.add(zone.split(':')[1]); if (zone.startsWith('guardias:')) failGuardias(zone.slice(9)); if (zone.startsWith('parking:')) parking.fail(zone.slice(8)); } }
       }
     }
     await Promise.all([worker(), worker(), worker()]);
@@ -491,6 +505,7 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
     if (selected.has(CARGADORES_CATEGORIA)) pages.push(['cargadores:all', 0]);
     if (selected.has(AIRE_CATEGORIA)) pages.push(['aire:all', 0]);
     if (selected.has(RADAR_CATEGORIA)) pages.push(['radares:all', 0]);
+    if (selected.has(ZBE_CATEGORIA)) pages.push(['zbe:all', 0]);
     for (const source of APARCAMIENTOS_MAPA) if (selected.has(source.id)) pages.push(['parking:' + source.ciudad, 0]);
     for (const id of PUBLIC_IDS) if (selected.has(id)) pages.push(...bases.map(zone => ['publicos:' + id + ':' + zone, 0]));
     fetchPages(pages, controller.signal, serial);
@@ -1008,6 +1023,48 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
       acceptRadares(data); render(); sourceText();
     } catch { if (serial === revision && selected.has(RADAR_CATEGORIA)) { radarError = true; render(); sourceText(); } }
   }
+  // Zonas de bajas emisiones: municipios publicados por la DGT en el NAP,
+  // normalizados en el servidor. Cobertura parcial y pin aproximado: nunca
+  // se decide aquí si un vehículo puede entrar.
+  function zbeDetails(poi, popup) {
+    const card = el(popup ? 'div' : 'article', null, popup ? 'sv-popup' : 'sv-card'); card.dataset.servicio = poi.id;
+    card.append(el('p', 'Zona de bajas emisiones · DGT', 'sv-kind'), el('h3', poi.nombre));
+    const distance = distanciaServicio(reference(), poi);
+    if (distance !== null) card.append(el('p', (distance < 1 ? Math.round(distance * 1000) + ' m' : distance.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' km') + ' ' + originLabel + ' · en línea recta', 'sv-meta'));
+    card.append(el('p', poi.estado === 'inactiva' ? 'Marcada como inactiva en la fuente publicada.' : 'Marcada como activa en la fuente publicada.', 'sv-meta'));
+    if (poi.descripcion) card.append(el('p', 'Descripción publicada: ' + poi.descripcion));
+    if (poi.distintivosCitados?.length) card.append(el('p', 'La fuente cita condiciones por distintivo (' + poi.distintivosCitados.join(', ') + ') y horario. Quién puede entrar lo fija la ordenanza municipal, no este mapa.'));
+    card.append(el('p', 'El pin marca el centro aproximado del perímetro publicado; no delimita la zona.', 'sv-warning'));
+    card.append(el('p', 'Zona publicada por la DGT' + (poi.fechaPublicacion ? ' el ' + date(poi.fechaPublicacion) : '') + '. Comprueba la ordenanza antes de entrar: las condiciones cambian por municipio y fase.', 'sv-meta'));
+    const actions = el('div', null, 'sv-actions');
+    const ordenanza = safeWeb(poi.urlInfo);
+    if (ordenanza) actions.append(link('Información y ordenanza municipal', ordenanza));
+    actions.append(link('Fuente oficial · DGT en el NAP', 'https://nap.dgt.es/dataset/zonas-de-bajas-emisiones'));
+    if (!popup) actions.append(button('Ver en el mapa', () => focusPoi(poi)));
+    card.append(actions); return card;
+  }
+  function fetchZbe() {
+    if (!zbePromise) zbePromise = json('/api/zbe').then(data => {
+      const parsed = validaInventarioZbe(data);
+      if (!parsed) throw Error('invalid_zbe');
+      return parsed;
+    }).finally(() => { zbePromise = null; });
+    return zbePromise;
+  }
+  function acceptZbe(data) {
+    zbeSource = data; zbeError = false;
+    for (const [id, poi] of records) if (poi.proveedor === 'zbe-dgt') records.delete(id);
+    for (const item of data.items) records.set(item.id, item);
+  }
+  async function refreshZbe() {
+    if (document.hidden || fuelMode || !selected.has(ZBE_CATEGORIA) || favoritesOnly || !zbeError) return;
+    const serial = revision;
+    try {
+      const data = await fetchZbe();
+      if (serial !== revision || !selected.has(ZBE_CATEGORIA) || favoritesOnly) return;
+      acceptZbe(data); render(); sourceText();
+    } catch { if (serial === revision && selected.has(ZBE_CATEGORIA)) { zbeError = true; render(); sourceText(); } }
+  }
   function fetchMetro() {
     if (document.hidden || fuelMode) return Promise.reject(new DOMException('Capa no visible', 'AbortError'));
     if (!metroPromise) {
@@ -1196,8 +1253,8 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
       if (results[0].status === 'fulfilled') {
         source = results[0].value; categories = [...(source.categorias || [])]; availableZones = source.zonas || []; ok = true;
       }
-      categories = categories.filter(c => ![BICI_CATEGORY.id, TRAFFIC_CATEGORY.id, CAMERA_CATEGORY.id, GUARDIA_CATEGORY.id, METRO_CATEGORY.id, CHARGING_CATEGORY.id, AIRE_CATEGORY.id, RADAR_CATEGORY.id, 'playas'].includes(c.id) && !PUBLIC_IDS.has(c.id) && !fuenteAparcamiento(c.id));
-      categories.push(BICI_CATEGORY, TRAFFIC_CATEGORY, CAMERA_CATEGORY, GUARDIA_CATEGORY, METRO_CATEGORY, CHARGING_CATEGORY, AIRE_CATEGORY, RADAR_CATEGORY, ...PUBLIC_CATEGORIES, ...PARKING_CATEGORIES);
+      categories = categories.filter(c => ![BICI_CATEGORY.id, TRAFFIC_CATEGORY.id, CAMERA_CATEGORY.id, GUARDIA_CATEGORY.id, METRO_CATEGORY.id, CHARGING_CATEGORY.id, AIRE_CATEGORY.id, RADAR_CATEGORY.id, ZBE_CATEGORY.id, 'playas'].includes(c.id) && !PUBLIC_IDS.has(c.id) && !fuenteAparcamiento(c.id));
+      categories.push(BICI_CATEGORY, TRAFFIC_CATEGORY, CAMERA_CATEGORY, GUARDIA_CATEGORY, METRO_CATEGORY, CHARGING_CATEGORY, AIRE_CATEGORY, RADAR_CATEGORY, ZBE_CATEGORY, ...PUBLIC_CATEGORIES, ...PARKING_CATEGORIES);
       if (results[1].status === 'fulfilled') {
         itvSource = results[1].value; ok = true;
         categories = categories.filter(c => c.id !== 'itv');
@@ -1218,7 +1275,7 @@ import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/rada
       if (await refreshCatalogs()) { renderCategories(); sourceText(); if (!favoritesOnly) load(true); }
     }
     render(); sourceText();
-    await Promise.all([refreshBicis(), refreshTraffic(), refreshCameras(), refreshMetro(true), refreshParking(), refreshAire(), refreshRadares(), guardias]);
+    await Promise.all([refreshBicis(), refreshTraffic(), refreshCameras(), refreshMetro(true), refreshParking(), refreshAire(), refreshRadares(), refreshZbe(), guardias]);
   }
   async function init() {
     if (!$('sv-results')) return;

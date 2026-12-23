@@ -64,7 +64,7 @@ export function construyeLocalidades(municipios: MunicipioLista[], stations: Rec
     const g = gas.get(key), territorio = GUARDIAS_TERRITORIO_BY_PROVINCIA[prov.slug]
     const guardia = slugsMunicipioGuardia(m).map(s => municipiosGuardia.get(prov.id + '/' + s)).find(Boolean)
     const estaciones = (itv.estaciones || []).filter(e => e.prov === prov.id && slugifyMunicipio(e.mun) === slug)
-    return { ine: m.ine, nombre: m.nombre, provinciaNombre: m.provinciaNombre, lat: m.lat, lng: m.lng,
+    return { ine: m.ine, nombre: m.nombre, provinciaNombre: m.provinciaNombre, lat: m.lat ?? undefined, lng: m.lng ?? undefined,
       gas: { url: '/gasolineras/' + prov.slug + (g ? '/' + slug : ''), ts: gasTs, count: g?.count || 0, min95: g?.min95 },
       farmacias: { url: '/farmacias/' + prov.slug + (territorio ? '/' + (guardia?.slug || slug) : ''), ts: guardias[territorio]?.ts, count: guardia?.count || 0, zona: ['35', '38'].includes(prov.id) ? 'Atlantic/Canary' : 'Europe/Madrid' },
       itv: { url: (itv.estaciones || []).some(e => e.prov === prov.id) ? '/itv/' + prov.slug + (estaciones.length ? '/' + slug : '') : '/itv/', ts: itv.generatedAt, count: estaciones.length },

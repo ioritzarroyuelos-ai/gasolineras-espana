@@ -235,6 +235,7 @@ function calidadAireZona(aire: AireMunicipio | null | undefined, zona: string) {
 // para un horizonte sin relieve ni obstáculos. No depende del parte: se
 // muestra aunque la predicción esté pendiente.
 function solHoy(m:MunicipioLista, hoy:string, zona:string) {
+  if (typeof m.lat !== 'number' || typeof m.lng !== 'number') return ''
   const sol = solDia(hoy, m.lat, m.lng, zona)
   if (!sol) return ''
   return '<section class="panel seccion" aria-labelledby="sol"><h2 id="sol">Sol hoy en '+esc(m.nombre)+'</h2>'

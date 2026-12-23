@@ -2,6 +2,7 @@ import type { DiaPrediccion, MunicipioLista, ParteHoras, Prediccion } from '../.
 import { withAccountHeaders } from '../lib/runtime'
 import { AEMET_MUNICIPIOS, urlMunicipioAemet, zonaTiempo } from '../../scripts/lib/tiempo.mjs'
 import { fechaHoraLocal, instanteLocal } from '../../scripts/lib/fechas.mjs'
+import { solDia, duracionLuz } from '../../scripts/lib/sol.mjs'
 import type { AvisosTiempo } from '../lib/tiempo-avisos'
 import { AIRE_CONTAMINANTES } from '../../scripts/lib/calidad-aire.mjs'
 import type { ResultadoTiempo } from '../lib/tiempo-municipios'
@@ -34,6 +35,7 @@ a{color:var(--green);text-underline-offset:3px} :focus-visible{outline:3px solid
 .dias{list-style:none;padding:8px 20px;margin:0;background:var(--eu-surface);border:1px solid var(--rule);border-radius:6px}
 .dia{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(8rem,1.45fr) minmax(12rem,1.3fr);gap:.4rem 1rem;align-items:center;padding:.65rem .1rem;border-bottom:1px solid var(--rule)}
 .dia .medidas{font-size:.9rem;color:var(--muted)}.dia small{display:block}
+.sol{display:flex;flex-wrap:wrap;gap:.5rem 2rem;margin:.2rem 0}.sol span{display:grid;font-size:.85rem;color:var(--muted)}.sol b{color:var(--eu-ink,#17262b);font-size:1.45rem;line-height:1.15;font-variant-numeric:tabular-nums}
 .lluvia{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0;margin:.7rem 0}.lluvia li{background:#edf3f6;border-radius:8px;padding:.45rem .7rem;font-size:.9rem}
 .horas{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.horas th,.horas td{padding:.45rem .6rem;text-align:right;border-bottom:1px solid var(--rule)}.horas th:first-child,.horas td:first-child{text-align:left}.horas thead{background:#edf3ef}.cielo-hora{display:block;color:var(--muted);font-weight:400}
 details>summary{cursor:pointer;color:var(--green);font-weight:650;padding:.65rem 0;min-height:44px}.cambio{margin-top:1.5rem}.cambio summary{width:fit-content}
@@ -228,6 +230,21 @@ function calidadAireZona(aire: AireMunicipio | null | undefined, zona: string) {
     + '<p class="fuente">ICA de MITECO · medición del ' + esc(fechaYHora(aire.fechaDatos, zona)) + ' (hora local) · dato horario provisional, sin validar. No incluye polen. ' + enlace + '</p></section>'
 }
 
+// Amanecer y atardecer de hoy: cálculo astronómico local desde las
+// coordenadas del municipio (scripts/lib/sol.mjs), aproximado al minuto y
+// para un horizonte sin relieve ni obstáculos. No depende del parte: se
+// muestra aunque la predicción esté pendiente.
+function solHoy(m:MunicipioLista, hoy:string, zona:string) {
+  const sol = solDia(hoy, m.lat, m.lng, zona)
+  if (!sol) return ''
+  return '<section class="panel seccion" aria-labelledby="sol"><h2 id="sol">Sol hoy en '+esc(m.nombre)+'</h2>'
+    + '<div class="sol"><span>Amanece <b>'+esc(sol.amanecer)+'</b></span>'
+    + '<span>Atardece <b>'+esc(sol.atardecer)+'</b></span>'
+    + '<span>Horas de luz <b>'+esc(duracionLuz(sol.duracionMin))+'</b></span></div>'
+    + '<p class="fuente">Hora local '+(zona==='Atlantic/Canary'?'canaria':'peninsular')
+    + ', calculada desde las coordenadas del municipio: aproximada al minuto y para un horizonte sin relieve ni edificios; en un valle el sol visible sale más tarde y se pone antes.</p></section>'
+}
+
 export function buildTiempoMunicipioPage(nonce:string, d:{municipio:MunicipioLista;pred:Prediccion|null;horas:ParteHoras|null;avisos:AvisosTiempo;canonical:string;ahora?:Date;aire?:AireMunicipio|null}) {
   const {municipio:m,pred,horas,avisos,canonical}=d
   const zona=zonaTiempo(m.ine)
@@ -246,6 +263,7 @@ export function buildTiempoMunicipioPage(nonce:string, d:{municipio:MunicipioLis
     +(avisos.avisos.length?avisosZona(avisos,zona,ahora):'')
     +(dia&&pred?resumenHoy(dia,pred,m,oficial):'<section class="panel"><h2>Hoy · '+esc(fechaLarga(hoy))+'</h2><p>Previsión pendiente de actualizar. <a href="'+esc(oficial)+'">Consultar el parte oficial</a></p></section>')
     +(!avisos.avisos.length?avisosZona(avisos,zona,ahora):'')
+    +solHoy(m,hoy,zona)
     +calidadAireZona(d.aire,zona)
     +proximasHoras(horas,m,hoy,oficialHoras)
     +(pred ? semana(pred.dias.filter(v=>v.fecha.slice(0,10)>hoy),pred.fuente) : '')

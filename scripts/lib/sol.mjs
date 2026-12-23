@@ -62,7 +62,8 @@ export function solDia(fecha, lat, lng, zona = 'Europe/Madrid') {
     amanecer: reloj(amanecer),
     atardecer: reloj(atardecer),
     mediodia: reloj((amanecer + atardecer) / 2),
-    duracionMin: Math.round(atardecer - amanecer),
+    // Coherente con las horas mostradas (ya redondeadas al minuto).
+    duracionMin: Math.round(atardecer) - Math.round(amanecer),
   }
 }
 

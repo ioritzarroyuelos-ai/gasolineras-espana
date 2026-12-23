@@ -8,6 +8,10 @@ import { prediccionVigente, type MunicipioLista, type Prediccion } from '../../s
 export interface LocalidadIndex { ine: string; nombre: string; provinciaNombre: string }
 export interface ServicioLocal { titulo: string; url: string; detalle: string }
 export interface Localidad extends LocalidadIndex {
+  // Coordenadas del núcleo municipal (catálogo de Tiempo); opcionales porque
+  // los snapshots de localidades anteriores a 2026-12-23 no las traen y la
+  // portada las completa desde ese catálogo.
+  lat?: number; lng?: number
   gas: { url: string; ts?: string; count: number; min95?: number }
   farmacias: { url: string; ts?: string; count: number; zona: string }
   itv: { url: string; count: number; ts?: string }
@@ -60,7 +64,7 @@ export function construyeLocalidades(municipios: MunicipioLista[], stations: Rec
     const g = gas.get(key), territorio = GUARDIAS_TERRITORIO_BY_PROVINCIA[prov.slug]
     const guardia = slugsMunicipioGuardia(m).map(s => municipiosGuardia.get(prov.id + '/' + s)).find(Boolean)
     const estaciones = (itv.estaciones || []).filter(e => e.prov === prov.id && slugifyMunicipio(e.mun) === slug)
-    return { ine: m.ine, nombre: m.nombre, provinciaNombre: m.provinciaNombre,
+    return { ine: m.ine, nombre: m.nombre, provinciaNombre: m.provinciaNombre, lat: m.lat ?? undefined, lng: m.lng ?? undefined,
       gas: { url: '/gasolineras/' + prov.slug + (g ? '/' + slug : ''), ts: gasTs, count: g?.count || 0, min95: g?.min95 },
       farmacias: { url: '/farmacias/' + prov.slug + (territorio ? '/' + (guardia?.slug || slug) : ''), ts: guardias[territorio]?.ts, count: guardia?.count || 0, zona: ['35', '38'].includes(prov.id) ? 'Atlantic/Canary' : 'Europe/Madrid' },
       itv: { url: (itv.estaciones || []).some(e => e.prov === prov.id) ? '/itv/' + prov.slug + (estaciones.length ? '/' + slug : '') : '/itv/', ts: itv.generatedAt, count: estaciones.length },

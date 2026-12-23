@@ -83,6 +83,17 @@ export function registerHomeRoutes(app: Hono<{ Bindings: Env }>): void {
     if (ine) {
       data.localidad = await cargaLocalidad(c, ine)
       if (!data.localidad) return c.notFound()
+      // Coordenadas para el amanecer/atardecer de la tarjeta de Tiempo: los
+      // snapshots de localidades antiguos no las traen; se completan desde el
+      // catálogo de Tiempo, como ya hace /api/localidad.
+      if (typeof data.localidad.lat !== 'number' || typeof data.localidad.lng !== 'number') {
+        const catalogo = await loadSnapshot<{ municipios: MunicipioLista[] }>(c.req.url, 'tiempo/municipios.json', c.env.ASSETS)
+        const punto = Array.isArray(catalogo?.municipios) ? catalogo.municipios.find(p => p.ine === ine) : undefined
+        if (punto && typeof punto.lat === 'number' && typeof punto.lng === 'number' && Number.isFinite(punto.lat) && Number.isFinite(punto.lng)
+          && punto.lat >= 27 && punto.lat <= 44.5 && punto.lng >= -19 && punto.lng <= 4.5) {
+          data.localidad = { ...data.localidad, lat: punto.lat, lng: punto.lng }
+        }
+      }
     }
     const query = url.searchParams.get('q')
     if (query) {

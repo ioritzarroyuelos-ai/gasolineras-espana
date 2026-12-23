@@ -35,6 +35,7 @@ a{color:var(--green);text-underline-offset:3px} :focus-visible{outline:3px solid
 .dias{list-style:none;padding:8px 20px;margin:0;background:var(--eu-surface);border:1px solid var(--rule);border-radius:6px}
 .dia{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(8rem,1.45fr) minmax(12rem,1.3fr);gap:.4rem 1rem;align-items:center;padding:.65rem .1rem;border-bottom:1px solid var(--rule)}
 .dia .medidas{font-size:.9rem;color:var(--muted)}.dia small{display:block}
+.sol-nota{color:var(--muted);font-size:.89rem;margin:.6rem 0 0}
 .sol{display:flex;flex-wrap:wrap;gap:.5rem 2rem;margin:.2rem 0}.sol span{display:grid;font-size:.85rem;color:var(--muted)}.sol b{color:var(--eu-ink,#17262b);font-size:1.45rem;line-height:1.15;font-variant-numeric:tabular-nums}
 .lluvia{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0;margin:.7rem 0}.lluvia li{background:#edf3f6;border-radius:8px;padding:.45rem .7rem;font-size:.9rem}
 .horas{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.horas th,.horas td{padding:.45rem .6rem;text-align:right;border-bottom:1px solid var(--rule)}.horas th:first-child,.horas td:first-child{text-align:left}.horas thead{background:#edf3ef}.cielo-hora{display:block;color:var(--muted);font-weight:400}
@@ -242,7 +243,7 @@ function solHoy(m:MunicipioLista, hoy:string, zona:string) {
     + '<div class="sol"><span>Amanece <b>'+esc(sol.amanecer)+'</b></span>'
     + '<span>Atardece <b>'+esc(sol.atardecer)+'</b></span>'
     + '<span>Horas de luz <b>'+esc(duracionLuz(sol.duracionMin))+'</b></span></div>'
-    + '<p class="fuente">Hora local '+(zona==='Atlantic/Canary'?'canaria':'peninsular')
+    + '<p class="sol-nota">Hora local '+(zona==='Atlantic/Canary'?'canaria':'peninsular')
     + ', calculada desde las coordenadas del municipio: aproximada al minuto y para un horizonte sin relieve ni edificios; en un valle el sol visible sale más tarde y se pone antes.</p></section>'
 }
 

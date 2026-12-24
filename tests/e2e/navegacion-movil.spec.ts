@@ -103,7 +103,13 @@ test('404 con cabecera para quien navega y JSON para la API', async ({ page }) =
   await expect(page.locator('.mh-bottom')).toBeVisible()
   await expect(page.locator('.mh-nav')).toBeHidden()
 
-  const api = await page.request.get('/api/esta-ruta-no-existe')
+  // El servidor local de CI limita peticiones (429) de forma intermitente al
+  // final de la suite; se reintenta con espera, como en politica-lectura.
+  let api = await page.request.get('/api/esta-ruta-no-existe')
+  for (let intento = 0; api.status() === 429 && intento < 5; intento++) {
+    await page.waitForTimeout(2000 * (intento + 1))
+    api = await page.request.get('/api/esta-ruta-no-existe')
+  }
   expect(api.status()).toBe(404)
   expect(api.headers()['content-type']).toContain('application/json')
   expect(await api.json()).toEqual({ error: 'not_found' })

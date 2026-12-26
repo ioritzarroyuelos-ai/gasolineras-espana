@@ -33,6 +33,7 @@ import { registerServiciosPublicosRoutes } from './routes/servicios-publicos'
 import { registerAparcamientosRoutes } from './routes/aparcamientos'
 import { registerRadaresRoutes } from './routes/radares'
 import { registerZbeRoutes } from './routes/zbe'
+import { registerRenfeRoutes } from './routes/renfe'
 import { registerTelegramItvRoutes } from './routes/telegram-itv'
 import { registerTelegramDisponibilidadRoutes } from './routes/telegram-disponibilidad'
 import type { DisponibilidadBinding } from './lib/disponibilidad-telegram'
@@ -186,6 +187,7 @@ registerServiciosPublicosRoutes(app)
 registerAparcamientosRoutes(app)
 registerRadaresRoutes(app)
 registerZbeRoutes(app)
+registerRenfeRoutes(app)
 registerCercaRoutes(app)
 
 // ---- Gasolineras (precios del Ministerio) ----

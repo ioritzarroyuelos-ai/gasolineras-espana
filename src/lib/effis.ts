@@ -34,7 +34,7 @@ export type EffisIO = { fetch?: Fetcher; cache?: CacheStore; now?: number; timeo
 const fail = (): never => { throw Error('No se pudo comprobar el parte de EFFIS') }
 const cancel = (body: ReadableStream<Uint8Array> | null) => { if (body) void body.cancel().catch(() => {}) }
 
-async function readBytes(response: Response, max: number): Promise<Uint8Array> {
+async function readBytes(response: Response, max: number): Promise<Uint8Array<ArrayBuffer>> {
   const length = response.headers.get('Content-Length')
   if (!response.ok || !response.body || length !== null && (!/^\d+$/.test(length) || +length > max)) { cancel(response.body); return fail() }
   const reader = response.body.getReader()
@@ -55,7 +55,7 @@ async function readBytes(response: Response, max: number): Promise<Uint8Array> {
   return salida
 }
 
-async function download(io: EffisIO, url: string, accept: string): Promise<Uint8Array> {
+async function download(io: EffisIO, url: string, accept: string): Promise<Uint8Array<ArrayBuffer>> {
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(Error('EFFIS no respondió a tiempo')) }, io.timeoutMs ?? 15000) })
@@ -203,7 +203,7 @@ const esPng = (bytes: Uint8Array) =>
 
 // Imagen oficial del peligro FWI de hoy y su leyenda, servidas por el
 // Worker porque la CSP de la página no admite imágenes de terceros.
-export async function cargaImagenPeligro(io: EffisIO, tipo: 'mapa' | 'leyenda'): Promise<Uint8Array> {
+export async function cargaImagenPeligro(io: EffisIO, tipo: 'mapa' | 'leyenda'): Promise<Uint8Array<ArrayBuffer>> {
   const fecha = fechaMadrid(io.now ?? Date.now())
   const url = tipo === 'mapa'
     ? EFFIS + '?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=mf010.fwi&STYLES=&CRS=EPSG:4326'

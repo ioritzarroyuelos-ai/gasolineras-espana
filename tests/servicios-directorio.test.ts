@@ -17,7 +17,7 @@ const officialLinks = [
   '/cerca?categorias=aparcamientos-madrid', '/cerca?categorias=aparcamientos-vigo',
   '/cerca?categorias=bicis-zaragoza', '/transporte/metro-bilbao', '/transporte/renfe', '/trafico/',
   '/farmacias/guardia', '/cerca?categorias=camaras-cataluna', '/itv/',
-  '/servicios/refugios-cataluna', '/servicios/salas-estudio-madrid', '/servicios/salud-oficial', '/servicios/embalses', '/servicios/playas-oficial', '/cerca?categorias=radares', '/cerca?categorias=zonas-bajas-emisiones', '/cerca?categorias=correos,taquillas-paquetes', '/cerca?categorias=paradas',
+  '/servicios/refugios-cataluna', '/servicios/salas-estudio-madrid', '/servicios/salud-oficial', '/servicios/embalses', '/servicios/playas-oficial', '/cerca?categorias=radares', '/cerca?categorias=zonas-bajas-emisiones', '/cerca?categorias=correos,taquillas-paquetes', '/cerca?categorias=paradas', '/incendios',
 ]
 
 describe('descubrimiento de servicios y cobertura por fuente', () => {

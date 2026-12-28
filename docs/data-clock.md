@@ -22,7 +22,9 @@ No se promete una hora exacta: puede haber retrasos del proveedor, colas de GitH
 
 ## Identidad y permisos
 
-El Worker `espana-util-data-clock` sólo tiene un evento `scheduled`; no publica `workers.dev`, previews ni rutas. El manejador GET `/health` sirve únicamente para comprobaciones locales o una ruta que se autorice posteriormente; no dispara actualizaciones y no informa sobre secretos. La evidencia duradera está en los registros de Cloudflare y en el resumen de cada ejecución de GitHub. El KV dedicado `CLOCK_STATE` sólo guarda una fecha `notBefore` para conservar las pausas de GitHub entre invocaciones; no guarda claves, tokens ni identidades. No usa D1.
+El Worker `espana-util-data-clock` tiene un evento `scheduled` y tres lecturas GET en su dirección `workers.dev`; no publica previews ni rutas propias. `/health` no dispara actualizaciones y no informa sobre secretos. La evidencia duradera está en los registros de Cloudflare y en el resumen de cada ejecución de GitHub. El KV dedicado `CLOCK_STATE` sólo guarda una fecha `notBefore` para conservar las pausas de GitHub entre invocaciones; no guarda claves, tokens ni identidades. No usa D1.
+
+Además reenvía dos lecturas públicas del Ministerio, que desde el 9 de diciembre de 2026 no responde a los runners de GitHub: `/fuel-snapshot` (precios actuales) y `/fuel-history/AAAA-MM-DD` (archivo de un día de los últimos 40). Los destinos son fijos, sólo admiten GET y no modifican el contenido: la validación completa sigue en los robots.
 
 El Worker firma un JWT RS256 con la App privada ya existente. Comprueba el nombre y ClientID de la App y la instalación del repositorio. Solicita un token de instalación con `repository_ids:[1206200264]` y sólo `contents:write`, verifica que permite exactamente ese repositorio y lo revoca al finalizar cuando la cuota lo permite. Si GitHub pide esperar, tampoco se hace la petición de revocación: el token vence por sí solo en una hora. No solicita `actions:write` para la App.
 

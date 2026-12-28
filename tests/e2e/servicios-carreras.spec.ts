@@ -174,6 +174,7 @@ for (const width of [390, 1280]) test('cada ficha de VINATEA abre su propia marc
     await expect(popup.locator('.ev-chip--kw')).toHaveText(kw + ' kW')
     await expect(popup.locator('.ev-chip')).toHaveText(kw === 22 ? ['22 kW', '1 punto', 'T2'] : ['50 kW', '2 puntos', 'T2', 'CHAdeMO', 'CCS'])
     await expect(globos).toHaveCount(1)
+    await expect(globos.locator('.ev-chip--kw')).toHaveText(kw + ' kW')
   }
 })
 

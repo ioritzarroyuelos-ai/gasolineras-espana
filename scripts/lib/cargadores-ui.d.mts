@@ -15,6 +15,7 @@ export interface Cargador {
 export interface CargadoresSnapshot {
   items: Cargador[]
   total: number
+  conDgt: boolean
   conOcm: boolean
   consultado: string
 }

@@ -81,7 +81,7 @@ export async function cargaRadares(io: RadaresIO = {}): Promise<InventarioRadare
   const now = io.now ?? Date.now()
   // Se cachea el inventario ya normalizado, no el XML: parsear 2 MB en cada
   // petición agota el presupuesto de CPU del Worker.
-  const key = 'https://webapp-3ft.pages.dev/__cache/radares/v1'
+  const key = 'https://webapp-3ft.pages.dev/__cache/radares/v2'
   let inventario: InventarioRadares | null = null
   let consultado = ''
   if (io.cache) {

@@ -36,6 +36,20 @@ describe('cargadores eléctricos en el mapa único (directorio estático)', () =
     expect(parsed?.consultado).toBe('2026-12-13T05:18:00Z')
   })
 
+  it('conserva las dos fichas de VINATEA y distingue cada característica por separado', () => {
+    const sitio = [39.47123, -0.37985, 'VINATEA', 'PAVAPARK MOVILIDAD SL']
+    const lenta = [...sitio, 22, 'T2', 1, 'dgt']
+    const rapida = [...sitio, 50, 'T2,CHAdeMO,CCS', 2, 'dgt']
+    const parsed = cargadoresDesdeSnapshot({ chargers: [lenta, rapida, [...lenta]] })!
+    expect(parsed.total).toBe(2)
+    expect(parsed.items[0]).toMatchObject({ potenciaKw: 22, conectores: ['T2'], puntos: 1 })
+    expect(parsed.items[1]).toMatchObject({ potenciaKw: 50, conectores: ['T2', 'CHAdeMO', 'CCS'], puntos: 2 })
+    const variantes = [[50, 'T2', 1, 'dgt'], [22, 'CCS', 1, 'dgt'], [22, 'T2', 2, 'dgt'], [22, 'T2', 1, 'ocm']]
+    expect(cargadoresDesdeSnapshot({ chargers: [lenta, ...variantes.map(v => [...sitio, ...v])] })?.total).toBe(5)
+    expect(cargadoresDesdeSnapshot({ chargers: [[...sitio, 22, 'T2', 1, 'ocm']] })).toMatchObject({ conDgt: false, conOcm: true })
+    expect(cargadorDesdeFila([...sitio, 22, 'T2', 1, 'otra'])).toBeNull()
+  })
+
   it('falla cerrado ante un snapshot irreconocible o vacío', () => {
     expect(cargadoresDesdeSnapshot(null)).toBeNull()
     expect(cargadoresDesdeSnapshot({ chargers: 'no' })).toBeNull()

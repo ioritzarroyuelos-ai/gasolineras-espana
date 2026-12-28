@@ -49,7 +49,7 @@ describe('zonas de bajas emisiones DGT (NAP)', () => {
     expect(parte?.fechaPublicacion).toBe('2025-09-30T11:19:48.079Z')
     expect(parte?.zonas).toHaveLength(1)
     expect(parte?.zonas[0]).toMatchObject({
-      id: 'zbe-bilbao-1', nombre: 'ZBE Bilbao', estado: 'activa',
+      id: 'zbe-bilbao-1', idOficial: '48020_ZBE Bilbao', nombre: 'ZBE Bilbao', estado: 'activa',
       urlInfo: 'https://www.bilbao.eus/zbe', distintivosCitados: ['Sin distintivo'],
       puntosPerimetro: 2,
     })
@@ -71,6 +71,34 @@ describe('zonas de bajas emisiones DGT (NAP)', () => {
     expect(parte?.sinCoordenadas).toBe(1)
     expect(parte?.zonas).toHaveLength(1)
     expect(parte?.zonas[0].descripcion).toContain('sin Distintivo Ambiental')
+  })
+
+  it('conserva las excepciones y el destino completo aunque el texto sea largo', () => {
+    const descripcion = 'Condiciones de acceso. ' + 'Restricción temporal. '.repeat(24) + 'Se exceptúa a los residentes.'
+    const enlace = 'https://www.bilbao.eus/' + 'a'.repeat(510) + '?seccion=excepciones'
+    const registro = zona('48020_ZBE', 'Centro').replace('Restricciones de acceso', descripcion).replace('https://www.bilbao.eus/zbe', enlace)
+    const parte = normalizaZbeMunicipio(xml(registro), 'Bilbao.xml', AHORA)!
+    expect(parte.zonas[0]).toMatchObject({ descripcion, urlInfo: enlace })
+    const privado = registro.replace(enlace, 'https://usuario:clave@bilbao.eus/')
+    expect(normalizaZbeMunicipio(xml(privado), 'Bilbao.xml', AHORA)?.zonas[0]).not.toHaveProperty('urlInfo')
+  })
+
+  it('separa zonas de igual nombre y estados sin confirmar de las activas e inactivas', () => {
+    const partes = ZBE_FICHEROS.map(({ fichero, municipio }, i) => {
+      let registro = zona(i < 2 ? '1_Centro' : i + '_Centro', 'Centro', '', 40 + i / 100, -3)
+      if (i === 0) registro = registro.replace('<conz:status>active</conz:status>', '')
+      if (i === 1) registro = registro.replace('>active<', '>planned<')
+      if (i === 2) registro = registro.replace('>active<', '>inactive<')
+      if (i === 3) registro += zona('otra', 'Otra zona', '', 4247251, 720159)
+      if (i === 4) registro += registro
+      return { fichero, municipio, resultado: normalizaZbeMunicipio(xml(registro), fichero, AHORA) }
+    })
+    const inventario = combinaZbe(partes, ['Municipio pendiente'])!
+    const recuentos = { total: partes.length, activas: partes.length - 3, inactivas: 1, sinCoordenadas: 1, faltantes: ['Municipio pendiente'] }
+    expect(inventario).toMatchObject({ ...recuentos, duplicadasOmitidas: 1 })
+    const validado = validaInventarioZbe({ schema: 1, ...inventario })!
+    expect(validado).toMatchObject(recuentos)
+    expect(validado.items.filter(z => z.estado === 'desconocida')).toHaveLength(2)
   })
 
   it('falla cerrado ante vacío, otra publicación o fecha futura', () => {

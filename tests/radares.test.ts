@@ -79,6 +79,19 @@ describe('radares fijos y de tramo DGT (inventario NAP)', () => {
     expect(JSON.stringify(inventario)).not.toMatch(/limite|velocidadMaxima|activo/)
   })
 
+  it('no sitúa un tramo sin dos extremos completos y válidos', () => {
+    const original = xml()
+    for (const incompleto of [
+      original.replace(/<_0:from>[\s\S]*?<\/_0:from>/, ''),
+      original.replace('41.6088', '0'),
+      original.replace('-0.9496', '80'),
+      original.replace('<_0:latitude>41.6192</_0:latitude>', '').replace('<_0:longitude>-0.915697</_0:longitude>', ''),
+      original.replace('<_0:from>', '<_0:to>').replace('</_0:from>', '</_0:to>'),
+    ]) {
+      expect(normalizaRadares(incompleto, AHORA)).toMatchObject({ tramos: 0, fijos: 122, total: 122 })
+    }
+  })
+
   it('falla cerrado ante vacío, otra publicación o inventario truncado', () => {
     expect(normalizaRadares('', AHORA)).toBeNull()
     expect(normalizaRadares('<x><_0:publicationTime>2025-12-18T09:56:52+01:00</_0:publicationTime></x>', AHORA)).toBeNull()

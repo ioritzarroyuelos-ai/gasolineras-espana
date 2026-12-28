@@ -64,19 +64,35 @@ function municipio(registro) {
   return nombrePropio(crudo)
 }
 
+function extremo(registro, tag) {
+  const bloque = registro.match(new RegExp('<(?:[\\w.-]+:)?' + tag + '\\b[^>]*>([\\s\\S]*?)</(?:[\\w.-]+:)?' + tag + '>'))
+  if (!bloque) return null
+  const par = bloque[1].match(/<(?:[\w.-]+:)?pointCoordinates\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?pointCoordinates>/)
+  if (!par) return null
+  const punto = campos(par[1])
+  const lat = numero(primero(punto, 'latitude')), lon = numero(primero(punto, 'longitude'))
+  return enEspana(lat, lon) ? { lat, lon } : null
+}
+
 function radar(registro, tipo) {
   const mapa = campos(registro)
   // El id GUID_… es único; el nombre publicado a veces es la localidad
   // («O CORGO») y se repite entre cabinas, así que no sirve de clave.
   const codigo = texto(((registro.match(/predefinedLocation\s+id="([^"]+)"/) || [])[1] || '').replace(/^GUID_/, ''), 64)
   if (!/^[\w-]{1,64}$/.test(codigo)) return null
-  const lats = valores(mapa, 'latitude').map(numero)
-  const lons = valores(mapa, 'longitude').map(numero)
-  const puntos = []
-  for (let i = 0; i < Math.min(lats.length, lons.length); i++) {
-    if (enEspana(lats[i], lons[i])) puntos.push({ lat: lats[i], lon: lons[i] })
+  // Cada extremo debe aportar su propio par. Una coordenada suelta en
+  // otro punto del registro no puede completar el tramo.
+  let lat, lon
+  if (tipo === 'tramo') {
+    const inicio = extremo(registro, 'from'), fin = extremo(registro, 'to')
+    if (!inicio || !fin) return null
+    lat = (inicio.lat + fin.lat) / 2
+    lon = (inicio.lon + fin.lon) / 2
+  } else {
+    lat = numero(primero(mapa, 'latitude'))
+    lon = numero(primero(mapa, 'longitude'))
+    if (!enEspana(lat, lon)) return null
   }
-  if (!puntos.length) return null
   const carretera = texto(primero(mapa, 'roadNumber') || primero(mapa, 'roadName'), 40)
   const pks = valores(mapa, 'referencePointDistance').map(numero)
     .filter(Number.isFinite).map(m => Math.round(m / 100) / 10)
@@ -84,10 +100,6 @@ function radar(registro, tipo) {
   const sentido = !sentidoCrudo ? '' : /^ambos$/i.test(sentidoCrudo) ? 'ambos sentidos' : 'sentido ' + sentidoCrudo
   const lugar = municipio(registro)
   const provincia = nombrePropio((registro.match(/administrativeArea>\s*<[^>]*value>([^<]+)</) || [])[1])
-  // Fijo: el punto publicado. Tramo: punto medio entre los extremos
-  // publicados (la ficha lo declara; no es la posición de una cámara).
-  const lat = puntos.reduce((suma, p) => suma + p.lat, 0) / puntos.length
-  const lon = puntos.reduce((suma, p) => suma + p.lon, 0) / puntos.length
   return {
     id: 'radar-' + codigo.toLowerCase(),
     nombre: (tipo === 'tramo' ? 'Radar de tramo' : 'Radar fijo') + (carretera ? ' en la ' + carretera : ' publicado por la DGT'),

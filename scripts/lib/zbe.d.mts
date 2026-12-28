@@ -1,7 +1,8 @@
 export interface ZonaBajasEmisiones {
   id: string
+  idOficial: string
   nombre: string
-  estado: 'activa' | 'inactiva'
+  estado: 'activa' | 'inactiva' | 'desconocida'
   descripcion?: string
   urlInfo?: string
   distintivosCitados?: string[]
@@ -45,11 +46,13 @@ export interface InventarioZbeValidado {
   municipiosComprobados: number | null
   municipiosPublicados: number | null
   faltantes: string[]
+  sinCoordenadas: number
   fechaDatos: string
   estado: 'actual' | 'parcial'
 }
 
 export const ZBE_CATEGORIA: string
+export function avisoSinCoordenadas(total: number): string
 export const ZBE_FICHEROS: { fichero: string; municipio: string }[]
 export function normalizaZbeMunicipio(xml: unknown, fichero: string, now?: number): ZbeMunicipio | null
 export function combinaZbe(

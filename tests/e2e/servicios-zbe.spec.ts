@@ -60,11 +60,13 @@ for (const width of [1280, 390]) test('zonas de bajas emisiones legibles y acces
   await expect(card).toContainText('Marcada como activa en la fuente publicada')
   await expect(card).toContainText('Quién puede entrar lo fija la ordenanza municipal, no este mapa')
   await expect(card).toContainText('El pin marca el centro aproximado del perímetro publicado; no delimita la zona')
-  await expect(card.getByRole('link', { name: 'Información y ordenanza municipal' })).toHaveAttribute('href', 'https://www.bilbao.eus/zbe')
+  await expect(card.getByRole('link', { name: 'Información municipal' })).toHaveAttribute('href', 'https://www.bilbao.eus/zbe')
+  await expect(card).not.toContainText('y horario')
   await expect(cardOtra).toContainText('Marcada como inactiva en la fuente publicada')
   await expect(card.getByRole('button', { name: /favorito|guardar/i })).toHaveCount(0)
   const fuente = page.locator('#sv-source')
   await expect(fuente).toContainText('2 zonas de bajas emisiones situadas de los 46 municipios comprobados')
+  await expect(fuente).toContainText('1 zona publicada sin coordenadas')
   await expect(fuente).toContainText('Cobertura parcial')
   await expect(fuente).toContainText('no significa que no tenga zona de bajas emisiones ni que puedas entrar sin restricción')
   await expect(fuente).toContainText('este mapa no decide si tu vehículo puede entrar')
@@ -77,6 +79,26 @@ for (const width of [1280, 390]) test('zonas de bajas emisiones legibles y acces
   expect((await new AxeBuilder({ page }).include('.sv-panel').analyze()).violations).toEqual([])
   await card.scrollIntoViewIfNeeded(); await expect(card).toBeInViewport()
   await page.screenshot({ path: info.outputPath('zbe-mapa-' + width + '.png') })
+  clean(state)
+})
+
+test('distingue la actividad desconocida, las zonas sin situar y los municipios sin comprobar', async ({ page, context }) => {
+  const state = await fixture(page, context)
+  const descripcion = 'Condiciones de acceso. '.repeat(25) + 'Excepción para residentes.'
+  await page.route('**/api/zbe', route => route.fulfill({ json: {
+    ...zbeData(), estado: 'parcial', inactivas: 0, municipiosComprobados: 45, faltantes: ['Madrid'], sinCoordenadas: 2,
+    items: [bilbao, { ...otra, nombre: bilbao.nombre, estado: 'desconocida', descripcion }],
+  } }))
+  await open(page)
+  const card = item(page, otra.id)
+  await expect(card).toContainText('Actividad sin confirmar')
+  await expect(card).not.toContainText('Marcada como activa')
+  await expect(card).toContainText('Excepción para residentes.')
+  await expect(card.getByRole('link', { name: /municipal/ })).toHaveCount(0)
+  await expect(page.locator('.sv-card h3')).toHaveCount(2)
+  const avisos = page.locator('#sv-source .sv-warning')
+  await expect(avisos.filter({ hasText: '2 zonas publicadas sin coordenadas' })).toHaveCount(1)
+  await expect(avisos.filter({ hasText: 'No se pudieron comprobar en esta consulta: Madrid' })).toHaveCount(1)
   clean(state)
 })
 

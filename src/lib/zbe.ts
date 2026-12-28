@@ -1,4 +1,4 @@
-import { ZBE_FICHEROS, combinaZbe, normalizaZbeMunicipio, type InventarioZbe } from '../../scripts/lib/zbe.mjs'
+import { ZBE_FICHEROS, avisoSinCoordenadas, combinaZbe, normalizaZbeMunicipio, type InventarioZbe } from '../../scripts/lib/zbe.mjs'
 
 // Zonas de bajas emisiones desde el Worker, como radares/tráfico: sin
 // snapshot ni workflow nuevo. Fuente reverificada el 2026-12-22 en el Punto
@@ -75,7 +75,7 @@ export async function cargaZbe(io: ZbeIO = {}): Promise<InventarioZbeRespuesta> 
   const now = io.now ?? Date.now()
   // Se cachea el inventario ya normalizado, no los XML: descargar y parsear
   // 13 MB en cada petición agota el presupuesto del Worker.
-  const key = 'https://webapp-3ft.pages.dev/__cache/zbe/v1'
+  const key = 'https://webapp-3ft.pages.dev/__cache/zbe/v2'
   let inventario: InventarioZbe | null = null
   let consultado = ''
   if (io.cache) {
@@ -126,8 +126,8 @@ export async function cargaZbe(io: ZbeIO = {}): Promise<InventarioZbeRespuesta> 
     datosUrl: ZBE_BASE,
     warnings: [
       'Cobertura parcial: solo están los municipios que han publicado su zona de bajas emisiones en el Punto de Acceso Nacional. Que no haya pin en tu municipio no significa que no tenga ZBE ni que puedas entrar sin restricción.',
-      'El pin marca el centro aproximado del perímetro publicado; no delimita la zona. El perímetro oficial y quién puede entrar (distintivo, horario, residentes y exenciones) los fija la ordenanza municipal enlazada en cada ficha: este mapa no decide si tu vehículo puede entrar.',
-      ...(inventario.sinCoordenadas ? ['Hay ' + inventario.sinCoordenadas + ' zona publicada sin coordenadas geográficas utilizables que no se sitúa en el mapa.'] : []),
+      'El pin marca el centro aproximado del perímetro publicado y no delimita la zona. La ordenanza municipal fija quién puede entrar. La ficha incluye un enlace municipal si la fuente lo publica.',
+      ...(inventario.sinCoordenadas ? [avisoSinCoordenadas(inventario.sinCoordenadas)] : []),
       ...(inventario.faltantes.length ? ['No se pudieron comprobar en esta consulta: ' + inventario.faltantes.join(', ') + '. Esto no significa que no tengan zona de bajas emisiones.'] : []),
     ],
   }

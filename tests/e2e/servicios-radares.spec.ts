@@ -1,5 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { normalizaRadares } from '../../scripts/lib/radares.mjs'
 
 // Inventario artificial para comprobar la capa de radares del mapa único. No acredita ningún
 // radar real ni envía datos a producción.
@@ -79,6 +80,23 @@ for (const width of [1280, 390]) test('radares fijos y de tramo legibles y acces
   expect((await new AxeBuilder({ page }).include('.sv-panel').analyze()).violations).toEqual([])
   await cardFijo.scrollIntoViewIfNeeded(); await expect(cardFijo).toBeInViewport()
   await page.screenshot({ path: info.outputPath('radares-mapa-' + width + '.png') })
+  clean(state)
+})
+
+test('un tramo con un solo extremo no aparece como punto medio junto a las cabinas válidas', async ({ page, context }) => {
+  const state = await fixture(page, context)
+  const punto = (lat: number) => '<pointCoordinates><latitude>' + lat + '</latitude><longitude>' + town.lng + '</longitude></pointCoordinates>'
+  const cabinas = Array.from({ length: 100 }, (_, i) =>
+    '<predefinedLocation id="GUID_fijo_' + i + '">' + punto(i ? 40 : town.lat) + '</predefinedLocation>').join('')
+  const datos = normalizaRadares('<publicationTime>' + iso() + '</publicationTime>' +
+    '<predefinedLocationSet><predefinedLocationSetName><value>Cabinas</value></predefinedLocationSetName>' + cabinas + '</predefinedLocationSet>' +
+    '<predefinedLocationSet><predefinedLocationSetName><value>VelocidadMedia</value></predefinedLocationSetName>' +
+    '<predefinedLocation id="GUID_incompleto"><from>' + punto(town.lat) + '</from></predefinedLocation></predefinedLocationSet>', NOW)
+  await page.route('**/api/radares', route => route.fulfill({ json: { schema: 1, ...datos } }))
+  await open(page)
+  await expect(item(page, 'radar-fijo_0')).toBeVisible()
+  await expect(page.locator('#sv-results')).not.toContainText('punto medio')
+  await expect(page.locator('#sv-source')).toContainText('100 cabinas fijas y 0 radares de tramo')
   clean(state)
 })
 

@@ -17,7 +17,7 @@ function row(city: 'madrid' | 'vigo', id: number, extra: Record<string, unknown>
     fechaFicha: null, detalleConsultado: city === 'madrid' ? iso() : null, gratis: null, disuasorio: null, fuenteUrl: source.fuenteUrl,
     plazasLibres: 0, fechaOcupacion: iso(), caduca: iso(source.maxAge), estado: 'actual', ...extra }
 }
-type State = { items: ReturnType<typeof row>[]; failed: boolean; requests: number; errors: string[]; gate?: Promise<void>; city: 'madrid' | 'vigo' }
+type State = { items: ReturnType<typeof row>[]; failed: boolean; requests: number; errors: string[]; gate?: Promise<void>; city: 'madrid' | 'vigo'; estadoCatalogo?: string }
 async function fixture(page: Page, city: 'madrid' | 'vigo' = 'madrid'): Promise<State> {
   const state: State = { city, items: [row(city, city === 'madrid' ? 72 : 4763)], failed: false, requests: 0, errors: [] }
   page.on('pageerror', error => state.errors.push(error.message))
@@ -32,7 +32,7 @@ async function fixture(page: Page, city: 'madrid' | 'vigo' = 'madrid'): Promise<
       state.requests++
       if (state.gate) await state.gate
       if (state.failed) return route.fulfill({ status: 503, json: { error: 'Fallo simulado de la fuente' } })
-      return route.fulfill({ json: { fuenteId: city, nombre: source.nombre, consultado: iso(), evaluadoEn: iso(), catalogoConsultado: iso(), fechaDatos: null,
+      return route.fulfill({ json: { fuenteId: city, nombre: source.nombre, consultado: iso(), evaluadoEn: iso(), catalogoConsultado: iso(), estadoCatalogo: state.estadoCatalogo, fechaDatos: null,
         fuenteUrl: source.fuenteUrl, licenciaUrl: source.licenciaUrl, atribucion: source.atribucion, estado: 'parcial', total: state.items.length,
         conDisponibilidad: state.items.filter(p => p.estado === 'actual').length, items: state.items, warnings: [] } })
     }
@@ -127,6 +127,16 @@ test('el filtro de plazas elimina partes vencidos y no filtra otras categorías 
   await expect(card(page, 'parking-madrid-72')).toContainText('Lugar guardado')
   expect(state.errors).toEqual([])
 })
+for (const estado of ['parcial', 'conservada', 'actual']) test('catálogo reciente con revisión ' + estado + ' y ocupación vigente', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW))
+  const state = await fixture(page)
+  state.estadoCatalogo = estado
+  await ready(page)
+  const aviso = page.locator('#sv-source .sv-warning').filter({ hasText: 'El catálogo de detalles está pendiente de actualizar' })
+  await expect(aviso).toHaveCount(estado === 'actual' ? 0 : 1)
+  await expect(card(page, state.items[0].id)).toContainText('0 plazas libres')
+})
+
 test('cada lugar caduca por separado en lista y popup', async ({ page }) => {
   await page.clock.install({ time: new Date(NOW) }); const state = await fixture(page)
   state.items = [row('madrid', 72, { plazasLibres: 3, fechaOcupacion: iso(-270000), caduca: iso(30000) }), row('madrid', 73, { lat: towns.madrid.lat + .001, plazasLibres: 9 })]

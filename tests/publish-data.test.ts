@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync, process } from './helpers/process.mjs'
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }))
 vi.mock('node:fs', () => ({ appendFileSync: vi.fn() }))
-vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn().mockResolvedValue(undefined) }))
+const reloj = vi.hoisted(() => ({ ms: 0 }))
+vi.mock('node:timers/promises', () => ({ setTimeout: async (ms: number) => { reloj.ms += ms } }))
 const calls: string[][] = []
 const listaPR = (args: string[]) => args[0] === 'api' && args.includes('repos/test/repo/pulls')
 const borrador = (number: number, user = { login: 'espanautildatos-ioritzarroyuelos[bot]', id: 352320937, type: 'Bot' }) => ({
@@ -10,15 +11,20 @@ const borrador = (number: number, user = { login: 'espanautildatos-ioritzarroyue
   head: { ref: 'datos/itv', repo: { full_name: 'test/repo' } },
   base: { ref: 'main', repo: { full_name: 'test/repo' } },
 })
-async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json', result = 'success', baseCambio = false, retrasoHead = 0, abiertos = [] as any[], remoto = '', auto = false, duplicate = false, falloHttp = null as null | { codigo: number, veces: number } } = {}) {
+async function ejecuta({ servicio = 'itv', demora = 0, preparacion = 0, cambioHead = false,
+  ref = 'refs/heads/main', files = 'public/data/itv.json', result = 'success', baseCambio = false, retrasoHead = 0, abiertos = [] as any[], remoto = '', auto = false, duplicate = false, falloHttp = null as null | { codigo: number, veces: number } } = {}) {
   vi.resetModules()
+  reloj.ms = 0
+  const inicio = Date.parse(servicio === 'transporte' ? '2026-12-28T06:49:42Z' : '2026-12-28T06:23:02Z')
+  vi.spyOn(Date, 'now').mockImplementation(() => inicio + reloj.ms)
+  vi.stubEnv('GITHUB_JOB', 'fetch')
   vi.stubEnv('GITHUB_REPOSITORY', 'test/repo')
   vi.stubEnv('GITHUB_REF', ref)
   vi.stubEnv('GITHUB_RUN_ID', '1234')
   vi.stubEnv('GITHUB_RUN_ATTEMPT', '1')
   vi.stubEnv('GITHUB_OUTPUT', '')
   vi.stubEnv('GH_TOKEN', 'identidad-simulada-no-secreta')
-  vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'publish-data.mjs', 'itv'])
+  vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'publish-data.mjs', servicio])
   vi.spyOn(process, 'exit').mockImplementation(() => { throw new Error('fin correcto') })
   calls.length = 0
   let reconciliado = false
@@ -27,6 +33,11 @@ async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json'
   let fallos = falloHttp?.veces ?? 0
   vi.mocked(execFileSync).mockImplementation(((cmd: string, args: string[]) => {
     calls.push([cmd, ...args])
+    if (args[0] === 'api' && args.includes('--repo')) throw Error('gh api no admite --repo')
+    if (args[0] === 'api' && args[1] === 'repos/test/repo/actions/runs/1234/attempts/1/jobs') {
+      return JSON.stringify({ jobs: [{ name: 'fetch', status: 'in_progress', started_at: new Date(inicio - preparacion).toISOString(),
+        steps: [{ name: 'Crear identidad temporal del robot', started_at: new Date(inicio - 7000).toISOString() }] }] })
+    }
     if (falloHttp && cmd === 'gh' && listaPR(args) && fallos > 0) {
       fallos--
       const error = new Error('HTTP ' + falloHttp.codigo) as Error & { stderr?: string }
@@ -37,14 +48,22 @@ async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json'
     if (args[0] === 'rev-parse') return 'sha-validado'
     if (args[0] === 'ls-remote') return remoto
     if (listaPR(args)) return JSON.stringify(duplicate && consultasPR++ === 0 ? [] : abiertos)
-    if (args[0] === 'api') return auto ? 'true' : 'false'
+    if (args[0] === 'api' && args.slice(1).join(' ') === 'repos/test/repo --jq .allow_auto_merge') return auto ? 'true' : 'false'
     if (args[0] === 'pr' && args[1] === 'create') {
       if (duplicate) throw Error('A pull request for branch already exists')
       return 'https://github.com/test/repo/pull/1'
     }
     if (args[0] === 'pr' && args[1] === 'update-branch') reconciliado = true
-    if (args[0] === 'pr' && args[1] === 'view') return JSON.stringify({baseRefOid:baseCambio?'nuevo-main':'sha-validado',headRefOid:reconciliado && consultasHead++ >= retrasoHead?'sha-reconciliado':'sha-validado'})
-    if (args[0] === 'run' && args[1] === 'list') return JSON.stringify([{ status: 'completed', conclusion: reconciliado?'success':result, databaseId: 12 }])
+    if (cambioHead && args[0] === 'pr' && args[1] === 'view') return JSON.stringify({ headRefOid: 'otro-sha', baseRefOid: 'nuevo-main' })
+    if (args[0] === 'pr' && args[1] === 'view') return JSON.stringify({
+      baseRefOid: baseCambio ? 'nuevo-main' : 'sha-validado',
+      headRefOid: reconciliado && consultasHead++ >= retrasoHead ? 'sha-reconciliado' : 'sha-validado',
+      mergeStateStatus: baseCambio && !reconciliado ? 'BEHIND' : 'CLEAN',
+    })
+    if (args[0] === 'run' && args[1] === 'list') {
+      if (args.includes('security.yml') && reloj.ms < demora) return JSON.stringify([{ status: 'in_progress' }])
+      return JSON.stringify([{ status: 'completed', conclusion: reconciliado || args.includes('ci.yml') ? 'success' : result, databaseId: 12 }])
+    }
     return ''
   }) as any)
   // Importación del ejecutable: aquí GitHub/git están simulados; la verificación
@@ -54,6 +73,36 @@ async function ejecuta({ ref = 'refs/heads/main', files = 'public/data/itv.json'
 }
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs() })
 describe('robot de datos protegido', () => {
+  it.each([{ servicio: 'itv', segundos: 25 }, { servicio: 'transporte', segundos: 39 }])('espera a Seguridad más de 42 minutos en $servicio', async ({ servicio, segundos }) => {
+    const demora = (42 * 60 + segundos) * 1000
+    await expect(ejecuta({ servicio, demora })).rejects.toThrow('fin correcto')
+    expect(reloj.ms).toBeGreaterThanOrEqual(demora)
+    expect(calls.filter(c => c.includes('merge'))).toHaveLength(1)
+    expect(calls.filter(c => c[1] === 'api').every(c => !c.includes('--repo'))).toBe(true)
+  })
+  it('hace la última consulta al agotar el tiempo disponible de la identidad', async () => {
+    const demora = 58 * 60000 - 7000
+    await expect(ejecuta({ demora })).rejects.toThrow('fin correcto')
+    expect(reloj.ms).toBe(demora)
+  })
+  it('descuenta la preparación del trabajo y no publica si sigue pendiente', async () => {
+    await expect(ejecuta({ servicio: 'transporte', preparacion: 45 * 60000, demora: 44 * 60000 })).rejects.toThrow('dentro del plazo')
+    expect(reloj.ms).toBe(43 * 60000)
+    expect(calls.some(c => c.includes('merge'))).toBe(false)
+  })
+  it('si la base cambia en la última consulta no fusiona con las pruebas de la base anterior', async () => {
+    await expect(ejecuta({ demora: 58 * 60000 - 7000, baseCambio: true })).rejects.toThrow('La base ha cambiado')
+    expect(calls.some(c => c.includes('update-branch') || c.includes('merge'))).toBe(false)
+  })
+  it.each(['failure', 'cancelled'])('detiene la publicación tras 42 minutos si Seguridad termina con %s', async result => {
+    await expect(ejecuta({ result, auto: true, demora: 42 * 60000 + 39000 })).rejects.toThrow(result)
+    expect(calls.some(c => c.includes('--disable-auto'))).toBe(true)
+    expect(calls.some(c => c.includes('--squash') && !c.includes('--auto'))).toBe(false)
+  })
+  it('no incorpora una propuesta que ha cambiado durante la espera', async () => {
+    await expect(ejecuta({ cambioHead: true, demora: 42 * 60000 })).rejects.toThrow('Ha cambiado la propuesta')
+    expect(calls.some(c => c.includes('update-branch') || c.includes('merge'))).toBe(false)
+  })
   it('no publica desde una rama de código', async () => {
     await expect(ejecuta({ ref: 'refs/heads/fix/codigo' })).rejects.toThrow('partiendo de main')
     expect(calls).toEqual([])

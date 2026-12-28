@@ -1,9 +1,12 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { eleccionConHistorico } from './politica-datos'
+import { aislarVisitante, consulta, visitanteLocal } from './visitante-local'
+
+test.beforeEach(async ({ page }) => { await aislarVisitante(page) })
 
 test('ITV conserva y muestra la fecha real del directorio en cada nivel', async ({ page }) => {
-  const data = await (await page.request.get('/data/itv.json')).json()
+  const data = await (await consulta(page.request, '/data/itv.json')).json()
   for (const url of ['/itv/', '/itv/madrid', '/itv/madrid/madrid']) {
     await page.goto(url)
     const aviso = page.getByRole('complementary', { name: 'Actualización del directorio' })
@@ -28,21 +31,31 @@ test('ITV conserva y muestra la fecha real del directorio en cada nivel', async 
 test('busca municipio, recuerda la selección entre secciones y permite olvidarla', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Tu municipio', { exact: true }).fill('Madrid')
+  // Retrasar la respuesta de cuenta hasta que ya se vea la selección.
+  const local = visitanteLocal()
+  let responder!: () => void
+  const espera = new Promise<void>(resolve => { responder = resolve })
+  if (local) await page.route(url => url.origin === local.origin && url.pathname === '/api/me', async route => {
+    await espera
+    await route.fallback()
+  }, { times: 1 })
   await page.locator('#municipio-resultados').getByRole('link', { name: 'Madrid · Madrid', exact: true }).click()
   await expect(page.locator('#localidad-titulo')).toHaveText('Tu municipio: Madrid')
+  responder()
   await expect(page.locator('#localidad-servicios a')).toHaveCount(4)
   // Un solo «Tu municipio» visible: el título; el chip se oculta con buscador.
   await expect(page.locator('#municipio-elegido')).toBeHidden()
-  expect(await page.evaluate(() => localStorage.getItem('espana-util-municipio'))).toBe('28079')
+  const guardado = () => page.evaluate(() => localStorage.getItem('espana-util-municipio'))
+  await expect.poll(guardado).toBe('28079')
   const links = await page.locator('#localidad-servicios a').evaluateAll(all => all.map(a => a.getAttribute('href')!))
-  for (const url of links) { const r = await page.request.get(url); expect(r.status(), url).toBe(200) }
+  for (const url of links) { const r = await consulta(page.request, url); expect(r.status(), url).toBe(200) }
   await page.goto('/politica/')
   await expect(page.locator('#municipio-elegido')).toHaveText('Tu municipio: Madrid')
   await page.goto('/')
   await expect(page.locator('#localidad-titulo')).toHaveText('Tu municipio: Madrid')
   await page.getByRole('button', { name: 'Olvidar municipio' }).click()
   await expect(page.locator('#localidad-titulo')).toHaveText('Qué necesitas en tu municipio')
-  expect(await page.evaluate(() => localStorage.getItem('espana-util-municipio'))).toBeNull()
+  await expect.poll(guardado).toBeNull()
 })
 
 test('búsqueda sin JavaScript y selección municipal siguen funcionando', async ({ browser }) => {
@@ -66,7 +79,7 @@ test('histórico paginado conserva navegación, limita el peso y respeta página
   expect(await page.locator('table.s tbody').textContent()).not.toBe(first)
   await page.getByRole('link', { name: '← Más recientes' }).first().click()
   await expect(page).toHaveURL(url => url.pathname === ruta && !url.search)
-  expect((await page.request.get(ruta + '?pagina=99999')).status()).toBe(404)
+  expect((await consulta(page.request, ruta + '?pagina=99999')).status()).toBe(404)
 })
 
 test('portada municipal móvil accesible y sin desbordamiento', async ({ page }) => {

@@ -1,8 +1,10 @@
+import { catalog as services } from './monitor-message.mjs'
+
 // Los horarios diarios se anclan a UTC; una descarga nocturna no aplaza mañana.
 // Los intervalos cuentan desde el inicio efectivo, no desde el final del trabajo.
 export const DATA_JOBS = [
-  {kind:'prices', service:'gasolineras', item:'Precios del Ministerio', maxHours:24, scheduleUtc:['07:00','19:00']},
-  {kind:'chargers', service:'gasolineras', item:'Directorio de recarga eléctrica', maxHours:30, scheduleUtc:['05:15']},
+  {kind:'prices', service:'gasolineras', item:'Precios del Ministerio', maxHours:services.gasolineras.maxAgeHours, scheduleUtc:['07:00','19:00']},
+  {kind:'chargers', service:'gasolineras', item:'Directorio de recarga eléctrica', maxHours:services.gasolineras.maxAgeHours, scheduleUtc:['05:15']},
   {kind:'guardias', service:'farmacias', maxHours:30, scheduleUtc:['05:45']},
   {kind:'tiempo', service:'tiempo', maxHours:12, intervalHours:3},
   {kind:'itv', service:'itv', maxHours:30, scheduleUtc:['04:17']},

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { evaluateServices, type ServiceManifest, type ServiceId } from '../src/lib/service-status'
 import { serviceStatusHtml } from '../src/html/service-status'
 import { monitorMessage } from '../scripts/lib/monitor-message.mjs'
+import { movilidadItems } from '../scripts/lib/movilidad-estado.mjs'
 import { instanteLocal } from '../scripts/lib/fechas.mjs'
 const now = Date.parse('2026-11-03T20:00:00Z')
 function fixture(): ServiceManifest { return { schema: 1, services: (['gasolineras', 'farmacias', 'tiempo', 'itv', 'politica', 'deportes', 'servicios', 'transporte', 'municipios', 'servicios-municipales'] as ServiceId[]).map(id => ({ id, name: id, maxAgeHours: 99999, items: [{ name: 'Fuente', updatedAt: new Date(now - 3600000).toISOString(), count: 1 }] })) } }
@@ -13,7 +14,7 @@ describe('estado de los servicios', () => {
     expect(s.services[1].issues[0].problem).toBe('Actualización atrasada')
     expect(serviceStatusHtml(s, 'nonce')).toContain('Farmacias: con incidencias')
     expect(serviceStatusHtml(s, 'nonce')).toContain('data-service-status="degraded"')
-    expect(monitorMessage([], s, 'hoy', 'https://example.test')).toContain('⚠ Farmacias: 1 incidencias')
+    expect(monitorMessage([], s, 'hoy', 'https://example.test')).toContain('⚠ Farmacias: 1 incidencia\n')
   })
   it('usa umbrales por servicio y no acepta fechas futuras, inválidas, vacíos o fuentes ausentes', () => {
     const m = fixture()
@@ -43,6 +44,55 @@ describe('estado de los servicios', () => {
     expect(s.ok).toBe(false)
     expect(serviceStatusHtml(s, 'nonce')).toContain('&lt;script&gt;')
     expect(serviceStatusHtml(s, 'nonce')).not.toContain('<script>malo')
+  })
+  it('explica los datos parciales de Bizi Zaragoza y Metro Bilbao sin dar por buena su comprobación', () => {
+    const m = fixture(), consultado = new Date(now).toISOString()
+    const fuentes = ['bizi-zaragoza', 'metro-bilbao'].map(id => ({
+      id, estado: 'parcial', total: 42, consultado, fechaDatos: consultado, error: 'Parte de los datos no se ha podido comprobar.',
+    }))
+    const transporte = m.services.find(s => s.id === 'transporte')!
+    transporte.items = movilidadItems({ schema: 1, consultado, fuentes }, null, now).filter(i => i.name.includes(' · '))
+    const s = evaluateServices(m, now).services.find(s => s.id === 'transporte')!
+    expect(s.healthy).toBe(0)
+    for (const nombre of ['Bizi Zaragoza', 'Metro Bilbao']) {
+      expect(s.issues.find(i => i.name.includes(nombre))).toMatchObject({ count: 0, problem: fuentes[0].error })
+    }
+  })
+  it.each([null, 'ayer', '2026-11-03T22:00:00Z'])('mantiene la explicación aunque la fecha sea %s', updatedAt => {
+    const m = fixture()
+    m.services[1].items = [{ name: 'Guardias', updatedAt, count: 0, issue: 'Falta <confirmación>' }]
+    const s = evaluateServices(m, now)
+    expect(s.services[1].issues[0].problem).toContain('Fecha de actualización')
+    expect(serviceStatusHtml(s, 'nonce')).toContain('Falta &lt;confirmación&gt;')
+    expect(serviceStatusHtml(s, 'nonce')).not.toContain('Falta <confirmación>')
+  })
+  it('avisa de la recarga solo al superar las 24 horas', () => {
+    const m = fixture()
+    m.services[0].items = [{ name: 'Directorio de recarga eléctrica', updatedAt: new Date(now - 86400000).toISOString(), count: 5 }]
+    expect(evaluateServices(m, now).services[0].ok).toBe(true)
+    expect(evaluateServices(m, now + 1).services[0].ok).toBe(false)
+  })
+  it('exige los diez servicios distintos al día aunque el resumen recibido diga que todo está bien', () => {
+    const estado = evaluateServices(fixture(), now)
+    const aviso = (services: typeof estado.services) => monitorMessage([], { ok: true, services }, 'hoy', 'https://example.test')
+    const todos = estado.services
+    expect(aviso(todos)).toMatch(/^✅/)
+    expect(aviso(todos.slice(0, 6))).toMatch(/^⚠️/)
+    expect(aviso([...todos.slice(1), todos[1]])).toMatch(/^⚠️/)
+    expect(aviso([...todos, todos[0]])).toMatch(/^⚠️/)
+    expect(aviso([...todos.slice(1), { ...todos[0], ok: false }])).toMatch(/^⚠️/)
+    expect(monitorMessage([{count: 1, message: 'fallo'}], estado, 'hoy', 'https://example.test')).toContain('1 error nuevo o recurrente pendiente de aviso.')
+  })
+  it('reserva sitio al resumen de los diez servicios y al enlace aunque los detalles sean muy largos', () => {
+    const m = fixture()
+    for (const s of m.services) s.items = Array.from({ length: 4 }, () => ({
+      name: 'Nombre'.repeat(500), updatedAt: null, count: 0, issue: 'Aviso'.repeat(500),
+    }))
+    const estado = evaluateServices(m, now)
+    const texto = monitorMessage([], estado, 'hoy', 'https://example.test')
+    expect(texto.length).toBeLessThanOrEqual(4000)
+    for (const s of estado.services) expect(texto).toContain(s.name + ': 4 incidencias')
+    expect(texto.endsWith('\nhttps://example.test/status')).toBe(true)
   })
   it('ITV requiere una comprobación diaria aunque el documento oficial no haya cambiado', () => {
     const m = fixture(); m.services[3].items[0].updatedAt = new Date(now - 31 * 3600000).toISOString()

@@ -13,16 +13,79 @@ vi.mock('node:fs', () => ({
 
 afterEach(() => { archivos.clear(); vi.unstubAllEnvs(); vi.useRealTimers() })
 
-async function genera(estado: string, avisos?: unknown[]) {
+async function generaServicio(id: string) {
   vi.resetModules()
   vi.stubEnv('GITHUB_SHA', 'a'.repeat(40))
-  archivos.set('politica/index.json', JSON.stringify({ generado: '2026-11-10T17:00:00Z', elecciones: [{ id: 'generales', estado, ultimaComprobacionOk: '2026-11-10T16:00:00Z' }] }))
-  archivos.set('politica/generales.json', JSON.stringify({ avisosFuentes: avisos }))
   // @ts-expect-error Generador Node, sin API TypeScript pública.
   await import('../scripts/gen-service-manifest.mjs')
-  const manifest = JSON.parse(archivos.get('service-manifest.json')!)
-  return manifest.services.find((s: { id: string }) => s.id === 'politica').items.find((i: { name: string }) => i.name === 'Elecciones generales de España')
+  const manifest = JSON.parse(archivos.get('service-manifest.json')!) as ServiceManifest
+  return manifest.services.find(s => s.id === id)!.items
 }
+
+async function genera(estado: string, avisos?: unknown[]) {
+  archivos.set('politica/index.json', JSON.stringify({ generado: '2026-11-10T17:00:00Z', elecciones: [{ id: 'generales', estado, ultimaComprobacionOk: '2026-11-10T16:00:00Z' }] }))
+  archivos.set('politica/generales.json', JSON.stringify({ avisosFuentes: avisos }))
+  return (await generaServicio('politica')).find(i => i.name === 'Elecciones generales de España')
+}
+
+describe('estado publicado de los precios', () => {
+  it('mantiene los huecos nacionales y provinciales del último mes hasta recuperar ambas capturas', async () => {
+    const puntos = Array.from({ length: 28 }, (_, n) => ['2026-12-' + String(n + 1).padStart(2, '0'), 150])
+    const nacional = (dia: string) => archivos.set('history/national.json', JSON.stringify({
+      from: '2026-12-01', to: '2026-12-28', days: 28, generated_at: '2026-12-28T13:34:58Z',
+      series: { '95': puntos.filter(([d]) => d !== dia), diesel: puntos },
+    }))
+    const provincia = (dia: string) => archivos.set('history/median/52.json', JSON.stringify({
+      median: { diesel: puntos.filter(([d]) => d !== dia) },
+    }))
+    const aviso = async () => (await generaServicio('gasolineras')).find(i => i.name === 'Histórico de precios')?.issue
+    nacional('2026-12-10')
+    provincia('2026-12-11')
+    expect(await aviso()).toBe('Sin captura comprobada: 2026-12-10, 2026-12-11')
+    nacional('')
+    expect(await aviso()).toBe('Sin captura comprobada: 2026-12-11')
+    provincia('2026-12-28')
+    expect(await aviso()).toBe('Sin captura comprobada: 2026-12-28')
+    provincia('')
+    expect(await aviso()).toBeUndefined()
+  })
+  it('la descarga de hoy no rejuvenece los precios de ayer', async () => {
+    archivos.set('snapshot-meta.json', JSON.stringify({ ministryDate: '27/12/2026 9:34:38', fetchedAt: '2026-12-28T10:14:00Z', stationCount: 11520 }))
+    expect((await generaServicio('gasolineras'))[0].updatedAt).toBe('2026-12-27T08:34:38.000Z')
+  })
+})
+
+describe('estado publicado de Deportes', () => {
+  it('distingue las tres categorías de Alicante y mantiene los fallos sin fecha de verificación', async () => {
+    const consultado = '2026-12-28T08:00:00Z', verificadoEn = '2026-12-27T07:00:00Z'
+    const categorias = ['LLVAL Alevín Masculino Primera', 'LLVAL Junior Masculino Primera', 'LLVAL Senior Masculino Segunda']
+    const avisos = ['No se ha podido volver a comprobar esta competición.', 'Clasificación de Álava incoherente', 'El servicio de clasificación de RFEF no ha entregado una tabla verificable.']
+    const competiciones = categorias.map((categoria, i) => ({
+      nombre: 'Alicante Conf Este', grupo: 'Gr U', categoria, zona: 'Comunitat Valenciana',
+      agenda: { estado: 'conservado', consultado, verificadoEn, total: 4 },
+      clasificacion: { estado: 'no_disponible', consultado, aviso: avisos[i], total: 0 },
+    }))
+    archivos.set('deportes/index.json', JSON.stringify({ competiciones }))
+    const items = await generaServicio('deportes')
+    expect(new Set(items.map(i => i.name)).size).toBe(6)
+    categorias.forEach((categoria, n) => {
+      const grupo = items.filter(i => i.name.includes(categoria) && i.name.includes('Gr U'))
+      expect(grupo[0]).toMatchObject({ updatedAt: verificadoEn, count: 4 })
+      expect(grupo[1]).toMatchObject({ updatedAt: null, count: 0, issue: avisos[n] })
+    })
+  })
+  it('una eliminatoria sin tabla no oculta un fallo de calendario ni cuenta como fallo de clasificación', async () => {
+    const fallo = 'No hemos podido comprobar el calendario.'
+    const competiciones = ['La fuente muestra un cuadro de eliminatorias.', 'La federación no publica una clasificación para este grupo.', undefined].map((aviso, n) => ({
+      nombre: 'Copa ' + n, agenda: { estado: 'no_disponible', aviso: fallo, total: 0 },
+      clasificacion: { estado: 'no_disponible', aviso, total: 0 },
+    }))
+    archivos.set('deportes/index.json', JSON.stringify({ competiciones }))
+    const items = await generaServicio('deportes')
+    expect(items).toHaveLength(3)
+    expect(items.every(i => i.name.includes('calendario') && i.issue === fallo && i.count === 0)).toBe(true)
+  })
+})
 
 describe('estado publicado de las fuentes de política', () => {
   it('una fuente adicional pendiente se ve aunque la principal esté comprobada hoy', async () => {

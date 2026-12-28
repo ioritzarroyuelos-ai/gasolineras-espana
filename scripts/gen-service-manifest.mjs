@@ -4,6 +4,9 @@ import { resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { ELECCIONES } from './lib/politica-catalogo.mjs'
 import { instanteLocal } from './lib/fechas.mjs'
+import { huecosRecientes } from './lib/historico-estatico.mjs'
+import { sourceTime } from './lib/fuel-trends.mjs'
+import { catalog } from './lib/monitor-message.mjs'
 import { validaServiciosIndex } from './lib/servicios.mjs'
 import { movilidadItems } from './lib/movilidad-estado.mjs'
 import { serviciosPublicosItems } from './lib/servicios-publicos-estado.mjs'
@@ -13,14 +16,18 @@ const root = resolve(import.meta.dirname, '..', 'public', 'data')
 function read(file) { try { return JSON.parse(readFileSync(resolve(root, file), 'utf8')) } catch { return null } }
 const item = (name, updatedAt, count, issue) => ({ name, updatedAt: updatedAt || null, count: count || 0, ...(issue ? { issue } : {}) })
 const gas = read('snapshot-meta.json')
+const ministryAt = sourceTime(gas?.ministryDate)
 const chargers = read('chargers.json')
 const history = read('history/national.json')
-const historyGaps = []
+let historyGaps = []
 if (history?.to && Number.isFinite(Date.parse(history.to))) {
-  for (let n=0; n<7; n++) {
-    const dia = new Date(Date.parse(history.to+'T12:00:00Z')-n*86400000).toISOString().slice(0,10)
-    if (dia >= history.from && Object.values(history.series || {}).some(serie=>!serie.some(p=>p[0]===dia))) historyGaps.push(dia)
+  const medianas = new Map()
+  for (let n = 1; n <= 52; n++) {
+    const provincia = String(n).padStart(2, '0')
+    const fichero = read(`history/median/${provincia}.json`)
+    if (fichero?.median) medianas.set(provincia, fichero)
   }
+  historyGaps = huecosRecientes({ nacional: history, medianas }, history.to, 30, true)
 }
 const itv = read('itv.json')
 const tarifas = read('itv-tarifas-estado.json')
@@ -51,7 +58,34 @@ const tiempo = importantes.map(m => {
 let directorio = null
 try { directorio = validaServiciosIndex(read('servicios/index.json')) } catch {}
 const politica = read('politica/index.json')
-const deportes = read('deportes/index.json')
+function estadoDeportes(competiciones) {
+  const nombres = new Map(), completos = new Map()
+  const grupos = competiciones.map(c => {
+    const nombre = [c.nombre, c.grupo].filter(Boolean).join(' · ')
+    const completo = [...new Set([c.nombre, c.categoria, c.zona, c.grupo].filter(Boolean))].join(' · ')
+    nombres.set(nombre, (nombres.get(nombre) || 0) + 1)
+    completos.set(completo, (completos.get(completo) || 0) + 1)
+    return { c, nombre, completo }
+  })
+  return grupos.flatMap(({ c, nombre, completo }) => {
+    const titulo = nombres.get(nombre) === 1 ? nombre : completos.get(completo) === 1 ? completo : completo + ' · ' + c.id
+    const items = []
+    for (const k of ['agenda', 'clasificacion']) {
+      const bloque = c[k]
+      if (!bloque) continue
+      let aviso
+      if (bloque.estado === 'no_disponible') {
+        // Una eliminatoria o una liga sin tabla publicada no implica un fallo.
+        if (!/no (?:se ha|hemos) podido|incoheren|no ha entregado|error|fall[oó]|no responde/i.test(bloque.aviso || '')) continue
+        aviso = bloque.aviso
+      } else if (bloque.estado === 'conservado') aviso = 'Copia anterior pendiente de volver a comprobar.'
+      const apartado = k === 'agenda' ? 'calendario' : 'clasificación'
+      items.push(item(titulo + ' · ' + apartado, bloque.verificadoEn, bloque.verificadoEn ? bloque.total : 0, aviso))
+    }
+    return items
+  })
+}
+const deportes = estadoDeportes(read('deportes/index.json')?.competiciones || [])
 const elecciones = ELECCIONES.map(e => {
   const p = politica?.elecciones?.find(p => p.id === e.id)
   const detalle = read('politica/' + (e.tipo === 'autonomica' ? 'autonomicas/' : '') + e.id + '.json')
@@ -68,7 +102,10 @@ const services = [
   { id: 'servicios-municipales', name: 'Servicios por municipio', maxAgeHours: 30, items: estadoDerivacionMunicipal(read('servicios-municipales/index.json')) },
   { id: 'transporte', name: 'Transporte y tráfico', maxAgeHours: 30, items: movilidadItems(read('transporte/fuentes.json'), read('transporte/metro-bilbao.json')) },
   { id: 'servicios', name: 'Servicios cerca de ti', maxAgeHours: 30, items: [item('Comprobación del directorio', directorio?.ts, directorio?.total, directorio && Date.now() - Date.parse(directorio.fechaDatos) > 72 * 3600000 ? 'El extracto de OpenStreetMap tiene más de 72 horas: ' + directorio.fechaDatos : undefined), ...serviciosPublicosItems(read('servicios-publicos/index.json')), ...aparcamientosItems(read('aparcamientos/index.json'))] },
-  { id: 'gasolineras', name: 'Gasolineras', maxAgeHours: 24, items: [item('Precios del Ministerio', gas?.fetchedAt, gas?.stationCount), item('Histórico de precios', history?.generated_at, history?.days, historyGaps.length ? 'Sin captura comprobada: '+historyGaps.join(', ') : undefined), item('Directorio de recarga eléctrica', chargers?.ts, chargers?.count)] },
+  { id: 'gasolineras', ...catalog.gasolineras, items: [
+    item('Precios del Ministerio', Number.isFinite(ministryAt) ? new Date(ministryAt).toISOString() : gas?.fetchedAt, gas?.stationCount),
+    item('Histórico de precios', history?.generated_at, history?.days, historyGaps.length ? 'Sin captura comprobada: '+historyGaps.join(', ') : undefined),
+    item('Directorio de recarga eléctrica', chargers?.ts, chargers?.count)] },
   { id: 'farmacias', name: 'Farmacias', maxAgeHours: 30, items: guardias },
   { id: 'tiempo', name: 'Tiempo', maxAgeHours: 12, items: tiempo },
   { id: 'itv', name: 'ITV', maxAgeHours: 30, items: [...(itv?.fuentesEstado?.length
@@ -80,9 +117,7 @@ const services = [
       : [item('Comprobación de tarifas', null, 0)]),
     ...(citas.length ? citas : [item('Comprobación de los canales de citas', null, 0)])] },
   { id: 'politica', name: 'Política', maxAgeHours: 30, items: [item('Índice de elecciones', politica?.generado, politica?.elecciones?.length), ...elecciones] },
-  { id: 'deportes', name: 'Deportes', maxAgeHours: 24, items: (deportes?.competiciones || []).flatMap(c =>
-    ['agenda', 'clasificacion'].filter(k => c[k]?.verificadoEn).map(k => item(c.nombre + (c.grupo ? ' · ' + c.grupo : '') + ' · ' + (k === 'agenda' ? 'calendario' : 'clasificación'), c[k].verificadoEn, Math.max(1, c[k].total),
-      c[k].estado === 'conservado' ? 'Copia anterior pendiente de volver a comprobar.' : undefined))) },
+  { id: 'deportes', ...catalog.deportes, items: deportes },
 ]
 const revision = process.env.GITHUB_SHA || execFileSync('git', ['rev-parse', 'HEAD'], {encoding:'utf8'}).trim()
 writeFileSync(resolve(root, 'service-manifest.json'), JSON.stringify({ schema: 1, revision, services }))

@@ -29,6 +29,15 @@ describe('cadencia única entre dos relojes',()=>{
   const lookup=(kind:string)=>DATA_JOBS.find((j:{kind:string})=>j.kind===kind)
   const freshManifest=(j:any,at=now)=>({services:[{id:j.service,items:[{name:j.item||'fuente',updatedAt:new Date(at).toISOString()}]}]})
   const completed=(hours:number,conclusion='success')=>({status:'completed',conclusion,event:'workflow_dispatch',run_started_at:new Date(now-hours*3600000).toISOString()})
+  it('recupera la recarga al superar 24 horas sin duplicar la consulta ni acortar la pausa tras fallo', () => {
+    const j = lookup('chargers'), limite = now - 24 * 3600000
+    const vencida = freshManifest(j, limite - 1)
+    expect(necesitaRecuperacion(j, freshManifest(j, limite), [completed(5)], now).retry).toBe(false)
+    expect(necesitaRecuperacion(j, vencida, [completed(5)], now).retry).toBe(true)
+    expect(necesitaRecuperacion(j, vencida, [completed(5), {status:'queued'}], now).retry).toBe(false)
+    expect(necesitaRecuperacion(j, vencida, [completed(3.99, 'failure')], now).retry).toBe(false)
+    expect(necesitaRecuperacion(j, vencida, [completed(4, 'failure')], now).retry).toBe(true)
+  })
   it.each(['queued','in_progress','waiting','pending','requested'])('no despacha si existe un trabajo %s, aunque sea antiguo',status=>{
     const j=lookup('deportes')
     expect(necesitaRecuperacion(j,freshManifest(j),[completed(2),{status,created_at:'2026-01-01T00:00:00Z'}],now).retry).toBe(false)

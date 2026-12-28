@@ -5,7 +5,7 @@ const batch = (extra = {}) => ({ ok: true, dryRun: false, inWindow: true, proces
 describe('robot de recordatorios ITV por lotes', () => {
   it('continúa otros destinatarios tras un lote con rechazos y conserva el fallo final', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json(batch({ ok: false, sent: 0, errors: 1, nextCursor: 'siguiente' }), { status: 503 })).mockResolvedValueOnce(Response.json(batch()))
-    await expect(runTelegramItv(env, fetcher)).rejects.toThrow('1 errores')
+    await expect(runTelegramItv(env, fetcher)).rejects.toThrow('1 error y 0 entregas sin confirmación')
     expect(fetcher).toHaveBeenCalledTimes(2)
     expect(fetcher.mock.calls[1][0]).toContain('cursor=siguiente')
     expect(fetcher.mock.calls[0][1]).toMatchObject({ redirect: 'error', method: 'POST' })

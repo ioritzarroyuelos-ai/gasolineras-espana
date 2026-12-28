@@ -413,7 +413,7 @@ app.get('/privacidad', c => {
   const site = canonicalSite(c.env.PUBLIC_ORIGIN, resolveScheme(c), resolveHost(c))
   const html = legalPage('Privacidad', `
 <h1>Política de privacidad</h1>
-<p><strong>Última actualización:</strong> 21 de noviembre de 2026</p>
+<p><strong>Última actualización:</strong> 28 de diciembre de 2026</p>
 
 <p>Esta política cuenta, en lenguaje llano, qué datos tratamos y cuáles no.
 La idea de España Útil es simple: <strong>casi todo funciona sin cuenta y sin que
@@ -562,17 +562,13 @@ servicios:</p>
       sus datos llegan a través de nuestro servidor, <strong>sin exponer tu IP</strong>
       a esos servicios.</li>
   <li><strong>CartoCiudad (IGN), fuentes oficiales de ITV y Bizi Zaragoza</strong>: las consultas pasan por nuestro servidor, sin enviarles tu IP. CartoCiudad recibe el texto de dirección o código postal que buscas; las consultas de disponibilidad de Bizi no necesitan tu posición.</li>
+  <li><strong>Red Eléctrica (precio de la luz PVPC), MITECO (calidad del aire), Renfe Data (avisos y retrasos ferroviarios), Moveuskadi (Open Data Euskadi) y Consorcio de Transportes de Bizkaia (metro de Bilbao), Punto de Acceso Nacional de la DGT (tráfico, radares, zonas de bajas emisiones) y Servei Català de Trànsit (tráfico de Cataluña)</strong>: las consultas pasan por nuestro servidor, sin enviarles tu IP.</li>
 </ul>
 <p>La infraestructura y las bases de datos son de Cloudflare (red global). Cloudflare
 es una empresa estadounidense adherida a los marcos de transferencia de datos vigentes.</p>
 
 <h2>De dónde salen los datos que mostramos</h2>
-<ul>
-  <li><strong>Precios de carburantes</strong>: Ministerio para la Transición Ecológica y el Reto Demográfico.</li>
-  <li><strong>Estaciones de ITV</strong>: Dirección General de Tráfico (DGT).</li>
-  <li><strong>El tiempo</strong>: AEMET (Agencia Estatal de Meteorología), con Open-Meteo como suplente.</li>
-  <li><strong>Farmacias de guardia</strong>: Colegios Oficiales de Farmacéuticos.</li>
-</ul>
+<p>La web reúne datos de múltiples fuentes públicas oficiales. Puedes consultar el detalle de las fuentes y la metodología en <a href="/acerca">Acerca y fuentes</a>.</p>
 
 <h2>Cuánto tiempo guardamos las cosas</h2>
 <ul>

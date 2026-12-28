@@ -8,6 +8,6 @@ globalThis.fetch = async url => {
   const precios = Object.fromEntries(PRECIOS.slice(0,carburantes).map(k => [k,'1,459']))
   return Response.json({
     Fecha: `${dia[3]}/${dia[2]}/${dia[1]} 0:00:00`,
-    ListaEESSPrecio: Array.from({length:21000}, (_,i) => ({IDEESS:String(i+1), IDProvincia:String(i%provincias+1).padStart(2,'0'), ...precios})),
+    ListaEESSPrecio: Array.from({length:21000}, (_,i) => ({IDEESS:String(i+1), IDProvincia:String(i===0 && process.env.SIMULA_CODIGO || i%provincias+1).padStart(2,'0'), ...precios})),
   })
 }

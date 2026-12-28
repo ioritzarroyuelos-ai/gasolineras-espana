@@ -5,6 +5,8 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 // @ts-expect-error El tsconfig de la aplicación define tipos del Worker.
 import {join,resolve} from 'node:path'
+// @ts-expect-error El tsconfig de la aplicación define tipos del Worker.
+import {pathToFileURL} from 'node:url'
 import {execFileSync,process} from './helpers/process.mjs'
 import {descargaSnapshotHistorico,plazoHistorico,urlsHistorico,verificaArchivo} from '../scripts/lib/historico-descarga.mjs'
 
@@ -142,14 +144,14 @@ describe('robot y comprobación rechazan lo mismo, de principio a fin',()=>{
   const day=new Date(Date.now()-5*86400000).toISOString().slice(0,10)
   const lanza=(script: string,args: string[],env: Record<string,string>)=>{
     try {
-      execFileSync((process as any).execPath,['--import','./tests/fixtures/archivo-ministerio-simulado.mjs',resolve('scripts/'+script),...args],{env:{...(process as any).env,...env},stdio:'pipe'})
+      execFileSync((process as any).execPath,['--import',pathToFileURL(resolve('tests/fixtures/archivo-ministerio-simulado.mjs')).href,resolve('scripts/'+script),...args],{env:{...(process as any).env,...env},stdio:'pipe',cwd:env.HISTORY_DATA_DIR})
       return 0
     } catch (error) { return (error as {status:number}).status }
   }
-  it.each([[52,4,0],[51,4,1],[52,3,1]])('con %i provincias y %i carburantes sale con código %i y no toca el histórico si falta algo',(provincias,carburantes,codigo)=>{
+  it.each([[52,4,'',0],[51,4,'',1],[52,3,'',1],[52,4,'99',1],[51,4,'99',1]])('con %i provincias, %i carburantes y el código raro «%s» sale con código %i y no toca el histórico si algo falla',(provincias,carburantes,raro,codigo)=>{
     const dir=mkdtempSync(join(tmpdir(),'historico-')), nacional=join(dir,'history','national.json')
     try {
-      const env={HISTORY_DATA_DIR:dir,HISTORY_CHECK_DAY:day,SIMULA_PROVINCIAS:String(provincias),SIMULA_CARBURANTES:String(carburantes)}
+      const env={HISTORY_DATA_DIR:dir,HISTORY_CHECK_DAY:day,SIMULA_PROVINCIAS:String(provincias),SIMULA_CARBURANTES:String(carburantes),SIMULA_CODIGO:raro}
       const antes=JSON.stringify({v:1,from:day,to:day,days:1,generated_at:'',series:{diesel:[[day,1606.895,11340]]}})
       mkdirSync(join(dir,'history'),{recursive:true}); writeFileSync(nacional,antes)
       expect(lanza('check-fuel-history.mjs',[],env)).toBe(codigo)

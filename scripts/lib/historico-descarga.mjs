@@ -23,12 +23,14 @@ export const plazoHistorico = url => String(url).startsWith(PUENTE) ? 100000 : H
 
 // Un día solo cierra su hueco (huecosRecientes) con las 52 provincias y los
 // cuatro carburantes. Lo usan el robot, el relleno manual y la comprobación,
-// para que ninguno dé por bueno lo que otro rechaza.
+// para que ninguno dé por bueno lo que otro rechaza. Un código de provincia que
+// no existe crearía un fichero suyo y dejaría huecos para siempre: tampoco vale.
 export function resumeArchivo(snapshot) {
   const filas = filasSnapshot(snapshot)
-  const provincias = new Set(filas.map(f => Number(f.provincia)).filter(n => n >= 1 && n <= 52)).size
+  const codigos = [...new Set(filas.map(f => f.provincia).filter(p => p !== null).map(Number))]
+  const validas = codigos.every(n => n >= 1 && n <= 52), provincias = codigos.length
   const carburantes = new Set(filas.map(f => f.fuel_code)).size
-  return {precios:filas.length, provincias, carburantes, completo:filas.length >= 20000 && provincias === 52 && carburantes === FUEL_CODES.length}
+  return {precios:filas.length, provincias, carburantes, completo:filas.length >= 20000 && validas && provincias === 52 && carburantes === FUEL_CODES.length}
 }
 const CONEXION = new Set(['EAI_AGAIN','ECONNRESET','ECONNREFUSED','ETIMEDOUT','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_SOCKET'])
 class ErrorHttp extends Error {

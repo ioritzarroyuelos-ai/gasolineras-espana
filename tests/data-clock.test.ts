@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs'
 // @ts-expect-error El tsconfig de la aplicación define tipos del Worker.
 import {createRequire} from 'node:module'
 // @ts-expect-error Worker JavaScript sin dependencias de Node.
-import worker,{appJwt,sendClockPulse,fuelSnapshot} from '../workers/data-clock.mjs'
+import worker,{appJwt,sendClockPulse,fuelSnapshot,fuelHistory} from '../workers/data-clock.mjs'
 // @ts-expect-error Protocolo compartido Node/Workers.
 import {DATA_REPOSITORY,DATA_REPOSITORY_ID,DATA_APP_BOT_ID,DATA_APP_SLUG,DATA_CLOCK_EVENT,clockPayload,validaPulso} from '../scripts/lib/data-clock-protocol.mjs'
 // @ts-expect-error Cliente compartido Node/Workers.
@@ -77,6 +77,8 @@ describe('pulso autenticado y limitado al repositorio',()=>{
     expect((await worker.fetch(new Request('https://test/health',{method:'POST'}))).status).toBe(404)
     expect((await worker.fetch(new Request('https://test/trigger'))).status).toBe(404)
     expect((await worker.fetch(new Request('https://test/fuel-snapshot',{method:'POST'}))).status).toBe(405)
+    expect((await worker.fetch(new Request('https://test/fuel-history/'+new Date().toISOString().slice(0,10),{method:'POST'}))).status).toBe(405)
+    expect((await worker.fetch(new Request('https://test/fuel-history/'))).status).toBe(404)
   })
   it('reenvía la captura oficial sin tocarla y cae al segundo origen si el primero falla',async()=>{
     const calls:string[]=[]
@@ -105,6 +107,28 @@ describe('pulso autenticado y limitado al repositorio',()=>{
     expect(failed.status).toBe(502)
     expect(fetcher).toHaveBeenCalledTimes(2)
     expect(empty.put).not.toHaveBeenCalled()
+  })
+  it('reenvía el archivo oficial de un día reciente y lo guarda aparte de la captura actual',async()=>{
+    const calls:string[]=[],guardado:string[]=[]
+    const fetcher=async(url:string)=>{calls.push(url);if(url.includes('energia.'))throw Error('timeout');return new Response('{"Fecha":"10/12/2026 0:00:00"}')}
+    const cache={match:vi.fn(async()=>null),put:vi.fn(async(key:Request)=>{guardado.push(new URL(key.url).pathname)})}
+    const response=await fuelHistory(new Request('https://test/fuel-history/2026-12-10?url=https://otro.example'),{fetch:fetcher,cache,now:()=>Date.parse('2026-12-28T17:00:00Z')})
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('{"Fecha":"10/12/2026 0:00:00"}')
+    expect(calls).toEqual([
+      'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestresHist/10-12-2026',
+      'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestresHist/10-12-2026',
+    ])
+    expect(guardado).toEqual(['/fuel-history/2026-12-10'])
+  })
+  it.each(['2026-12-29','2026-11-17','2026-02-30','2026-13-01','10-12-2026','2026-12-10/','2026-12-10/../x','..%2Fx',''])('no pide al Ministerio un día fuera de plazo o mal escrito: %s',async day=>{
+    const fetcher=vi.fn()
+    expect((await fuelHistory(new Request('https://test/fuel-history/'+day),{fetch:fetcher,cache:null,now:()=>Date.parse('2026-12-28T17:00:00Z')})).status).toBe(404)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+  it.each(['2026-12-28','2026-11-18'])('atiende los dos extremos del plazo: %s',async day=>{
+    const fetcher=vi.fn(async()=>new Response('{}'))
+    expect((await fuelHistory(new Request('https://test/fuel-history/'+day),{fetch:fetcher,cache:null,now:()=>Date.parse('2026-12-28T17:00:00Z')})).status).toBe(200)
   })
   it('persiste7200s de espera entre invocaciones sin guardar identidad ni clave',async()=>{
     const settings=env(),request=vi.fn(async()=>{throw Object.assign(Error('rate'),{code:'GITHUB_RETRY_LATER',retryAt:now+7200000})})

@@ -28,7 +28,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { dirname, resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { aplicaSnapshot, construyeIndex, fechaSnapshot, huecosRecientes, reparaSnapshotHistorico } from './lib/historico-estatico.mjs'
-import { descargaSnapshotHistorico } from './lib/historico-descarga.mjs'
+import { archivoCompleto, descargaSnapshotHistorico } from './lib/historico-descarga.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(__dirname, '..')
@@ -153,7 +153,7 @@ async function main() {
         const historica = await descargaSnapshotHistorico(iso,{intentos:3,anotar:console.error})
         if (!historica) throw Error('Sin datos oficiales')
         const reparada = reparaSnapshotHistorico(estado,historica,iso,ahora)
-        if (reparada.resumen.filas < MIN_FILAS || reparada.resumen.provincias < 50) throw Error('Archivo histórico incompleto')
+        if (!archivoCompleto(reparada.resumen)) throw Error('Archivo histórico incompleto')
         estado = reparada.estado
         console.log('Recuperado '+iso+' del archivo oficial: '+reparada.resumen.filas+' precios')
       } catch (error) { console.error('Pendiente de recuperar '+iso+': '+error.message) }

@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
-import {descargaSnapshotHistorico,urlsHistorico} from '../scripts/lib/historico-descarga.mjs'
+import {descargaSnapshotHistorico,plazoHistorico,urlsHistorico,verificaArchivo} from '../scripts/lib/historico-descarga.mjs'
 
 const captura = {Fecha:'19/11/2026 0:00:00',ListaEESSPrecio:[{IDEESS:'1'}]}
 afterEach(()=>vi.useRealTimers())
@@ -36,6 +36,7 @@ describe('descarga completa del archivo oficial',()=>{
     expect(vi.getTimerCount()).toBe(0)
   })
   it('si el Ministerio no contesta a GitHub, pide el mismo día al puente y lo valida igual',async()=>{
+    vi.useFakeTimers({now:Date.parse('2026-12-28T17:00:00Z')})
     const esperar=vi.fn(async()=>{}), puente='https://espana-util-data-clock.ioritz-arroyuelos.workers.dev/fuel-history/2026-11-19'
     const responde=(cuerpo: unknown)=>vi.fn(async(url: RequestInfo | URL)=>{
       if (String(url)===puente) return Response.json(cuerpo)
@@ -46,6 +47,19 @@ describe('descarga completa del archivo oficial',()=>{
     expect(await descargaSnapshotHistorico('2026-11-19',{intentos:3,fetcher,esperar})).toEqual(captura)
     expect(fetcher.mock.calls.map(([url])=>String(url))).toEqual(urlsHistorico('2026-11-19').map(String))
     await expect(descargaSnapshotHistorico('2026-11-19',{intentos:3,fetcher:responde({...captura,Fecha:'18/11/2026 0:00:00'}),esperar})).rejects.toThrow('Fecha oficial distinta')
+  })
+  it('al puente solo le pide días que atiende, y a los demás conserva los cuatro intentos oficiales',async()=>{
+    const ahora=Date.parse('2026-12-28T17:00:00Z')
+    expect(['2026-12-29','2026-12-28','2026-11-18','2026-11-17'].map(d=>urlsHistorico(d,ahora).length)).toEqual([2,3,3,2])
+    vi.useFakeTimers({now:ahora})
+    const fetcher=vi.fn(async()=>new Response('',{status:503}))
+    await expect(descargaSnapshotHistorico('2026-11-17',{fetcher,esperar:async()=>{}})).rejects.toThrow('HTTP 503')
+    expect(fetcher).toHaveBeenCalledTimes(4)
+  })
+  it('espera al puente lo que tarda en probar los dos orígenes, sin pasar de cinco minutos en total',()=>{
+    const plazos=urlsHistorico('2026-12-10',Date.parse('2026-12-28T17:00:00Z')).map(plazoHistorico)
+    expect(plazos).toEqual([45000,45000,100000])
+    expect(plazos.reduce((a,b)=>a+b)).toBeLessThan(270000)
   })
   it('nunca acepta una captura de otro día ni un número ilimitado de intentos',async()=>{
     const fetcher=vi.fn(async()=>Response.json(captura)), esperar=vi.fn(async()=>{})
@@ -90,5 +104,29 @@ describe('descarga completa del archivo oficial',()=>{
       ])
     }
     expect(esperar.mock.calls).toEqual([[3000],[3000]])
+  })
+})
+
+describe('comprobación del archivo oficial',()=>{
+  const dia=(provincias: number,Fecha='10/12/2026 0:00:00')=>({Fecha,ListaEESSPrecio:Array.from({length:21000},(_,i)=>({IDEESS:String(i+1),IDProvincia:String(i%provincias+1).padStart(2,'0'),'Precio Gasoleo A':'1,459'}))})
+  const origen=(url: RequestInfo | URL)=>new URL(String(url)).hostname.split('.')[0]
+  it('vale el primer origen que da el día completo y no pregunta más',async()=>{
+    vi.useFakeTimers({now:Date.parse('2026-12-28T17:00:00Z')})
+    const fetcher=vi.fn(async(url: RequestInfo | URL)=>origen(url)==='espana-util-data-clock' ? Response.json(dia(52)) : new Response('',{status:503}))
+    expect(await verificaArchivo('2026-12-10',{fetcher})).toMatchObject({estado:'verificada',origenes:[{code:'HTTP_503'},{code:'HTTP_503'},{estado:'verificada',provinces:52}]})
+    const directo=vi.fn(async()=>Response.json(dia(52)))
+    expect((await verificaArchivo('2026-12-10',{fetcher:directo})).estado).toBe('verificada')
+    expect(directo).toHaveBeenCalledTimes(1)
+  })
+  it.each([
+    ['faltan provincias',()=>Response.json(dia(40)),'CONTENIDO_INCOMPLETO'],
+    ['es de otro día',()=>Response.json(dia(52,'09/12/2026 0:00:00')),'CONTENIDO_INCOMPLETO'],
+    ['no responde',()=>{throw new TypeError('fetch failed')},'DESCARGA_NO_DISPONIBLE'],
+    ['da error',()=>new Response('',{status:502}),'HTTP_502'],
+  ])('falla si en todos los orígenes %s',async(_,responde,code)=>{
+    vi.useFakeTimers({now:Date.parse('2026-12-28T17:00:00Z')})
+    const informe=await verificaArchivo('2026-12-10',{fetcher:async()=>responde()})
+    expect(informe.estado).toBe('fallida')
+    expect(informe.origenes.map(o=>o.code)).toEqual([code,code,code])
   })
 })

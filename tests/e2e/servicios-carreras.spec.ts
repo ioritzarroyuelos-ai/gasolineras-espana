@@ -159,8 +159,10 @@ for (const width of [390, 1280]) test('cada ficha de VINATEA abre su propia marc
     ts: meta.consultado, chargers: [lenta, [...sitio, 50, 'T2,CHAdeMO,CCS', 2, 'dgt'], lenta],
   } }))
   await page.goto('/cerca?municipio=46250&categorias=cargadores-electricos')
-  const popup = page.locator('#map .ev-pop')
+  const globos = page.locator('#map .ev-pop')
   for (const kw of [22, 50]) {
+    // El globo anterior se desvanece mientras se abre el nuevo: se busca el suyo.
+    const popup = globos.filter({ hasText: kw + ' kW' })
     if (width < 1024) await page.locator('#btn-sheet-toggle').click()
     await expect(page.locator('.sv-card')).toHaveCount(2)
     await expect(page.locator('#sv-source')).toContainText('2 fichas en el directorio de recarga')
@@ -171,6 +173,7 @@ for (const width of [390, 1280]) test('cada ficha de VINATEA abre su propia marc
     await expect(popup).toContainText('VINATEA')
     await expect(popup.locator('.ev-chip--kw')).toHaveText(kw + ' kW')
     await expect(popup.locator('.ev-chip')).toHaveText(kw === 22 ? ['22 kW', '1 punto', 'T2'] : ['50 kW', '2 puntos', 'T2', 'CHAdeMO', 'CCS'])
+    await expect(globos).toHaveCount(1)
   }
 })
 

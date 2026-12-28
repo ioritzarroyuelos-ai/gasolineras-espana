@@ -1,10 +1,16 @@
 import { fechaArchivoMinisterio, fechaSnapshot } from './historico-estatico.mjs'
 
-// La dirección documentada por el Ministerio va primero; la anterior sirve de respaldo.
-const BASES = [
-  'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestresHist/',
-  'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestresHist/',
-]
+// La dirección documentada por el Ministerio va primero; la anterior sirve de
+// respaldo. El Ministerio no responde a las IP de GitHub desde el 9 dic: el
+// Worker data-clock reenvía el mismo archivo oficial de los últimos 40 días.
+export function urlsHistorico(iso) {
+  const fecha = fechaArchivoMinisterio(iso)
+  return [
+    'https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestresHist/' + fecha,
+    'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestresHist/' + fecha,
+    'https://espana-util-data-clock.ioritz-arroyuelos.workers.dev/fuel-history/' + iso,
+  ].map(url => new URL(url))
+}
 // En GitHub una captura válida tardó 25,6 s: casi todo fue la descarga del
 // cuerpo. Este plazo cubre cabecera y JSON, y siempre termina con la petición.
 export const HISTORICO_TIMEOUT_MS = 45000
@@ -23,11 +29,11 @@ function temporal(error, profundidad=0) {
 
 export async function descargaSnapshotHistorico(iso, {intentos=4, fetcher=fetch,
   esperar=ms=>new Promise(resolve=>setTimeout(resolve,ms)), anotar=()=>{}}={}) {
-  const fecha = fechaArchivoMinisterio(iso)
+  const urls = urlsHistorico(iso)
   if (!Number.isInteger(intentos) || intentos < 1 || intentos > 4) throw Error('Número de intentos histórico inválido')
   let ultimo
   for (let i=1; i<=intentos; i++) {
-    const url = new URL(BASES[(i-1)%BASES.length] + fecha)
+    const url = urls[(i-1)%urls.length]
     const controller = new AbortController()
     const timer = setTimeout(()=>controller.abort(new DOMException('Tiempo de descarga agotado','TimeoutError')),HISTORICO_TIMEOUT_MS)
     try {

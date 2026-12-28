@@ -150,7 +150,7 @@ async function main() {
     // impide publicar el precio de hoy; la web distingue esos días sin captura.
     for (const iso of huecosRecientes(estado,fecha).slice(0,7)) {
       try {
-        const historica = await descargaSnapshotHistorico(iso,{intentos:2,anotar:console.error})
+        const historica = await descargaSnapshotHistorico(iso,{intentos:3,anotar:console.error})
         if (!historica) throw Error('Sin datos oficiales')
         const reparada = reparaSnapshotHistorico(estado,historica,iso,ahora)
         if (reparada.resumen.filas < MIN_FILAS || reparada.resumen.provincias < 50) throw Error('Archivo histórico incompleto')

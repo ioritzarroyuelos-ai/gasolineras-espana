@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest'
-import {descargaSnapshotHistorico} from '../scripts/lib/historico-descarga.mjs'
+import {descargaSnapshotHistorico,urlsHistorico} from '../scripts/lib/historico-descarga.mjs'
 
 const captura = {Fecha:'19/11/2026 0:00:00',ListaEESSPrecio:[{IDEESS:'1'}]}
 afterEach(()=>vi.useRealTimers())
@@ -34,6 +34,18 @@ describe('descarga completa del archivo oficial',()=>{
     expect(fetcher).toHaveBeenCalledTimes(2)
     expect(anotar).toHaveBeenCalledTimes(2)
     expect(vi.getTimerCount()).toBe(0)
+  })
+  it('si el Ministerio no contesta a GitHub, pide el mismo día al puente y lo valida igual',async()=>{
+    const esperar=vi.fn(async()=>{}), puente='https://espana-util-data-clock.ioritz-arroyuelos.workers.dev/fuel-history/2026-11-19'
+    const responde=(cuerpo: unknown)=>vi.fn(async(url: RequestInfo | URL)=>{
+      if (String(url)===puente) return Response.json(cuerpo)
+      if (String(url).includes('minetur')) return new Response('',{status:503})
+      throw Object.assign(new TypeError('fetch failed'),{cause:{code:'UND_ERR_CONNECT_TIMEOUT'}})
+    })
+    const fetcher=responde(captura)
+    expect(await descargaSnapshotHistorico('2026-11-19',{intentos:3,fetcher,esperar})).toEqual(captura)
+    expect(fetcher.mock.calls.map(([url])=>String(url))).toEqual(urlsHistorico('2026-11-19').map(String))
+    await expect(descargaSnapshotHistorico('2026-11-19',{intentos:3,fetcher:responde({...captura,Fecha:'18/11/2026 0:00:00'}),esperar})).rejects.toThrow('Fecha oficial distinta')
   })
   it('nunca acepta una captura de otro día ni un número ilimitado de intentos',async()=>{
     const fetcher=vi.fn(async()=>Response.json(captura)), esperar=vi.fn(async()=>{})

@@ -15,6 +15,37 @@ test.describe('Páginas legales', () => {
     await expect(home).toBeVisible()
   })
 
+  test('/privacidad fuentes remite a /acerca en vez de listar fuentes', async ({ page }) => {
+    await page.goto('/privacidad')
+    const heading = page.getByRole('heading', { name: /de dónde salen los datos/i })
+    await expect(heading).toBeVisible()
+    // El párrafo que sigue al encabezado contiene el enlace a /acerca.
+    // Buscamos dentro del <p> inmediatamente posterior para no confundirnos
+    // con el enlace «Acerca y fuentes» que hay en el pie de página.
+    const paragraph = heading.locator('xpath=following-sibling::p[1]')
+    const link = paragraph.getByRole('link', { name: /acerca/i })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute('href', '/acerca')
+    // Tras el párrafo viene otro <h2>, no una <ul> de fuentes como antes.
+    const nextSibling = heading.locator('xpath=following-sibling::*[2]')
+    await expect(nextSibling).toBeVisible()
+    const tag = await nextSibling.evaluate(el => el.tagName.toLowerCase())
+    expect(tag).not.toBe('ul')
+  })
+
+  test('/privacidad nombra servicios que pasan por el servidor', async ({ page }) => {
+    await page.goto('/privacidad')
+    const body = page.locator('body')
+    // Servicios que se añadieron y deben aparecer
+    await expect(body).toContainText('Red Eléctrica')
+    await expect(body).toContainText('MITECO')
+    await expect(body).toContainText('Renfe Data')
+    await expect(body).toContainText('Moveuskadi')
+    await expect(body).toContainText('Consorcio de Transportes de Bizkaia')
+    await expect(body).toContainText('Punto de Acceso Nacional de la DGT')
+    await expect(body).toContainText('Servei Català de Trànsit')
+  })
+
   test('/privacidad sin violaciones de axe', async ({ page }) => {
     await page.goto('/privacidad')
     const results = await new AxeBuilder({ page })

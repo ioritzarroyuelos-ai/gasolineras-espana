@@ -56,7 +56,7 @@ describe('rutas META/SEO tras extraer a src/routes/meta.ts (B1)', () => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2027-02-01T12:00:00Z'))
     try {
       const res = await app.request('/privacidad', {}, { ASSETS: assets404() })
-      expect(await res.text()).toContain('<strong>Última actualización:</strong> 21 de noviembre de 2026')
+      expect(await res.text()).toContain('<strong>Última actualización:</strong> 28 de diciembre de 2026')
     } finally { vi.useRealTimers() }
   })
 

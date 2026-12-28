@@ -67,7 +67,11 @@ describe('estado diario de movilidad, separado de disponibilidad en directo', ()
     expect(movilidadItems(r, directory, now).find(i => i.name === 'Comprobación · Metro Bilbao')?.issue).toContain('futura')
     r.fuentes[3].fechaDatos = fecha; r.fuentes[3].consultado = new Date(now + 6 * 60000).toISOString()
     const m: ServiceManifest = { schema: 1, services: [{ id: 'transporte', name: 'Transporte', maxAgeHours: 30, items: movilidadItems(r, directory, now) }] }
-    expect(evaluateServices(m, now).services.find(s => s.id === 'transporte')?.issues.some(i => i.problem === 'Fecha de actualización futura')).toBe(true)
+    const transporte = evaluateServices(m, now).services.find(s => s.id === 'transporte')
+    expect(transporte?.issues.find(i => i.name === 'Comprobación · Metro Bilbao')).toMatchObject({
+      count: 0,
+      problem: 'Fecha de actualización futura. La fuente ya estaba desactualizada cuando se hizo la comprobación.',
+    })
   })
   it('un calendario vencido o que todavía no empezó nunca se presenta como directorio actual', () => {
     expect(movilidadItems(report(), { ...directory, fin: '20261120' }, now).find(i => i.name === 'Directorio de Metro Bilbao')?.issue).toContain('ha vencido')

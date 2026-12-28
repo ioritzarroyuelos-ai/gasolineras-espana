@@ -17,6 +17,32 @@ beforeEach(async () => {
 })
 
 describe('core de datos tras dividir en data.ts + history.ts (B1)', () => {
+  it.each([
+    ['28/12/2026 10:34:38', '2026-12-28T10:14:00Z', 2362, 200],
+    ['28/07/2026 9:34:38', '2026-07-28T08:14:00Z', 2362, 200],
+    ['27/12/2026 11:14:00', '2026-12-28T10:14:00Z', 86400, 200],
+    ['27/12/2026 11:13:59', '2026-12-28T10:14:00Z', 86401, 503],
+    ['28/12/2026 11:19:01', '2026-12-28T10:14:00Z', -301, 503],
+  ] as const)('mide la edad de la lectura peninsular %s aunque se acabe de descargar', async (ministryDate, fetchedAt, segundos, estado) => {
+    const reloj = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(fetchedAt))
+    try {
+      const ASSETS = { fetch: async () => Response.json({ ministryDate, fetchedAt }) }
+      const res = await app.request('/api/health', {}, { ASSETS })
+      expect(res.status).toBe(estado)
+      expect(await res.json()).toMatchObject({ snapshotAgeMs: segundos * 1000, stale: estado === 503 })
+    } finally { reloj.mockRestore() }
+  })
+
+  it.each([[-300, 200], [-301, 503], [86400, 200], [86401, 503]])('sin hora oficial usa la descarga de hace %s segundos', async (segundos, estado) => {
+    const now = Date.now(), reloj = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const ASSETS = { fetch: async () => Response.json({ fetchedAt: new Date(now - segundos * 1000).toISOString() }) }
+      const res = await app.request('/api/health', {}, { ASSETS })
+      expect(res.status).toBe(estado)
+      expect(await res.json()).toMatchObject({ snapshotAgeMs: segundos * 1000 })
+    } finally { reloj.mockRestore() }
+  })
+
   it('GET /api/health responde (200 fresco / 503 stale) — registrada', async () => {
     const res = await app.request('/api/health', {}, { ASSETS: assets404() })
     expect([200, 503]).toContain(res.status)

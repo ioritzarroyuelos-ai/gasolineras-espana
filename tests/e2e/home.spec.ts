@@ -11,15 +11,9 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { ministryFixture } from './ministry-fixture'
+import { aislarVisitante } from './visitante-local'
 test.beforeEach(async ({ page, request }, info) => {
-  // Cada navegador local representa un visitante: otras pruebas no consumen
-  // su cupo. El limitador sigue activo. Nunca enviar esta cabecera a la web real.
-  const target = new URL(String(info.project.use.baseURL))
-  if (info.config.metadata.live !== true && ['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname)) {
-    await page.route(url => url.origin === target.origin && url.pathname.startsWith('/api/'), route => route.fallback({
-      headers: { ...route.request().headers(), 'cf-connecting-ip': `2001:db8:${info.parallelIndex}:${info.retry}::${info.line}` },
-    }))
-  }
+  await aislarVisitante(page)
   await ministryFixture(page, request, info.config.metadata.live === true)
 })
 

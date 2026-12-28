@@ -42,7 +42,7 @@ export async function runTelegramItv(env, fetcher = fetch, maxBatches = 200) {
     totals.batches++
     cursor = data.nextCursor
     if (cursor === null) {
-      if (totals.errors || totals.uncertain) throw Error('Recordatorios pendientes: ' + totals.errors + ' errores y ' + totals.uncertain + ' entregas sin confirmación')
+      if (totals.errors || totals.uncertain) throw Error('Recordatorios pendientes: ' + totals.errors + (totals.errors === 1 ? ' error y ' : ' errores y ') + totals.uncertain + (totals.uncertain === 1 ? ' entrega' : ' entregas') + ' sin confirmación')
       return totals
     }
     if (typeof cursor !== 'string' || !cursor || cursor.length > 2048 || seen.has(cursor)) throw Error('No se puede continuar la paginación de recordatorios')

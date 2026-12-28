@@ -256,7 +256,7 @@ export function fechaArchivoMinisterio(iso) {
   return String(day).padStart(2,'0')+'-'+String(month).padStart(2,'0')+'-'+String(year)
 }
 
-export function huecosRecientes(estado, hasta, dias = 30) {
+export function huecosRecientes(estado, hasta, dias = 30, incluirUltimo = false) {
   const inicio = new Date(Date.parse(hasta) - (dias - 1) * 86400000).toISOString().slice(0,10)
   const desde = [inicio, estado.nacional?.from || hasta].sort().at(-1)
   const fechas = Object.values(estado.nacional?.series || {}).filter(ps => ps.length).map(ps => new Set(ps.map(p => p[0])))
@@ -264,7 +264,8 @@ export function huecosRecientes(estado, hasta, dias = 30) {
   // en cualquier serie provincial; no exigimos precios de un producto ausente.
   for (const f of estado.medianas.values()) fechas.push(new Set(Object.values(f.median).flatMap(ps => ps.map(p => p[0]))))
   const out = []
-  for (let d = desde; d < hasta; d = new Date(Date.parse(d) + 86400000).toISOString().slice(0,10)) {
+  // El robot aún va a añadir la captura de hoy. El resumen ya debe comprobarla.
+  for (let d = desde; d < hasta || (incluirUltimo && d === hasta); d = new Date(Date.parse(d) + 86400000).toISOString().slice(0,10)) {
     if (fechas.some(fs => !fs.has(d))) out.push(d)
   }
   return out

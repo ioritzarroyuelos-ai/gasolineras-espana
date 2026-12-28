@@ -7,6 +7,7 @@ import { setTimeout as pausa } from 'node:timers/promises'
 import { SERVICIOS_DATOS, ramaDatos, consultaPRDatos, seleccionarPRDatos, conReintentos, textoError, yaFusionado, autoYaArmado, autoNoPermitido } from './lib/prs-datos.mjs'
 
 const repo = process.env.GITHUB_REPOSITORY
+const inicioPublicacion = Date.now()
 const kind = process.argv[2]
 if (process.env.GITHUB_REF !== 'refs/heads/main') throw Error('Los robots solo pueden publicar partiendo de main')
 if (!repo || !SERVICIOS_DATOS.includes(kind) || !/^\d+$/.test(process.env.GITHUB_RUN_ID || '')) throw Error('Contexto de publicación no válido')
@@ -69,7 +70,7 @@ if (propia) {
 // La fusión automática solo se arma si el repositorio la permite. Si no se puede
 // leer o no está habilitada, se conserva la fusión explícita al terminar los checks.
 let auto = false
-try { auto = (await gh(['api', 'repos/' + repo, '--jq', '.allow_auto_merge'])).trim() === 'true' }
+try { auto = (await gh(['api', 'repos/' + repo, '--jq', '.allow_auto_merge'], { repo: false })).trim() === 'true' }
 catch { console.log('No se pudo leer allow_auto_merge; se mantiene la fusión explícita.') }
 let shaArmado = ''
 async function asegurarAuto() {
@@ -94,8 +95,16 @@ async function desarmarAuto() {
 let actualizacionesBase = 0
 async function actualizaBaseSiCambio(soloSiNecesario = false) {
   const pr = JSON.parse(await gh(['pr', 'view', url, '--json', 'baseRefOid,headRefOid,mergeStateStatus,state']))
+  if (pr.headRefOid !== sha) {
+    await desarmarAuto()
+    throw Error('Ha cambiado la propuesta durante las comprobaciones. Se detiene la publicación.')
+  }
   if (pr.state === 'MERGED') return 'fusionado'
   if (soloSiNecesario && pr.mergeStateStatus !== 'BEHIND') return false
+  if (soloSiNecesario && (Date.now() >= limite || actualizacionesBase >= 2 || !pr.baseRefOid || pr.baseRefOid === baseSha)) {
+    await desarmarAuto()
+    throw Error('La base ha cambiado y no se puede volver a comprobar la propuesta dentro del plazo.')
+  }
   if (!pr.baseRefOid || pr.baseRefOid === baseSha || actualizacionesBase >= 2) return false
   // Un robot largo puede empezar antes de que se publique otro bloque o arreglo.
   // GitHub solo reconcilia cambios sin conflictos; volvemos a comprobar el SHA
@@ -119,9 +128,30 @@ function incorporado() {
   console.log('Datos incorporados tras pasar todas las pruebas. CI → Deploy verificará y publicará main.')
   process.exit(0)
 }
+async function plazoComprobaciones() {
+  // Límites de los trabajos de descarga. Los demás duran más que la identidad
+  // temporal, que se crea en el paso inmediatamente anterior a publicar.
+  const minutos = { 'servicios-municipales': 60, 'servicios-publicos': 75, aparcamientos: 75,
+    transporte: 90, deportes: 90, servicios: 120 }
+  const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_JOB } = process.env
+  let limite = inicioPublicacion + 60 * 60000
+  try {
+    const ruta = `repos/${repo}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs`
+    const { jobs } = JSON.parse(await gh(['api', ruta], { repo: false }))
+    const trabajo = jobs.find(j => j.name === GITHUB_JOB && j.status === 'in_progress')
+    const inicio = Date.parse(trabajo?.started_at)
+    const identidad = Date.parse(trabajo?.steps?.find(s => s.name === 'Crear identidad temporal del robot')?.started_at)
+    if (Number.isFinite(inicio) && minutos[kind]) limite = Math.min(limite, inicio + minutos[kind] * 60000)
+    if (Number.isFinite(identidad)) limite = Math.min(limite, identidad + 60 * 60000)
+  } catch { console.log('No se pudo consultar el inicio del trabajo. Se usa el plazo de la identidad temporal.') }
+  // Reservar tiempo para la última consulta, revisar la base y fusionar.
+  return limite - 2 * 60000
+}
+const limite = await plazoComprobaciones()
 // La App dispara pull_request de forma nativa. Los checks de workflow_dispatch
 // no satisfacen las reglas de una rama protegida, aunque salgan verdes.
-for (let intento = 0; intento < 120; intento++) {
+while (true) {
+  const ultimaConsulta = Date.now() >= limite
   await asegurarAuto()
   const checks = []
   for (const workflow of ['ci.yml', 'security.yml']) {
@@ -130,7 +160,7 @@ for (let intento = 0; intento < 120; intento++) {
   }
   const failed = checks.find(c => c?.status === 'completed' && c.conclusion !== 'success')
   if (failed) {
-    const reconciliado = await actualizaBaseSiCambio()
+    const reconciliado = failed.conclusion === 'failure' && Date.now() < limite && await actualizaBaseSiCambio()
     if (reconciliado === 'fusionado') incorporado()
     if (reconciliado) { await desarmarAuto(); continue }
     // Un check rojo no debe fusionarse aunque alguien relance el mismo commit.
@@ -149,7 +179,9 @@ for (let intento = 0; intento < 120; intento++) {
     }
     incorporado()
   }
-  await pausa(20000)
+  if (ultimaConsulta) break
+  const restante = limite - Date.now()
+  if (restante > 0) await pausa(Math.min(20000, restante))
 }
 if (shaArmado) console.log('La fusión automática sigue armada por si las comprobaciones terminan en verde.')
-throw Error('Las comprobaciones no terminaron en 40 minutos; se conserva el PR sin publicar datos sin validar.')
+throw Error('Las comprobaciones no terminaron dentro del plazo. Se conserva el PR sin publicar datos sin validar.')

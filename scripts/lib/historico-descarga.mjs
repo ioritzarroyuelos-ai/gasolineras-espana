@@ -1,11 +1,12 @@
-import { fechaArchivoMinisterio, fechaSnapshot, filasSnapshot } from './historico-estatico.mjs'
+import { FUEL_CODES, fechaArchivoMinisterio, fechaSnapshot, filasSnapshot } from './historico-estatico.mjs'
 
 // La dirección documentada por el Ministerio va primero; la anterior sirve de
 // respaldo. El Ministerio no responde a las IP de GitHub desde el 9 dic: el
 // Worker data-clock reenvía el mismo archivo oficial de los últimos 40 días. A
-// otras fechas contestaría 404, así que para ellas no se le pregunta.
+// otras fechas contestaría 404, así que para ellas no se le pregunta. Se deja un
+// día de margen por si cambia la fecha entre un intento y otro.
 const PUENTE = 'https://espana-util-data-clock.ioritz-arroyuelos.workers.dev/fuel-history/'
-const DIA = 86400000, PUENTE_DIAS = 40
+const DIA = 86400000, PUENTE_DIAS = 39
 export function urlsHistorico(iso, ahora = Date.now()) {
   const fecha = fechaArchivoMinisterio(iso), dias = Math.floor(ahora/DIA) - Date.parse(iso+'T00:00:00Z')/DIA
   return [
@@ -20,9 +21,15 @@ export const HISTORICO_TIMEOUT_MS = 45000
 // El puente prueba los dos orígenes oficiales, con 45 s para cada uno.
 export const plazoHistorico = url => String(url).startsWith(PUENTE) ? 100000 : HISTORICO_TIMEOUT_MS
 
-// Un día solo está completo con precios de casi todas las provincias. Lo usan
-// el robot y su comprobación, para que no den por bueno algo distinto.
-export const archivoCompleto = ({filas, provincias}) => filas >= 20000 && provincias >= 50
+// Un día solo cierra su hueco (huecosRecientes) con las 52 provincias y los
+// cuatro carburantes. Lo usan el robot, el relleno manual y la comprobación,
+// para que ninguno dé por bueno lo que otro rechaza.
+export function resumeArchivo(snapshot) {
+  const filas = filasSnapshot(snapshot)
+  const provincias = new Set(filas.map(f => Number(f.provincia)).filter(n => n >= 1 && n <= 52)).size
+  const carburantes = new Set(filas.map(f => f.fuel_code)).size
+  return {precios:filas.length, provincias, carburantes, completo:filas.length >= 20000 && provincias === 52 && carburantes === FUEL_CODES.length}
+}
 const CONEXION = new Set(['EAI_AGAIN','ECONNRESET','ECONNREFUSED','ETIMEDOUT','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_SOCKET'])
 class ErrorHttp extends Error {
   constructor(status) { super('HTTP '+status); this.status=status }
@@ -78,12 +85,11 @@ async function mideOrigen(url, day, fetcher) {
     result.bodyMs=Math.round(performance.now()-started-result.headerMs)
     result.bytes=Buffer.byteLength(raw)
     phase='contenido'
-    const snapshot=JSON.parse(raw), filas=filasSnapshot(snapshot)
+    const snapshot=JSON.parse(raw), {completo,...resumen}=resumeArchivo(snapshot)
     result.sourceDate=fechaSnapshot(snapshot)
     result.stations=snapshot.ListaEESSPrecio?.length || 0
-    result.prices=filas.length
-    result.provinces=new Set(filas.map(f=>f.provincia).filter(Boolean)).size
-    if (result.sourceDate!==day || !archivoCompleto({filas:result.prices,provincias:result.provinces})) throw Error('CONTENIDO_INCOMPLETO')
+    Object.assign(result,resumen)
+    if (result.sourceDate!==day || !completo) throw Error('CONTENIDO_INCOMPLETO')
     result.estado='verificada'
   } catch (error) {
     result.phase=phase

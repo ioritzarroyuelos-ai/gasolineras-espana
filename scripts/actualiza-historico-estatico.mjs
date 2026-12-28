@@ -28,7 +28,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { dirname, resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { aplicaSnapshot, construyeIndex, fechaSnapshot, huecosRecientes, reparaSnapshotHistorico } from './lib/historico-estatico.mjs'
-import { archivoCompleto, descargaSnapshotHistorico } from './lib/historico-descarga.mjs'
+import { resumeArchivo, descargaSnapshotHistorico } from './lib/historico-descarga.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(__dirname, '..')
@@ -133,8 +133,8 @@ async function main() {
       const t0 = Date.now()
       const snap = await descargaSnapshotHistorico(iso,{anotar:console.error})
       if (!snap) { console.log('sin datos'); vacios++; continue }
+      if (!resumeArchivo(snap).completo) throw Error('Archivo histórico incompleto: '+iso)
       const r = reparaSnapshotHistorico(estado, snap, iso, ahora)
-      if (r.resumen.filas < MIN_FILAS) throw Error('Archivo histórico incompleto: '+iso)
       estado = r.estado
       aplicados++
       console.log(`${r.resumen.filas} precios, ${r.resumen.provincias} provincias (${Date.now() - t0} ms)`)
@@ -152,8 +152,8 @@ async function main() {
       try {
         const historica = await descargaSnapshotHistorico(iso,{intentos:3,anotar:console.error})
         if (!historica) throw Error('Sin datos oficiales')
+        if (!resumeArchivo(historica).completo) throw Error('Archivo histórico incompleto')
         const reparada = reparaSnapshotHistorico(estado,historica,iso,ahora)
-        if (!archivoCompleto(reparada.resumen)) throw Error('Archivo histórico incompleto')
         estado = reparada.estado
         console.log('Recuperado '+iso+' del archivo oficial: '+reparada.resumen.filas+' precios')
       } catch (error) { console.error('Pendiente de recuperar '+iso+': '+error.message) }

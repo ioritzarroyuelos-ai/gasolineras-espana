@@ -121,6 +121,16 @@ describe('pulso autenticado y limitado al repositorio',()=>{
     ])
     expect(guardado).toEqual(['/fuel-history/2026-12-10'])
   })
+  it.each([[206,'application/json'],[200,'text/html; charset=utf-8'],[503,'application/json']])('no entrega ni guarda del archivo una respuesta %s %s, y prueba el otro origen',async(status,type)=>{
+    const now=()=>Date.parse('2026-12-28T17:00:00Z'),cache={match:vi.fn(async()=>null),put:vi.fn(async()=>{})}
+    const mala=()=>new Response('malo',{status,headers:{'Content-Type':type}})
+    const fetcher=vi.fn(async(url:string)=>url.includes('energia.')?mala():new Response('{"bien":1}',{headers:{'Content-Type':'application/json; charset=utf-8'}}))
+    expect(await (await fuelHistory(new Request('https://test/fuel-history/2026-12-10'),{fetch:fetcher,cache,now})).text()).toBe('{"bien":1}')
+    expect(cache.put).toHaveBeenCalledTimes(1)
+    cache.put.mockClear()
+    expect((await fuelHistory(new Request('https://test/fuel-history/2026-12-10'),{fetch:async()=>mala(),cache,now})).status).toBe(502)
+    expect(cache.put).not.toHaveBeenCalled()
+  })
   it.each(['2026-12-29','2026-11-17','2026-02-30','2026-13-01','10-12-2026','2026-12-10/','2026-12-10/../x','..%2Fx',''])('no pide al Ministerio un día fuera de plazo o mal escrito: %s',async day=>{
     const fetcher=vi.fn()
     expect((await fuelHistory(new Request('https://test/fuel-history/'+day),{fetch:fetcher,cache:null,now:()=>Date.parse('2026-12-28T17:00:00Z')})).status).toBe(404)

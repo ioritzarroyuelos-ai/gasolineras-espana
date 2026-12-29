@@ -2022,6 +2022,8 @@ function focusCharger(id) {
     if (focusedCharger === entry && map.hasLayer(entry.group)) entry.marker.openPopup();
   });
 }
+// La usa servicios.js, que es otro fichero.
+window.focusCharger = focusCharger;
 
 // Descarga /data/chargers.json una sola vez (cache-first) y puebla los cluster.
 function loadChargers(done) {

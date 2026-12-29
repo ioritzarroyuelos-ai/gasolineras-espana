@@ -10,6 +10,9 @@ describe('Palencia · selección del calendario semanal oficial', () => {
     expect(resultado.domingo.toISOString().slice(0, 10)).toBe('2026-11-15')
   })
   it('conserva la comprobación de fechas al cruzar un mes o un año', () => {
+    const nombre = 'PALENCIA (del 28 de Diciembre al 3 de Enero 2027)'
+    expect(seleccionarSemanaPalencia([{ nombre }], '2026-12-28').domingo.toISOString().slice(0, 10)).toBe('2027-01-03')
+    expect(() => seleccionarSemanaPalencia([{ nombre: nombre.replace('2027', '2026') }], '2026-12-28')).toThrow()
     expect(seleccionarSemanaPalencia([{ nombre: 'PALENCIA (del 30 de noviembre al 6 de diciembre)' }], '2026-12-01').lunes.getUTCMonth()).toBe(10)
     expect(seleccionarSemanaPalencia([{ nombre: 'PALENCIA (del 28 de diciembre al 3 de enero' }], '2027-01-01').lunes.getUTCFullYear()).toBe(2026)
   })

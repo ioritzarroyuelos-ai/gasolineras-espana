@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { turnosLasPalmas } from '../scripts/lib/guardias-fuentes.mjs'
-import { estadoGuardia, textoHorarioGuardia, tipoAtencionGuardia } from '../src/lib/guardias'
+import { compruebaRelevoLasPalmas, filasLasPalmas, turnosLasPalmas } from '../scripts/lib/guardias-fuentes.mjs'
+import { parseGuardias, estadoGuardia, textoHorarioGuardia, tipoAtencionGuardia } from '../src/lib/guardias'
 
 const fecha = '2026-11-06'
 const captura = fecha + 'T07:30:00Z'
@@ -176,5 +176,121 @@ describe('horarios completos de los colegios', () => {
     expect(estadoGuardia(g, '2026-10-24T06:00Z', new Date('2026-10-25T08:59Z'), canarias).todoElDia).toBe(true)
     expect(estadoGuardia(g, '2026-10-24T06:00Z', new Date('2026-10-25T09:00Z'), canarias).abierta).toBe(false)
     expect(estadoGuardia(g, '2026-10-22T06:00Z', new Date('2026-10-25T08:59Z'), canarias).conocida).toBe(false)
+  })
+})
+
+describe('continuidad del servicio del 28 de diciembre', () => {
+  const fecha = '2026-12-28', ts = fecha + 'T09:00Z'
+  const visita = new Date(fecha + 'T11:00Z')
+  const dia = '2026-12-28 09:00-2026-12-28 22:00'
+  const noche = '2026-12-28 22:00-2026-12-29 09:00'
+  const fila = (horario: string, nota = '', direccion = 'Sagasta, 6') => [0, 0, direccion, 'Cádiz', '956227052', '11001', horario, nota]
+  const leer = (guardias: unknown[][], territorio = 'cadiz', ahora = visita) =>
+    parseGuardias({ guardias, fecha, ts, territorio, guardiasVerificadas: true }, ahora)
+
+  it('une el día y la noche de Adamuz aunque falte el teléfono y respeta los dos avisos', () => {
+    const filas = ['DE 9:30 DE LA MAÑANA A 22:00 DE LA NOCHE', 'DE 22:00 DE LA NOCHE A 9:30 DEL DIA SIGUIENTE']
+      .map((h, i) => [0, 0, 'IGLESIA,1', 'ADAMUZ', '', '', h, i ? 'Guardia de noche' : 'Guardia de día'])
+    const guardias = leer(filas, 'cordoba')
+    expect(guardias).toHaveLength(1)
+    expect(estadoGuardia(guardias[0], ts, visita).todoElDia).toBe(true)
+    expect(textoHorarioGuardia(guardias[0], ts, visita)).toContain('Guardia de día · Guardia de noche')
+  })
+
+  it('en Cádiz admite solapamientos, pero no descansos, otros teléfonos, calles o modalidades', () => {
+    for (const inicio of ['21:30', '22:00']) {
+      const turnos = leer([fila(noche.replace('22:00', inicio)), fila(dia)])
+      expect(turnos).toHaveLength(1)
+      expect(estadoGuardia(turnos[0], ts, visita).todoElDia).toBe(true)
+    }
+    const otra = fila(noche)
+    otra[4] = '956000000'
+    for (const segunda of [otra, fila(noche, '', 'Sagasta, 7'), fila(noche, 'Guardia localizada'), fila(noche.replace('22:00', '22:01'))]) {
+      const turnos = leer([fila(dia), segunda])
+      expect(turnos).toHaveLength(2)
+      expect(turnos.some(g => estadoGuardia(g, ts, visita).todoElDia)).toBe(false)
+    }
+  })
+
+  it('limita la modalidad de Checa al turno comprobado', () => {
+    const g = { ...farmacia('clm', '2026-12-31 10:00-2027-01-01 10:00'), municipio: 'Checa' }
+    expect(tipoAtencionGuardia(g)).toBe('localizada')
+    expect(tipoAtencionGuardia({ ...g, horario: '2027-01-01 10:00-2027-01-02 10:00' })).toBe('guardia')
+  })
+
+  it('de madrugada conserva las fechas de los extremos y evita referencias relativas de la descarga', () => {
+    const madrugada = new Date('2026-12-29T01:00Z')
+    for (const [territorio, nota] of [['asturias', 'Desde las 10 de la noche de hoy a las 9,30 horas de mañana'],
+      ['madrid', 'Guardia 24 h (hoy 09:30 a mañana 09:30)'], ['madrid', 'Guardia de hoy 23:00 a mañana 09:30']]) {
+      const texto = textoHorarioGuardia(farmacia(territorio, noche, nota, fecha), ts, madrugada)
+      expect(texto).toContain('29/12/2026')
+      expect(texto).not.toMatch(/ayer|hoy|mañana/i)
+    }
+  })
+
+  it('Las Palmas junta los apartados del colegio, se llamen como se llamen a esa hora', () => {
+    const respuesta = (bloques: Record<string, number>, total?: number, paginas = 1) => ({ data: {
+      informacion: Object.entries(bloques).map(([titulo, n]) => ({ titulo, contenido: Array.from({ length: n }, (_, i) => ({ uuid: titulo + i, guardias: [{ guardia_horario_fecha_inicio: fecha + ' 09:00:00' }] })) })),
+      metadatos: { paginacion: { totalPaginas: paginas, totalElementos: total ?? Object.values(bloques).reduce((a, b) => a + b, 0) } } } })
+    expect(filasLasPalmas(respuesta({ 'Abrirán pronto': 34 }), fecha)).toHaveLength(34)
+    expect(filasLasPalmas(respuesta({ Abiertas: 20, 'Abrirán pronto': 10, Cerradas: 4 }), fecha)).toHaveLength(34)
+    for (const mala of [respuesta({ Abiertas: 20 }, 34), respuesta({ Abiertas: 20 }, 20, 2), respuesta({ Abiertas: 4 }), {}, null,
+      { data: { informacion: [{ titulo: 'Abiertas' }] } }]) expect(() => filasLasPalmas(mala, fecha)).toThrow(/incompleto/)
+    expect(() => filasLasPalmas(respuesta({ 'Abrirán pronto': 34 }), '2026-12-27')).toThrow(/otro día/)
+  })
+
+  it('en Zaragoza, pasada la medianoche, no remite a la guardia de dos días antes', () => {
+    const g = { ...farmacia('zaragoza', 'GUARDIAS TODO EL DÍA · DE 9:30 DE HOY A 9:30 DE MAÑANA. DE 12 DE LA NOCHE A 9:15 DE LA MAÑANA, CONSULTE LAS FARMACIAS DE GUARDIA DE AYER', '', fecha), municipio: 'Zaragoza' }
+    expect(textoHorarioGuardia(g, ts, visita)).toContain('DE LA MAÑANA, CONSULTE LAS FARMACIAS DE GUARDIA DE AYER')
+    const noche = textoHorarioGuardia(g, ts, new Date('2026-12-29T01:00Z'))
+    expect(noche).toContain('DE 9:30 DE 28/12/2026 A 9:30 DE 29/12/2026 ·')
+    expect(noche).not.toMatch(/27\/12|CONSULTE|DE LA 29/)
+    const otro = { ...farmacia('zaragoza', 'De 22:00 de hoy a 9:15 de la mañana de mañana', '', fecha), municipio: 'Utebo' }
+    expect(textoHorarioGuardia(otro, ts, new Date('2026-12-29T01:00Z'))).toBe('De 22:00 de 28/12/2026 a 9:15 de la mañana de 29/12/2026')
+  })
+
+  it('mantiene las 24 horas al cruzar la medianoche y no arrastra una noche anterior', () => {
+    const partida = [fila('2026-12-28 09:00-2026-12-29 00:00'), fila('2026-12-29 00:00-2026-12-29 09:00')]
+    for (const ahora of [visita, new Date('2026-12-28T23:05Z')]) {
+      const turnos = leer(partida, 'cadiz', ahora)
+      expect(turnos).toHaveLength(1)
+      expect(estadoGuardia(turnos[0], ts, ahora)).toMatchObject({ abierta: true, todoElDia: true })
+    }
+    const enTres = (segundo: string) => [fila(segundo + '-2026-12-29 09:00'), fila('2026-12-28 09:00-2026-12-29 00:00'), fila('2026-12-29 00:00-2026-12-29 04:00')]
+    for (const hora of ['2026-12-28T22:59Z', '2026-12-28T23:00Z', '2026-12-29T02:59Z', '2026-12-29T03:00Z', '2026-12-29T07:59Z']) {
+      const ahora = new Date(hora), seguidos = leer(enTres('2026-12-29 04:00'), 'cadiz', ahora)
+      expect(seguidos).toHaveLength(1)
+      expect(estadoGuardia(seguidos[0], ts, ahora)).toMatchObject({ abierta: true, todoElDia: true })
+      const conDescanso = leer(enTres('2026-12-29 04:01'), 'cadiz', ahora)
+      expect(conDescanso.some(g => estadoGuardia(g, ts, ahora).todoElDia)).toBe(false)
+    }
+    const partidos = (...horas: string[]) => horas.map(h => fila(h))
+    for (const seguidos of [
+      partidos(dia, '2026-12-28 22:00-2026-12-29 04:00', '2026-12-29 04:00-2026-12-29 09:00'),
+      partidos(dia, '2026-12-28 22:00-2026-12-29 02:00', '2026-12-29 02:00-2026-12-29 04:00', '2026-12-29 04:00-2026-12-29 09:00'),
+      partidos('2026-12-28 09:00-2026-12-29 00:01', '2026-12-29 00:00-2026-12-29 04:00', '2026-12-29 03:59-2026-12-29 09:00'),
+    ]) for (const hora of ['2026-12-28T22:59Z', '2026-12-28T23:01Z', '2026-12-29T01:00Z', '2026-12-29T02:59Z', '2026-12-29T03:00Z', '2026-12-29T07:59Z']) {
+      const ahora = new Date(hora), turnos = leer(seguidos, 'cadiz', ahora)
+      expect(turnos).toHaveLength(1)
+      expect(turnos[0].horario).toBe('2026-12-28 09:00-2026-12-29 09:00')
+      expect(estadoGuardia(turnos[0], ts, ahora)).toMatchObject({ abierta: true, todoElDia: true })
+    }
+    const descansa = leer(partidos(dia, '2026-12-28 22:00-2026-12-29 04:00', '2026-12-29 04:01-2026-12-29 09:00'), 'cadiz', new Date('2026-12-29T03:02Z'))
+    expect(descansa.map(g => g.horario)).toEqual(['2026-12-29 04:01-2026-12-29 09:00'])
+    const anterior = leer([fila('2026-12-27 22:00-2026-12-28 09:00'), fila(dia)])
+    expect(anterior).toHaveLength(1)
+    expect(anterior[0].horario).toBe(dia)
+    expect(estadoGuardia(anterior[0], ts, visita).todoElDia).toBe(false)
+  })
+
+  it('Las Palmas exige el relevo de hoy y retira la víspera a las nueve en punto', () => {
+    const anterior = fila('2026-12-27 09:00-2026-12-28 09:00')
+    const hoy = Array.from({ length: 5 }, (_, i) => fila(dia, '', 'Calle ' + i))
+    expect(() => compruebaRelevoLasPalmas([anterior], fecha + ' 08:59')).toThrow(/relevo/)
+    expect(() => compruebaRelevoLasPalmas(hoy.map(f => fila(noche, '', String(f[2]))), fecha + ' 09:00')).toThrow()
+    const vispera = Array.from({ length: 5 }, (_, i) => fila(String(anterior[6]), '', 'Avenida ' + i))
+    expect(() => compruebaRelevoLasPalmas([...hoy, anterior], fecha + ' 08:59')).toThrow(/madrugada/)
+    expect(compruebaRelevoLasPalmas([...hoy, ...vispera], fecha + ' 08:59')).toHaveLength(10)
+    expect(compruebaRelevoLasPalmas([...hoy, anterior], fecha + ' 09:00')).toEqual(hoy)
   })
 })

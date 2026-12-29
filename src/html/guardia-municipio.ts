@@ -1,9 +1,9 @@
 // Listados del colegio y fichas de farmacias. La búsqueda por zona y por
 // turno funciona sin JavaScript; sólo la ordenación por GPS lo necesita.
 
-import { corrigeZonaCervera } from '../../scripts/lib/guardias-rioja.mjs'
+import { avisoExencion } from '../../scripts/lib/guardias-indicaciones.mjs'
 import { withAccountHeaders } from '../lib/runtime'
-import { frescuraGuardia, estadoGuardia, textoHorarioGuardia, tipoAtencionGuardia, zonaGuardia, fuenteGuardia, type GuardiasFile } from '../lib/guardias'
+import { avisosVigentes, frescuraGuardia, estadoGuardia, textoHorarioGuardia, tipoAtencionGuardia, zonaGuardia, fuenteGuardia, type GuardiasFile } from '../lib/guardias'
 import type { Guardia, MunicipioGuardia, GuardiaFrescura } from '../lib/guardias'
 import { mastheadHtml, MASTHEAD_CSS } from './masthead'
 import { PORTAL_BASE_CSS } from './ui-theme'
@@ -32,17 +32,14 @@ function esc(s: unknown): string {
 
 function fuenteHtml(provinciaSlug: string, metadatos?: GuardiasFile, ahora?: Date): string {
   const url = fuenteGuardia(provinciaSlug, metadatos, ahora)
+  const incidencias = metadatos?.incidencias?.filter(s => !/https?:|\b(?:GET|HTTP|POST|API|JSON|timeout|fetch|error|[45]\d\d)\b/i.test(s))
   return (url ? '<p class="g-nota"><a href="' + esc(url) + '" target="_blank" rel="noopener">Consultar la fuente oficial y sus últimos avisos</a></p>' : '')
     + (metadatos?.cobertura ? '<p class="g-nota">' + esc(metadatos.cobertura) + '</p>' : '')
-    + (metadatos?.incidencias?.length ? '<p class="g-nota">' + metadatos.incidencias.map(esc).join(' · ') + '</p>' : '')
+    + (incidencias?.length ? '<p class="g-nota">' + incidencias.map(esc).join(' · ') + '</p>' : '')
 }
 
 export function avisosDelMunicipio(provincia: string, slug: string, datos?: GuardiasFile | null, ahora = new Date()) {
-  const vigencia = frescuraGuardia(datos?.ts, ahora, zonaGuardia(provincia))
-  if (!datos?.guardiasVerificadas || !vigencia.esHoy || datos.fecha !== vigencia.fecha) return ''
-  const avisos = (provincia === 'la-rioja' ? corrigeZonaCervera(datos) : datos).avisosMunicipales?.[slug]
-  if (!Array.isArray(avisos)) return ''
-  return avisos.map(aviso => '<p class="aviso">' + esc(aviso) + '</p>').join('')
+  return avisosVigentes(provincia, slug, datos, ahora).map(aviso => '<p class="aviso">' + esc(aviso) + '</p>').join('')
 }
 
 export function avisoZonaOtxandio(provincia: string, municipio: string): string {
@@ -54,16 +51,20 @@ export function avisoZonaOtxandio(provincia: string, municipio: string): string 
 export function avisoZonaAlustanteCheca(provincia: string, municipio: string, conTurnoPropio: boolean, ahora = new Date()): string {
   const esOrigen = provincia === 'guadalajara' && (municipio === 'alustante' || municipio === 'checa')
   const esBronchales = provincia === 'teruel' && municipio === 'bronchales'
-  if (!esBronchales && (!esOrigen || conTurnoPropio)) return ''
+  const esDestino = esBronchales || (provincia === 'teruel' && municipio === 'orihuela-del-tremedal')
+  if (!esDestino && (!esOrigen || (municipio === 'alustante' && conTurnoPropio))) return ''
   const enlace = '<a href="https://www.cofguadalajara.es/cofgu/cms/repositorios/RepositorioDetalle.asp?IdMenu=156&amp;IdRepositorio=36&amp;IdRepositorioDocumento=2">calendario de la zona Alustante–Checa</a>'
-  const consulta = esBronchales ? 'Si vienes por la guardia de Alustante–Checa, consulta el ' : 'La guardia puede atenderse en otro pueblo. Consulta el '
+  const consulta = municipio === 'checa' && conTurnoPropio ? 'Consulta el ' : esDestino ? 'Si vienes por la guardia de Alustante–Checa, consulta el ' : 'La guardia puede atenderse en otro pueblo. Consulta el '
   const fecha = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(ahora)
   // Los seis meses del calendario colegial de julio a diciembre de 2026 especifican la misma modalidad.
   const indicacion = fecha >= '2026-07-01' && fecha <= '2026-12-31'
     ? 'El colegio indica que la guardia de esta zona es localizada. Llama antes de ir. El plazo que da para atenderte es de 20 minutos como máximo desde que lo solicitas.'
     : 'Si indica «guardia localizada», llama a la farmacia antes de ir.'
+  const diciembre = fecha >= '2026-12-28' && fecha <= '2026-12-31'
+    ? ' <a href="https://www.cofguadalajara.es/cofgu%5CDocumentos%5CRepositorios%5CGuardias%5CAlustante.pdf#page=6">Ver diciembre de 2026</a>.'
+    : ''
   return '<p class="aviso">' + consulta + enlace + ' y busca el día en el mes correspondiente. '
-    + indicacion
+    + indicacion + diciembre
     + (esBronchales ? ' Si te atienden en Bronchales, confirma por teléfono el número del portal.' : '') + '</p>'
 }
 
@@ -92,7 +93,7 @@ document.getElementById('g-cerca').addEventListener('click',function(){
   },function(){message.textContent='No se pudo obtener tu ubicación. Puedes seguir consultando todos los turnos.';button.disabled=false;},{timeout:10000,maximumAge:60000});
 });`
 
-function fechaLegible(iso?: string, zona = 'Europe/Madrid'): string {
+export function fechaLegible(iso?: string, zona = 'Europe/Madrid'): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (isNaN(d.getTime())) return ''
@@ -110,7 +111,7 @@ function piezasFrescura(fr: GuardiaFrescura, lugar: string): {
       mostrarCards: false, noindex: true, nota: '',
       banner: '<p class="g-caducado"><strong>No tenemos el turno de guardia actualizado de ' + esc(lugar) + '.</strong> '
         + (fecha ? 'La última comprobación fue el ' + esc(fecha) + '. ' : '')
-        + 'Consulta los avisos del colegio antes de desplazarte. '
+        + 'Consulta los avisos oficiales antes de desplazarte. '
         + 'En una urgencia grave, llama al 112.</p>',
     }
   }
@@ -151,7 +152,7 @@ function mapsHref(g: Guardia, municipio: string, provincia: string): string | un
 
 const ETIQUETAS_ATENCION = {
   guardia: 'Guardia publicada', apertura: 'Horario de apertura · guardia sin confirmar',
-  localizada: 'Guardia localizada · llama antes', sin_confirmar: 'Turno por confirmar',
+  localizada: 'Guardia localizada. Llama antes de acudir', sin_confirmar: 'Turno por confirmar',
   observada: 'Guardia indicada en la última consulta',
 }
 
@@ -170,7 +171,7 @@ function guardiaCard(fila: FilaFarmacia, municipio: string, provincia: string, a
   return '<article class="g-card"' + (g.coordenadasFiables ? ' data-lat="' + g.lat + '" data-lng="' + g.lng + '"' : '') + '>'
     + '<p class="g-tipo">' + etiqueta + '</p>'
     + '<h3 class="g-dir">' + esc(g.direccion || 'Farmacia') + '</h3>'
-    + (g.cp ? '<p class="g-meta">' + esc(g.cp + ' ' + (g.municipio || municipio || provincia)) + '</p>' : '')
+    + (g.cp || (municipio === 'Toledo' && /^Toledo[ (\-]/i.test(g.municipio)) ? '<p class="g-meta">' + esc([g.cp, g.municipio || municipio || provincia].filter(Boolean).join(' ')) + '</p>' : '')
     + '<p class="g-hora">' + esc(horario) + '</p>'
     + '<div class="g-acciones">'
     + numeros.map(tel => '<a class="g-btn g-btn--tel" href="tel:+34' + tel + '"><span>Llamar</span> <span>' + tel.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3') + '</span></a>').join('')
@@ -184,7 +185,7 @@ function listadoTurnos(d: Pick<GuardiaPageData, 'guardias' | 'municipioName' | '
   const frescura = piezasFrescura(frescuraGuardia(d.actualizado, ahora, zona), d.municipioName || d.provinciaName)
   const fuente = fuenteHtml(d.provinciaSlug, d.metadatos ?? { source: d.fuente }, ahora)
   const pie = fuente ? '<section id="g-fuente" aria-label="Fuente y avisos">' + fuente + '</section>' : ''
-  const filas = frescura.mostrarCards ? d.guardias.map(farmacia => ({ farmacia, tipo: tipoAtencionGuardia(farmacia), estado: estadoGuardia(farmacia, d.actualizado, ahora, zona) })) : []
+  const filas = frescura.mostrarCards ? d.guardias.filter(g => !avisoExencion(g.horario + ' ' + g.horarioDesc)).map(farmacia => ({ farmacia, tipo: tipoAtencionGuardia(farmacia), estado: estadoGuardia(farmacia, d.actualizado, ahora, zona) })) : []
   const confirmables = filas.some(f => f.estado.conocida)
   const turno = d.turno ?? 'todas'
   const visibles = filas.filter(f => turno === 'todas' || (turno === 'ahora' ? f.estado.abierta : f.tipo === 'guardia' && f.estado.todoElDia))
@@ -206,7 +207,7 @@ function listadoTurnos(d: Pick<GuardiaPageData, 'guardias' | 'municipioName' | '
   const cercania = conGPS ? '<button class="g-btn" type="button" id="g-cerca" hidden>Ordenar por cercanía</button>' : ''
   const lista = visibles.length
     ? visibles.map(f => guardiaCard(f, d.municipioName, d.provinciaName, d.actualizado, ahora, zona)).join('')
-    : '<p class="g-vacio">' + (turno === 'todas' ? 'El colegio no indica un turno para este listado.'
+    : '<p class="g-vacio">' + (turno === 'todas' ? 'La fuente oficial no indica un turno para este listado.'
       : 'No hay farmacias con un horario confirmado para este filtro. <a href="?turno=todas">Ver todos los turnos</a>.') + '</p>'
   return { frescura, visibles, html: cabecera + frescura.nota + filtros + '<p class="g-lectura">' + nota + '</p>'
     + '<div class="g-recuento"><h2 class="g-total">' + visibles.length + (visibles.length === 1 ? ' resultado' : ' resultados') + '</h2>' + cercania + '</div>'
@@ -223,7 +224,7 @@ export function buildGuardiaProvinciaFlatPage(
 ): string {
   const lista = listadoTurnos({ guardias, actualizado, metadatos, municipioName: '', provinciaName, provinciaSlug, turno }, new Date())
   const title = 'Farmacias y turnos en ' + provinciaName + ' | España Útil'
-  const desc = 'Direcciones, teléfonos y horarios de las farmacias que publica el colegio de ' + provinciaName + '.'
+  const desc = 'Direcciones, teléfonos y horarios de las farmacias de ' + provinciaName + '.'
   return envoltorioIndice(nonce, title, desc, canonical,
     '<h1>Farmacias y turnos en ' + esc(provinciaName) + '</h1>' + lista.html
     + '<p><a class="btn" href="/farmacias/guardia">Ver todas las provincias</a></p>',
@@ -276,7 +277,7 @@ export function buildGuardiaMunicipioPage(nonce: string, d: GuardiaPageData): st
     encabezado = 'Farmacias de guardia en ' + d.municipioName
   }
   const title = encabezado + ' | España Útil'
-  const desc = 'Consulta las direcciones, teléfonos y horarios que publica el colegio para ' + d.municipioName + ' (' + d.provinciaName + ').'
+  const desc = 'Consulta las direcciones, teléfonos y horarios publicados para ' + d.municipioName + ' (' + d.provinciaName + ').'
 
   const otros = d.otrosMunicipios.length
     ? '<nav class="g-otros"><h2>Otros municipios de ' + esc(d.provinciaName) + '</h2><ul>'
@@ -349,7 +350,7 @@ export function envoltorioIndice(nonce: string, title: string, desc: string, can
     + '<link rel="icon" href="/static/favicon-32.png" sizes="32x32" />'
     + datos + '<style nonce="' + esc(nonce) + '">' + CSS_INDICE + MASTHEAD_CSS + '</style></head><body>'
     + mastheadHtml('farmacias', { compact: true, hideMunicipioSearch: true }) + '<main>' + cuerpo + '</main>'
-    + '<footer>Datos de los Colegios Oficiales de Farmacéuticos. '
+    + '<footer>Datos de los Colegios Oficiales de Farmacéuticos y las administraciones públicas. '
     + '<a href="/">España Útil</a> &middot; <a href="/privacidad">Privacidad</a></footer>'
     + (script ? '<script nonce="' + esc(nonce) + '">' + script + '</script>' : '') + '</body></html>'
 }
@@ -362,15 +363,15 @@ export interface ProvinciaGuardia {
 // /farmacias/guardia — indice nacional de provincias con guardia.
 export function buildGuardiaIndexPage(nonce: string, provincias: ProvinciaGuardia[], canonical: string): string {
   const title = 'Farmacias de guardia en España, por provincia | España Útil'
-  const desc = 'Consulta los turnos y horarios que recogen los colegios de ' + provincias.length + ' provincias.'
+  const desc = 'Consulta los turnos y horarios publicados en ' + provincias.length + ' provincias.'
   const lista = provincias.map(p =>
     '<li><a href="/farmacias/' + esc(p.slug) + '">' + esc(p.name) + '</a></li>'
   ).join('')
   return envoltorioIndice(nonce, title, desc, canonical,
     '<h1>Farmacias de guardia por provincia</h1>'
-    + '<p class="sub">Elige tu provincia para consultar los listados del colegio.</p>'
+    + '<p class="sub">Elige tu provincia para consultar los listados oficiales.</p>'
     + '<nav class="lista"><ul>' + lista + '</ul></nav>'
-    + '<p class="aviso">Los turnos los publica cada Colegio Oficial de Farmaceuticos y pueden cambiar. '
+    + '<p class="aviso">Los Colegios Oficiales de Farmacéuticos y las administraciones públicas publican los turnos, que pueden cambiar. '
     + 'Algunas farmacias de guardia atienden a puerta cerrada: llama al timbre.</p>'
     + '<p><a class="btn" href="/farmacias/">Buscar en otro municipio</a></p>'
   )
@@ -384,7 +385,7 @@ export function buildGuardiaProvinciaPage(
   const fr = frescuraGuardia(actualizado, new Date(), zonaGuardia(provinciaSlug))
   const p = piezasFrescura(fr, provinciaName)
   const title = 'Farmacias y turnos en ' + provinciaName + ' | España Útil'
-  const desc = 'Direcciones, teléfonos y horarios en los ' + municipios.length + ' municipios de ' + provinciaName + ' incluidos en el listado del colegio.'
+  const desc = 'Direcciones, teléfonos y horarios en los ' + municipios.length + ' municipios de ' + provinciaName + ' incluidos en el listado oficial.'
   const fecha = fechaLegible(actualizado, zonaGuardia(provinciaSlug))
   const lista = municipios.map(m =>
     '<li><a href="/farmacias/' + esc(provinciaSlug) + '/' + esc(m.slug) + '">' + esc(m.name)

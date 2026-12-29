@@ -1,3 +1,4 @@
+import madrid from './fixtures/guardias/madrid-2026-12-28.json'
 import { parse } from 'node-html-parser'
 import { describe, expect, it, vi } from 'vitest'
 import { buildGuardiaMunicipioPage, buildGuardiaProvinciaFlatPage, type GuardiaPageData } from '../src/html/guardia-municipio'
@@ -17,6 +18,21 @@ function pagina(guardias: Guardia[], opciones: Partial<GuardiaPageData> = {}) {
 }
 
 describe('acciones de la ficha de farmacia', () => {
+  it('conserva los destinos y teléfonos de Madrid del 28 de diciembre y los turnos completos de la capital', () => {
+    const ahora = new Date('2026-12-28T11:00Z')
+    const filas = parseGuardias(madrid, ahora)
+    const opciones = { ahora, actualizado: madrid.ts, municipioName: 'Madrid', municipioSlug: 'madrid' }
+    const tarjetas = pagina(filas, opciones).querySelectorAll('.g-card')
+    expect(tarjetas).toHaveLength(165)
+    const destinos = tarjetas.map(t => [t.querySelector('.g-dir')!.text,
+      t.querySelector('a[href^="tel:"]')!.getAttribute('href'),
+      t.querySelector('a[href^="https://www.google.com/maps/dir/"]')!.getAttribute('href')!.split('destination=')[1]])
+    expect(destinos.sort()).toEqual(madrid.guardias.map(f => [String(f[2]).trim(), 'tel:+34' + f[4], f[0] + ',' + f[1]]).sort())
+    const capital = filas.filter(f => f.municipio === 'MADRID')
+    expect(pagina(capital, opciones).querySelectorAll('.g-card')).toHaveLength(72)
+    expect(pagina(capital, { ...opciones, turno: '24h' }).querySelectorAll('.g-card')).toHaveLength(28)
+  })
+
   it.each([
     ['945607191 - 646546692', ['+34945607191', '+34646546692']],
     ['608293089 / 920340020 / 670640335', ['+34608293089', '+34920340020', '+34670640335']],

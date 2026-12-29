@@ -42,6 +42,7 @@ const USER_AGENT = 'cercaya-guardias/1.27 (+https://webapp-3ft.pages.dev)'
 const BBOX = { minLat: 39.55, maxLat: 40.85, minLng: -0.85, maxLng: 0.6 }
 
 import { fechaMadrid } from './lib/guardias-fetch.mjs'
+import { avisoExencion } from './lib/guardias-indicaciones.mjs'
 
 // Extrae JSESSIONID del header set-cookie del GET inicial.
 async function getSessionCookie() {
@@ -133,10 +134,17 @@ async function main() {
   }
 
   const dedupe = new Map()
+  const avisosMunicipales = {}
   let descartadasCoord = 0
   for (const f of lista) {
     if (!f) continue
     if (!String(f.horario).startsWith(fecha + ' ')) throw new Error('COF Castellón: horario de otro día')
+    const aviso = avisoExencion(clean(f.horario + ' ' + (f.horarioFin || '')))
+    if (aviso) {
+      const municipio = clean(f.poblacion).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      if (municipio) avisosMunicipales[municipio] = [aviso]
+      continue
+    }
     const coord = parseCoord(f.latitud, f.longitud) || [0, 0]
     if (!coord[0]) descartadasCoord++
     const key = String(f.id || `${f.farmacia}|${f.direccion}`)
@@ -180,6 +188,9 @@ async function main() {
   const out = {
     ts: new Date().toISOString(),
     source: 'cofcastellon.org',
+    sourceUrl: SESSION_URL,
+    guardiasVerificadas: true,
+    avisosMunicipales,
     territorio: 'castellon',
     fecha: dia,
     count: guardias.length,

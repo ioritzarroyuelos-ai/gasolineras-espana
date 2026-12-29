@@ -1,5 +1,6 @@
 import { parse } from 'node-html-parser'
 import { coordenadasItv } from './itv-fuentes.mjs'
+import { horarioItv } from './itv-correcciones.mjs'
 import { descargarRespaldoItv, permiteRespaldoItv, codigoRespaldoItv } from './itv-respaldo.mjs'
 
 const limpia = v => String(v ?? '').replace(/\s+/g,' ').trim()
@@ -56,7 +57,7 @@ function fichaSgs(doc, canal, estacion, consulta) {
   if (coords.lat===null) throw Error('La ficha carece de coordenadas válidas')
   const telefono=limpia(ficha.telephone)
   if (!/^(?:\+34)?[6789]\d{8}$/.test(telefono)) throw Error('La ficha carece de teléfono válido')
-  const horario=limpia(doc.querySelector('.field--name-horarios')?.text)
+  const horario=horarioItv(estacion.codigo,limpia(doc.querySelector('.field--name-horarios')?.structuredText))
   if (!horario || horario.length>1000) throw Error('Falta el horario publicado')
   return { nombre:limpia(ficha.name), mun:limpia(ficha.address.addressLocality),
     dir:limpia(ficha.address.streetAddress), cp:estacion.cp, tel:telefono, ...coords, horario,
@@ -176,6 +177,7 @@ export async function actualizaOperadoresItv(estaciones, anteriores={}, opciones
     // Una dirección/código postal cambiado invalida también la ficha conservada.
     const detalles=perfil.detalles?.cp===e.cp && perfil.registro===clave([e.prov,e.codigo,e.cp,e.dir,e.op]) ? perfil.detalles : undefined
     return { ...e, ...detalles, ...(detalles ? {
+      horario:horarioItv(e.codigo,detalles.horario),
       municipioFuente:e.municipioFuente || e.mun,
       aliasMunicipios:[...new Set([e.mun,...(e.aliasMunicipios || []),detalles.mun])],
     } : {}), citaUrl:perfil.url, webUrl:perfil.url,

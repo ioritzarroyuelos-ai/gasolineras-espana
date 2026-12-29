@@ -5,7 +5,7 @@ import type { Env } from '../index'
 import { loadSnapshot, genNonce, canonicalBase, MUNI_INDEX_TTL } from '../lib/runtime'
 import {
   parseItv, provinciaPorSlug, provinciasConItv, municipiosConItv,
-  estacionesDeProvincia, estacionesDeMunicipio,
+  estacionesDeProvincia, agrupaItv,
   type ItvFile,
 } from '../lib/itv'
 import {
@@ -15,7 +15,7 @@ import { tarifaPorProvincia } from '../lib/itv-tarifas'
 import type { EstadoTarifasItv } from '../lib/itv-tarifas-estado'
 import type { MunicipioLista } from '../../scripts/lib/tiempo.mjs'
 import { catalogoTiempo, preparaBuscadorTiempo, rutaMunicipioTiempo, type IndiceBusquedaTiempo } from '../lib/tiempo-municipios'
-import { buscaItv, estacionesCercanas, estacionesEnMunicipio, origenDelMunicipio, rutaAnteriorItv } from '../lib/itv-busqueda'
+import { buscaItv, estacionesCercanas, origenDelMunicipio, rutaAnteriorItv } from '../lib/itv-busqueda'
 
 type Contexto = Context<{ Bindings: Env }>
 
@@ -62,11 +62,12 @@ export function registerItvRoutes(app: Hono<{ Bindings: Env }>): void {
     if (itvMuniIndex && Date.now() - itvMuniIndex.ts < MUNI_INDEX_TTL) {
       return c.json(itvMuniIndex.data, 200, CACHE)
     }
-    const { estaciones: todas } = await cargaItv(c)
+    const [{ estaciones: todas }, catalogo] = await Promise.all([cargaItv(c), cargaCatalogo(c)])
     const out: Array<{ n: string; p: string; u: string }> = []
     const seen = new Set<string>()
     for (const prov of provinciasConItv(todas)) {
-      for (const m of municipiosConItv(estacionesDeProvincia(todas, prov.id))) {
+      const provincia = catalogo.filter(m => m.provinciaId === prov.id)
+      for (const m of municipiosConItv(estacionesDeProvincia(todas, prov.id), provincia)) {
         const u = '/itv/' + prov.slug + '/' + m.slug
         if (seen.has(u)) continue
         seen.add(u)
@@ -123,10 +124,11 @@ export function registerItvRoutes(app: Hono<{ Bindings: Env }>): void {
     const prov = provinciaPorSlug(provSlug)
     if (!prov) return c.notFound()
 
-    const { estaciones, updatedAt, fuentesEstado, tarifasEstado } = await cargaItv(c)
+    const [{ estaciones, updatedAt, fuentesEstado, tarifasEstado }, catalogo] = await Promise.all([cargaItv(c), cargaCatalogo(c)])
     const deProvincia = estacionesDeProvincia(estaciones, prov.id)
+    const catalogoProvincia = catalogo.filter(m => m.provinciaId === prov.id)
     // Un municipio puede tener centros próximos aunque su provincia carezca de datos.
-    if (!deProvincia.length && !(await cargaCatalogo(c)).some(m => m.provinciaId === prov.id)) return c.notFound()
+    if (!deProvincia.length && !catalogoProvincia.length) return c.notFound()
 
     const nonce = genNonce()
     const canonical = canonicalBase(c) + '/itv/' + provSlug
@@ -138,7 +140,7 @@ export function registerItvRoutes(app: Hono<{ Bindings: Env }>): void {
       provinciaSlug: provSlug,
       provinciaName: prov.name,
       estaciones: deProvincia,
-      municipios: municipiosConItv(deProvincia),
+      municipios: municipiosConItv(deProvincia, catalogoProvincia),
       tarifa: tarifaPorProvincia(provSlug),
       canonical,
     }), { status: estaciones.length ? 200 : 503,
@@ -154,16 +156,15 @@ export function registerItvRoutes(app: Hono<{ Bindings: Env }>): void {
     const [{ estaciones, updatedAt, fuentesEstado, tarifasEstado }, catalogo] = await Promise.all([cargaItv(c), cargaCatalogo(c)])
     const deProvincia = estacionesDeProvincia(estaciones, prov.id)
     const catalogoProvincia = catalogo.filter(m => m.provinciaId === prov.id)
-    const municipios = municipiosConItv(deProvincia)
+    const grupos = agrupaItv(deProvincia, catalogoProvincia)
+    const { municipios } = grupos
     const munEntry = municipios.find(m => m.slug === munSlug)
     const lugar = rutaMunicipioTiempo(catalogoProvincia, munSlug)
-    const anterior = !munEntry && !lugar ? rutaAnteriorItv(deProvincia, munSlug) : undefined
+    const anterior = !munEntry && !lugar ? rutaAnteriorItv(grupos, munSlug) : undefined
     if (anterior) return c.redirect('/itv/' + provSlug + '/' + anterior, 301)
     if (!munEntry && !lugar) return c.notFound()
     if (!munEntry && lugar?.redirigir) return c.redirect('/itv/' + provSlug + '/' + lugar.municipio.slug, 301)
-    const directas = lugar
-      ? estacionesEnMunicipio(deProvincia, lugar.municipio, catalogoProvincia)
-      : estacionesDeMunicipio(deProvincia, munSlug)
+    const directas = grupos.porSlug.get(munSlug) || []
     const origen = origenDelMunicipio(lugar?.municipio)
     const cercanas = !directas.length && origen ? estacionesCercanas(estaciones, origen) : []
     const incluyeItvasa = directas.some(e => e.citaUrl === CITA_ITVASA) || cercanas.some(x => x.estacion.citaUrl === CITA_ITVASA)

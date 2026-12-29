@@ -11,6 +11,7 @@ import { buscadorItv, resultadosItv, CSS_BUSCADOR_ITV } from './itv-buscador'
 import { ogSocialTags, originFromCanonical, breadcrumbLd } from './seo'
 import { escapeHtml as esc } from './html'
 import { fechaHoraLocal, instanteLocal } from '../../scripts/lib/fechas.mjs'
+import { horarioItv } from '../../scripts/lib/itv-correcciones.mjs'
 import { comprobacionItvReciente, tarifaComprobadaHoy, type EstadoTarifasItv } from '../lib/itv-tarifas-estado'
 import { recordatorioItvHtml, CSS_RECORDATORIO_ITV } from './itv-recordatorio'
 
@@ -97,6 +98,11 @@ export function tarjetaItv(e: EstacionITV, municipio: string, distanciaKm?: numb
   const cita = enlaceOficialItv(e.citaUrl)
   const web = enlaceOficialItv(e.webUrl)
   const contacto = fecha(e.contactoVerificadoEn)
+  const mapa = mapsHref(e)
+  const localizada = mapa.includes('/dir/')
+  const ubicacion = localizada ? fecha(e.ubicacionVerificadoEn ?? e.contactoVerificadoEn) : ''
+  const conjunta = ubicacion && e.ubicacionVerificadoEn === undefined && telefonos.length > 0
+  const horario = horarioItv(e.codigo, e.horario)
   const consulta = fecha(e.verificadoEn)
   const publicacion = fecha(e.publicadoEn)
   const citaConsultada = fecha(e.citaVerificadoEn)
@@ -113,13 +119,13 @@ export function tarjetaItv(e: EstacionITV, municipio: string, distanciaKm?: numb
     + '<div class="acciones">'
     + (cita ? '<a class="btn btn--principal" href="' + esc(cita) + '" target="_blank" rel="noopener">Pedir cita</a>' : '')
     + telefonos.map(t => '<a class="btn' + (cita ? '' : ' btn--principal') + '" href="' + esc(t.href) + '">Llamar ' + esc(t.texto) + '</a>').join('')
-    + '<a class="btn" href="' + esc(mapsHref(e)) + '" target="_blank" rel="noopener">' + (mapsHref(e).includes('/dir/') ? 'Cómo llegar' : 'Buscar dirección en el mapa') + '</a>'
+    + '<a class="btn" href="' + esc(mapa) + '" target="_blank" rel="noopener">' + (localizada ? 'Cómo llegar' : 'Buscar dirección en el mapa') + '</a>'
     + (web && web !== cita ? '<a class="btn" href="' + esc(web) + '" target="_blank" rel="noopener">Web oficial</a>' : '')
     + '</div>'
-    + (!mapsHref(e).includes('/dir/') ? '<p class="meta">Ubicación exacta pendiente de confirmar. Comprueba que el mapa encuentra esta dirección.</p>' : '')
-    + (e.horario.length > 180
-      ? '<details class="horario"><summary>Ver horario y excepciones</summary><p>' + esc(e.horario) + '</p></details>'
-      : '<p><strong>Horario:</strong> ' + (e.horario ? esc(e.horario) : 'confírmalo con la estación') + '</p>')
+    + (!localizada ? '<p class="meta">Ubicación exacta pendiente de confirmar. Comprueba que el mapa encuentra esta dirección.</p>' : '')
+    + (horario.length > 180
+      ? '<details class="horario"><summary>Ver horario y excepciones</summary><p>' + esc(horario) + '</p></details>'
+      : '<p><strong>Horario:</strong> ' + (horario ? esc(horario) : 'confírmalo con la estación') + '</p>')
     + (!cita ? '<p class="meta">Cita por internet pendiente de verificar' + (telefonos.length ? '; puedes llamar a la estación.' : '.') + '</p>'
       : '<p class="meta">La reserva se realiza en la web del operador.' + textoCita
         + (!comprobacionItvReciente(e.citaVerificadoEn) ? ' Comprobación diaria del enlace pendiente.' : '') + '</p>')
@@ -127,7 +133,14 @@ export function tarjetaItv(e: EstacionITV, municipio: string, distanciaKm?: numb
       + ' · ' + enlace(e.municipioFuenteUrl, 'Fuente del municipio') + '.</p>' : '')
     + (publicacion || consulta ? '<p class="meta">' + enlace(e.fuenteUrl, 'Fuente oficial')
       + (publicacion ? ' · Documento de ' + esc(publicacion) : '') + (consulta ? ' · Consultado el ' + esc(consulta) : '') + '.</p>' : '')
-    + (contacto ? '<p class="meta">Teléfono y ubicación de la copia del ' + esc(contacto) + '. ' + enlace(e.contactoFuenteUrl, 'Fuente de contacto') + '.</p>' : '')
+    + (fecha(e.direccionVerificadoEn) ? '<p class="meta">Dirección confirmada el ' + esc(fecha(e.direccionVerificadoEn))
+      + ' · ' + enlace(e.direccionFuenteUrl, 'Fuente de la dirección') + '.</p>' : '')
+    + (fecha(e.operadorVerificadoEn) ? '<p class="meta">Empresa confirmada el ' + esc(fecha(e.operadorVerificadoEn))
+      + ' · ' + enlace(e.operadorFuenteUrl, 'Fuente de la empresa') + '.</p>' : '')
+    + (contacto && telefonos.length ? '<p class="meta">Teléfono' + (conjunta ? ' y ubicación' : '') + ' de la copia del '
+      + esc(contacto) + '. ' + enlace(e.contactoFuenteUrl, 'Fuente de contacto') + '.</p>' : '')
+    + (ubicacion && !conjunta ? '<p class="meta">Ubicación de la copia del ' + esc(ubicacion) + '. '
+      + enlace(e.ubicacionVerificadoEn ? e.ubicacionFuenteUrl : e.contactoFuenteUrl, 'Fuente de la ubicación') + '.</p>' : '')
     + '</article>'
 }
 
@@ -151,9 +164,16 @@ function migas(canonical: string, provincia?: { name: string; slug: string }, mu
   return breadcrumbLd(pasos)
 }
 
+function cuentaEstaciones(n: number): string {
+  return n + (n === 1 ? ' estación' : ' estaciones')
+}
+
 export function buildItvIndexPage(nonce: string, provincias: ProvinciaITV[], total: number, canonical: string, updatedAt?: string, fuentesEstado?: FuenteItvEstado[]): string {
+  const ciudades = provincias.filter(p => p.id === '51' || p.id === '52').map(p => p.name)
+  const n = provincias.length - ciudades.length
+  const territorios = [n || !ciudades.length ? n + (n === 1 ? ' provincia' : ' provincias') : '', ...ciudades].filter(Boolean)
   return envoltorio({ title: 'Estaciones de ITV en España | España Útil', desc: 'Busca estaciones de ITV en tu municipio o cerca de él. Dirección, teléfonos, cita y precios con sus fuentes.', canonical, nonce, breadcrumb: migas(canonical) },
-    '<h1>Encuentra tu ITV</h1><p class="sub">' + total + ' estaciones en ' + provincias.length + ' provincias</p>'
+    '<h1>Encuentra tu ITV</h1><p class="sub">' + cuentaEstaciones(total) + ' en ' + esc(new Intl.ListFormat('es').format(territorios)) + '</p>'
     + buscadorItv(nonce) + '<p class="hint">Busca tu municipio. Si no tenemos una estación allí, te mostramos las más cercanas que podemos localizar. No todas las estaciones publican ubicación, teléfono u horario: el directorio por provincias incluye también las que no podemos situar en el mapa.</p>'
     + '<p class="acciones"><a class="btn" href="/itv/precios">Comparar precios de la ITV</a><a class="btn" href="#itv-recordatorio">Recordar mi próxima ITV</a></p>' + avisoDirectorio(updatedAt, Date.now(), fuentesEstado)
     + '<h2>Buscar por provincia</h2><nav class="lista" aria-label="Provincias"><ul>'
@@ -179,7 +199,7 @@ export function buildItvProvinciaPage(nonce: string, d: ItvProvinciaData): strin
   if (d.directorioDisponible === false) return directorioIndisponible(nonce, d.canonical, d.provinciaName)
   return envoltorio({ title: 'ITV en ' + d.provinciaName + ': estaciones y precios | España Útil', desc: 'Busca tu estación de ITV en ' + d.provinciaName + '. Municipios, precios y fuentes oficiales.', canonical: d.canonical, nonce, breadcrumb: migas(d.canonical, { name: d.provinciaName, slug: d.provinciaSlug }) },
     '<p class="volver"><a href="/itv/">← Todas las provincias</a></p><h1>ITV en ' + esc(d.provinciaName) + '</h1>'
-    + '<p class="sub">' + d.estaciones.length + ' estaciones en ' + d.municipios.length + ' municipios</p>'
+    + '<p class="sub">' + cuentaEstaciones(d.estaciones.length) + ' en ' + d.municipios.length + (d.municipios.length === 1 ? ' municipio' : ' municipios') + '</p>'
     + buscadorItv(nonce) + '<h2>Elige un municipio</h2><nav class="lista" aria-label="Municipios con ITV"><ul>'
     + d.municipios.map(m => '<li><a href="/itv/' + esc(d.provinciaSlug) + '/' + esc(m.slug) + '">' + esc(m.name) + ' <b>' + m.count + '</b></a></li>').join('')
     + '</ul></nav>' + bloquePrecioProvincia(d.tarifa, d.provinciaName, d.tarifasEstado) + avisoDirectorio(d.updatedAt, Date.now(), d.fuentesEstado))
@@ -210,7 +230,7 @@ export function buildItvMunicipioPage(nonce: string, d: ItvMunicipioData): strin
     breadcrumb: migas(d.canonical, { name: d.provinciaName, slug: d.provinciaSlug }, d.municipioName) },
     '<p class="volver"><a href="/itv/' + esc(d.provinciaSlug) + '">← ITV en ' + esc(d.provinciaName) + '</a></p>'
     + '<h1>' + esc(titulo) + '</h1><p class="sub">' + esc(d.provinciaName)
-    + (n ? ' · ' + n + (n === 1 ? ' estación' : ' estaciones') : '') + '</p>'
+    + (n ? ' · ' + cuentaEstaciones(n) : '') + '</p>'
     + (n ? '<div class="cards">' + d.estaciones.map(e => tarjetaItv(e, d.municipioName, undefined, d.consultaItvasa)).join('') + '</div>'
       : '<p>No tenemos una estación registrada en este municipio.</p>')
     + (d.cercanas?.length ? '<h2>Estaciones cercanas</h2><p class="hint">Distancias en línea recta desde el centro de ' + esc(d.origenCercanas?.nombre || d.municipioName)

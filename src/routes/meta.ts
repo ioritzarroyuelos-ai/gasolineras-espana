@@ -157,12 +157,15 @@ app.get('/sitemap.xml', async c => {
       : ''
     const itvLm = itvDate ? `<lastmod>${itvDate}</lastmod>` : ''
     if (todasItv.length) {
+      const baseMunicipios = await loadSnapshot<{ municipios: MunicipioLista[] }>(c.req.url, 'tiempo/municipios.json', c.env.ASSETS)
+      const catalogo = catalogoTiempo(baseMunicipios?.municipios || [])
       entries.push(`  <url><loc>${base}/itv/</loc>${itvLm}<changefreq>monthly</changefreq><priority>0.8</priority></url>`)
       // Prioridad alta: es la pagina del vertical con opcion real de posicionar.
       entries.push(`  <url><loc>${base}/itv/precios</loc>${itvLm}<changefreq>monthly</changefreq><priority>0.9</priority></url>`)
       for (const p of provinciasConItv(todasItv)) {
         entries.push(`  <url><loc>${base}/itv/${p.slug}</loc>${itvLm}<changefreq>monthly</changefreq><priority>0.7</priority></url>`)
-        for (const m of municipiosConItv(estacionesDeProvincia(todasItv, p.id))) {
+        const provincia = catalogo.filter(m => m.provinciaId === p.id)
+        for (const m of municipiosConItv(estacionesDeProvincia(todasItv, p.id), provincia)) {
           entries.push(`  <url><loc>${base}/itv/${p.slug}/${m.slug}</loc>${itvLm}<changefreq>monthly</changefreq><priority>0.6</priority></url>`)
         }
       }

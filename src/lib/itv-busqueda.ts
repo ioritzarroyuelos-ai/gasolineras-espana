@@ -1,8 +1,7 @@
 import type { MunicipioLista } from '../../scripts/lib/tiempo.mjs'
-import type { EstacionITV } from './itv'
-import { slugifyMunicipio } from './municipios'
+import { agrupaItv, estacionesDeMunicipio, estacionesDeProvincia, type EstacionITV } from './itv'
 import { haversineKm } from './pure'
-import { buscaTiempo, rutaMunicipioTiempo, type IndiceBusquedaTiempo } from './tiempo-municipios'
+import { buscaTiempo, type IndiceBusquedaTiempo } from './tiempo-municipios'
 
 // Se comparte el catálogo oficial y el índice de alias generado para El Tiempo.
 // Sólo cambia el destino de la búsqueda. No se descarga otro listado de pueblos.
@@ -37,23 +36,12 @@ export function estacionesCercanas(estaciones: EstacionITV[], origen: OrigenCerc
     .sort((a, b) => a.distanciaKm - b.distanciaKm || a.estacion.id.localeCompare(b.estacion.id)).slice(0, limite)
 }
 
-// El municipio principal conserva la ubicación elegida al conciliar las
-// fuentes. Un alias histórico de otro municipio no debe borrar esa ficha ni
-// duplicarla allí. Los alias sólo resuelven nombres de barrios o núcleos que
-// el catálogo no reconoce y tienen que señalar un único municipio.
 export function estacionesEnMunicipio(estaciones: EstacionITV[], municipio: MunicipioLista, catalogoProvincia: MunicipioLista[]): EstacionITV[] {
-  return estaciones.filter(e => {
-    if (e.prov !== municipio.provinciaId) return false
-    const resuelve = (nombres: string[]) => new Set(nombres.flatMap(n => [n, ...n.split('/')])
-      .map(n => rutaMunicipioTiempo(catalogoProvincia, slugifyMunicipio(n))?.municipio.ine).filter(Boolean))
-    const principales = resuelve([e.mun])
-    if (principales.size) return principales.size === 1 && principales.has(municipio.ine)
-    const candidatos = resuelve(e.aliasMunicipios || [])
-    return candidatos.size === 1 && candidatos.has(municipio.ine)
-  })
+  return estacionesDeMunicipio(estacionesDeProvincia(estaciones, municipio.provinciaId), municipio.slug, catalogoProvincia)
 }
 
-export function rutaAnteriorItv(estaciones: EstacionITV[], slug: string): string | undefined {
-  const destinos = new Set(estaciones.filter(e => e.aliasMunicipios?.some(n => slugifyMunicipio(n) === slug)).map(e => slugifyMunicipio(e.mun)))
-  if (destinos.size === 1) return [...destinos][0]
+export function rutaAnteriorItv(origen: EstacionITV[] | ReturnType<typeof agrupaItv>, slug: string): string | undefined {
+  const grupos = Array.isArray(origen) ? agrupaItv(origen) : origen
+  const destinos = grupos.anteriores.get(slug)
+  if (destinos?.size === 1 && !destinos.has(slug)) return [...destinos][0]
 }

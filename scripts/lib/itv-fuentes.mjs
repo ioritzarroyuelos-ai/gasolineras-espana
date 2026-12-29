@@ -1,6 +1,7 @@
 import { parse } from 'node-html-parser'
 import { readSheet } from 'read-excel-file/node'
 import { PROVINCIAS_INE } from './provincias-ine.mjs'
+import { corrigeFichaItv, horarioItv } from './itv-correcciones.mjs'
 
 export const FUENTES_ITV = [
   { id: 'dgt', nombre: 'DGT', url: 'https://www.dgt.es/conoce-la-dgt/con-quien-trabajamos/itv/',
@@ -112,7 +113,7 @@ export function estacionesGva(csv, meta) {
     const cp = postal(f.cp), cod = codigo(f.num_estacion), prov = cp.slice(0, 2)
     if (!['03','12','46'].includes(prov) || !cod || !limpia(f.municipio) || !limpia(f.direccion)) continue
     estaciones.push(estacion({ codigo: cod, prov, cp, mun: limpia(f.municipio), dir: limpia(f.direccion),
-      op: 'SITVAL', horario: limpia(f.horarios),
+      op: 'SITVAL', horario: horarioItv(cod, limpia(f.horarios)),
     }, meta))
   }
   return { estaciones, excluidas: [] }
@@ -236,7 +237,7 @@ function contactoConfirmado(e, ahora) {
   // Para 3013 se prioriza el número actual del operador (acabado en 199) sobre
   // el 196 de la copia anterior, aunque esa copia vuelva a consultarse hoy.
   const telefono = e.tel.replace(/\D/g,'')
-  const superado = (e.codigo === '3006' && telefono === '868459510') || (e.codigo === '3013' && telefono === '968677196')
+  const superado = (e.codigo === '3006' && telefono === '868459510') || (e.codigo === '3013' && ['968677195','968677196'].includes(telefono))
   const posterior = Date.parse(e.contactoVerificadoEn || '') >= Date.parse(fecha) && limpia(e.tel) && !superado
   return { ...e, ...(dato.cp ? {cp:dato.cp} : {}), ...(posterior ? {} : {
     tel:dato.tel, lat:null, lng:null, contactoVerificadoEn:fecha,
@@ -291,7 +292,8 @@ export function combinaFuentesItv(fuentes, incidencias = []) {
     if (bloqueadas.has(identidad(e))) continue
     // La fuente autonómica mantiene los horarios y las altas posteriores al registro nacional.
     const anterior = base.get(identidad(e))
-    base.set(identidad(e), { ...e, aliasMunicipios: [...new Set([e.mun, ...(anterior ? [anterior.mun] : [])])] })
+    base.set(identidad(e), { ...e, horario:horarioItv(e.codigo,e.horario),
+      aliasMunicipios: [...new Set([e.mun, ...(anterior ? [anterior.mun] : [])])] })
     excluidas.delete(identidad(e))
   }
   const repetidos = new Map()
@@ -355,7 +357,7 @@ export function combinaFuentesItv(fuentes, incidencias = []) {
       return false
     }
     return !MOVILES_DOCUMENTADAS.has(identidad(e))
-  }).map(municipioConfirmado)
+  }).map(e => corrigeFichaItv(municipioConfirmado(e),undefined,{contacto:false}))
   if (new Set(resultado.map(e => e.id)).size !== resultado.length) throw Error('Identificadores repetidos tras combinar fuentes')
   return resultado.sort((a,b) => a.prov.localeCompare(b.prov) || a.mun.localeCompare(b.mun,'es') || a.codigo.localeCompare(b.codigo))
 }
@@ -364,8 +366,11 @@ export function combinaFuentesItv(fuentes, incidencias = []) {
 // siendo la misma sede. Un contacto nuevo, incluso incompleto, tiene prioridad:
 // nunca se mezclan coordenadas antiguas con una fecha de contacto reciente.
 export function conservaDatosPreviosItv(estaciones, anteriores = [], ahora = Date.now()) {
-  estaciones = estaciones.map(e=>contactoConfirmado(e,ahora))
-  anteriores = anteriores.map(e=>contactoConfirmado(e,ahora))
+  // Los teléfonos contrastados se aplican al final: rellenarlos antes ocultaría que
+  // la descarga vino vacía y se perdería el último contacto bueno de la sede.
+  const corregida = e => corrigeFichaItv(contactoConfirmado(e,ahora),ahora,{contacto:false})
+  estaciones = estaciones.map(corregida)
+  anteriores = anteriores.map(corregida)
   const porCodigo = new Map()
   for (const anterior of anteriores) {
     const id = identidad(anterior)
@@ -374,7 +379,7 @@ export function conservaDatosPreviosItv(estaciones, anteriores = [], ahora = Dat
   }
   return estaciones.map(e => {
     if (!/^\d{4}$/.test(e.codigo || '') || !/^\d{5}$/.test(e.cp || '') || !direccionComparable(e.dir)) return e
-    const candidatas = (porCodigo.get(identidad(e)) || []).filter(a => a.cp === e.cp
+    const candidatas = (porCodigo.get(identidad(e)) || []).filter(a => a.cp === e.cp && clave(a.op) === clave(e.op)
       && direccionComparable(a.dir) === direccionComparable(e.dir))
     if (candidatas.length !== 1) return e
     const anterior = candidatas[0]
@@ -389,8 +394,9 @@ export function conservaDatosPreviosItv(estaciones, anteriores = [], ahora = Dat
     return { ...e, aliasMunicipios, ...(vacio && valido ? {
       tel:limpia(anterior.tel), ...coord, contactoVerificadoEn:anterior.contactoVerificadoEn,
       contactoFuente:anterior.contactoFuente, contactoFuenteUrl:anterior.contactoFuenteUrl,
+      ubicacionVerificadoEn:anterior.ubicacionVerificadoEn, ubicacionFuente:anterior.ubicacionFuente, ubicacionFuenteUrl:anterior.ubicacionFuenteUrl,
     } : {}) }
-  })
+  }).map(e => corrigeFichaItv(e,ahora))
 }
 
 export function migraCopiaDgt(snapshot) {

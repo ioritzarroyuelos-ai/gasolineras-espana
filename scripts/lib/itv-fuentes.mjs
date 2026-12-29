@@ -357,7 +357,7 @@ export function combinaFuentesItv(fuentes, incidencias = []) {
       return false
     }
     return !MOVILES_DOCUMENTADAS.has(identidad(e))
-  }).map(e => corrigeFichaItv(municipioConfirmado(e)))
+  }).map(e => corrigeFichaItv(municipioConfirmado(e),undefined,{contacto:false}))
   if (new Set(resultado.map(e => e.id)).size !== resultado.length) throw Error('Identificadores repetidos tras combinar fuentes')
   return resultado.sort((a,b) => a.prov.localeCompare(b.prov) || a.mun.localeCompare(b.mun,'es') || a.codigo.localeCompare(b.codigo))
 }
@@ -366,7 +366,9 @@ export function combinaFuentesItv(fuentes, incidencias = []) {
 // siendo la misma sede. Un contacto nuevo, incluso incompleto, tiene prioridad:
 // nunca se mezclan coordenadas antiguas con una fecha de contacto reciente.
 export function conservaDatosPreviosItv(estaciones, anteriores = [], ahora = Date.now()) {
-  const corregida = e => corrigeFichaItv(contactoConfirmado(e,ahora),ahora)
+  // Los teléfonos contrastados se aplican al final: rellenarlos antes ocultaría que
+  // la descarga vino vacía y se perdería el último contacto bueno de la sede.
+  const corregida = e => corrigeFichaItv(contactoConfirmado(e,ahora),ahora,{contacto:false})
   estaciones = estaciones.map(corregida)
   anteriores = anteriores.map(corregida)
   const porCodigo = new Map()
@@ -392,9 +394,9 @@ export function conservaDatosPreviosItv(estaciones, anteriores = [], ahora = Dat
     return { ...e, aliasMunicipios, ...(vacio && valido ? {
       tel:limpia(anterior.tel), ...coord, contactoVerificadoEn:anterior.contactoVerificadoEn,
       contactoFuente:anterior.contactoFuente, contactoFuenteUrl:anterior.contactoFuenteUrl,
-      ubicacionVerificadoEn:anterior.ubicacionVerificadoEn, ubicacionFuenteUrl:anterior.ubicacionFuenteUrl,
+      ubicacionVerificadoEn:anterior.ubicacionVerificadoEn, ubicacionFuente:anterior.ubicacionFuente, ubicacionFuenteUrl:anterior.ubicacionFuenteUrl,
     } : {}) }
-  })
+  }).map(e => corrigeFichaItv(e,ahora))
 }
 
 export function migraCopiaDgt(snapshot) {

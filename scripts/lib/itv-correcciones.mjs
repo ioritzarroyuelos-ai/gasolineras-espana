@@ -232,7 +232,9 @@ const SEDES = {
 
 const clave = texto => String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'')
 
-export function corrigeFichaItv(e, ahora = Date.now()) {
+// Con { contacto: false } sólo corrige la sede (municipio, domicilio y operador): el
+// robot recupera antes el último contacto válido y después corrige el teléfono.
+export function corrigeFichaItv(e, ahora = Date.now(), { contacto = true } = {}) {
   const sede = SEDES[e.prov+'/'+e.codigo]
   if (!sede || ahora < Date.parse(FECHA)) return e
   const { dato, url } = sede
@@ -266,6 +268,7 @@ export function corrigeFichaItv(e, ahora = Date.now()) {
     ficha.operadorFuenteUrl = url
   }
 
+  if (!contacto) return ficha
   // Sólo rellenar huecos y sustituir los números concretos que se contrastaron.
   // Una nueva lectura del mismo teléfono erróneo de la DGT no lo rehabilita.
   const superado = sede.anterior && clave(e.tel) === clave(sede.anterior)
@@ -273,8 +276,13 @@ export function corrigeFichaItv(e, ahora = Date.now()) {
     && Date.parse(e.contactoVerificadoEn || '') > Date.parse(FECHA)
   if (dato.tel && (!clave(e.tel) || (superado && !posterior))) {
     if (ficha.lat != null && ficha.lng != null) {
-      ficha.ubicacionVerificadoEn = e.ubicacionVerificadoEn ?? e.contactoVerificadoEn ?? ''
-      ficha.ubicacionFuenteUrl = e.ubicacionFuenteUrl ?? e.contactoFuenteUrl
+      // El teléfono cambia de fuente; el punto conserva la suya.
+      if (e.ubicacionVerificadoEn === undefined) {
+        const propia = e.contactoFuente === undefined && e.fuente === 'dgt'
+        ficha.ubicacionVerificadoEn = (propia ? e.verificadoEn : e.contactoVerificadoEn) ?? ''
+        ficha.ubicacionFuente = propia ? e.fuente : e.contactoFuente
+        ficha.ubicacionFuenteUrl = propia ? e.fuenteUrl : e.contactoFuenteUrl
+      }
     }
     ficha.tel = dato.tel
     ficha.contactoVerificadoEn = FECHA

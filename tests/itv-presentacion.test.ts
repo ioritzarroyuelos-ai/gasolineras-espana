@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { parse } from 'node-html-parser'
 import directorio from '../public/data/itv.json?raw'
+import muestra from './fixtures/itv-sedes-diciembre.json?raw'
 import { parseItv, provinciasConItv, estacionesDeProvincia, municipiosConItv,
-  telefonosItv, mapsHref, enlaceOficialItv, type EstacionITV } from '../src/lib/itv'
+  telefonosItv, mapsHref, enlaceOficialItv, type EstacionITV, type ItvFile } from '../src/lib/itv'
 import { buildItvIndexPage, buildItvProvinciaPage, tarjetaItv, avisoDirectorio,
   buildItvMunicipioPage, buildItvPreciosPage, bloquePrecioProvincia, itvHeaders } from '../src/html/itv'
 import { TARIFAS, desglosa } from '../src/lib/itv-tarifas'
@@ -26,8 +27,10 @@ afterEach(() => vi.useRealTimers())
 
 describe('fichas ITV con datos fiables', () => {
   const todas = parseItv(JSON.parse(directorio))
+  // Copia fija: estos errores ya se corrigieron y las fuentes pueden cambiar.
+  const fijas = parseItv({estaciones:JSON.parse(muestra).directorio} as ItvFile)
   const ficha = (codigo: string) => {
-    const e = todas.find(e => e.codigo === codigo)!
+    const e = fijas.find(e => e.codigo === codigo)!
     return parse(tarjetaItv(e,e.mun))
   }
 

@@ -9,7 +9,9 @@ import industria from '../public/data/itv-fuentes/industria.json?raw'
 import trafico from '../public/data/itv-fuentes/dgt.json?raw'
 import generalitat from '../public/data/itv-fuentes/gva.json?raw'
 import directorio from '../public/data/itv.json?raw'
-import { telefonosItv } from '../src/lib/itv'
+import muestra from './fixtures/itv-sedes-diciembre.json?raw'
+import { telefonosItv, type ItvFile } from '../src/lib/itv'
+import { normalizaItvServicios } from '../src/lib/servicios-itv'
 
 const ahora = Date.parse('2026-11-07T10:00:00Z')
 const consulta = new Date(ahora).toISOString()
@@ -162,9 +164,11 @@ describe('ingesta independiente y procedencia ITV', () => {
 })
 
 describe('sedes contrastadas en diciembre', () => {
-  const fecha = Date.parse('2026-12-29T10:00:00Z')
-  const fuentes = [industria,trafico,generalitat].map(texto => JSON.parse(texto))
-  const estaciones = conservaDatosPreviosItv(combinaFuentesItv(fuentes), JSON.parse(directorio).estaciones, fecha)
+  const fecha = Date.parse('2026-12-29T12:00:00Z')
+  // Copia fija del 29 de diciembre: si una fuente corrige un dato, estas pruebas
+  // del error histórico no tienen que cambiar.
+  const { fuentes, directorio: previas } = JSON.parse(muestra)
+  const estaciones = conservaDatosPreviosItv(combinaFuentesItv(fuentes), previas, fecha)
   const sede = (codigo: string) => estaciones.find(e => e.codigo === codigo)!
   const numeros = (codigo: string) => telefonosItv(sede(codigo).tel).map(t => t.href.slice(4))
 
@@ -224,6 +228,40 @@ describe('sedes contrastadas en diciembre', () => {
     expect(sede('4704')).toMatchObject({mun:'MEDINA DE RIOSECO',cp:'47800',tel:'983720579'})
     expect(sede('3510')).toMatchObject({op:'ITV La Pardilla, S.L.',cp:'35212'})
     expect(sede('2858').ubicacionVerificadoEn).toBe(fuentes[1].estaciones.find((e: EstacionFuente) => e.codigo === '2858').verificadoEn)
+  })
+
+  // La API sólo sitúa puntos con procedencia comprobable.
+  const enMapa = (lista: EstacionFuente[], cuando = fecha) => normalizaItvServicios(
+    {v:2,generatedAt:new Date(cuando).toISOString(),total:lista.length,estaciones:lista} as ItvFile,null,cuando).items
+  const renueva = (partes: any[], anteriores: EstacionFuente[], cuando = fecha) =>
+    conservaDatosPreviosItv(combinaFuentesItv(partes), JSON.parse(JSON.stringify(anteriores)), cuando)
+  const sinDgt = (codigo: string) => fuentes.map((f: any) => f.id === 'dgt' ? {...f,estaciones:f.estaciones.filter((e: EstacionFuente) => e.codigo !== codigo)} : f)
+
+  it('corregir el teléfono no quita la estación del mapa de servicios', () => {
+    for (const lista of [estaciones,renueva(fuentes,estaciones)]) for (const codigo of ['0606','1005','2858','2896','2898']) {
+      const item = enMapa(lista).find(i => i.id.endsWith('-'+codigo))
+      expect(item,codigo).toMatchObject({coordenadas:{fuente:'DGT'}})
+      expect(item!.coordenadas.verificadoEn,codigo).toBe(fuentes[1].estaciones.find((e: EstacionFuente) => e.codigo === codigo).verificadoEn)
+    }
+  })
+
+  it('si la DGT retira una fila se recupera el último contacto bueno, también tras otra renovación', () => {
+    const una = renueva(sinDgt('2858'),estaciones), dos = renueva(sinDgt('2858'),una,fecha+86400000)
+    for (const lista of [una,dos]) {
+      const actual = lista.find(e => e.codigo === '2858')!
+      expect(actual).toMatchObject({tel:'915083361',lat:sede('2858').lat,lng:sede('2858').lng,ubicacionVerificadoEn:sede('2858').ubicacionVerificadoEn})
+      expect(enMapa(lista,fecha+86400000).some(i => i.id === 'itv-28-2858')).toBe(true)
+    }
+    const nuevo = estaciones.map(e => e.codigo === '2858' ? {...e,tel:'910000001',contactoFuente:'dgt',contactoFuenteUrl:FUENTES_ITV[0].url,contactoVerificadoEn:'2026-12-29T09:00:00.000Z'} : e)
+    expect(renueva(sinDgt('2858'),nuevo).find(e => e.codigo === '2858')!.tel).toBe('910000001')
+  })
+
+  it('con los datos vigentes, el mapa sitúa todas las estaciones con coordenadas', () => {
+    const vigente = JSON.parse(directorio), cuando = Date.parse(vigente.generatedAt)
+    const lista = renueva([industria,trafico,generalitat].map(texto => JSON.parse(texto)),vigente.estaciones,cuando)
+    const situadas = new Set(enMapa(lista,cuando).map(i => i.id))
+    expect(new Set(lista.map(e => e.id)).size).toBe(lista.length)
+    expect(lista.filter(e => e.lat !== null && !situadas.has('itv-'+e.prov+'-'+e.codigo)).map(e => e.id)).toEqual([])
   })
 
   it('Vara de Quart conserva los tramos completos y avisa del cierre sin confirmar', () => {

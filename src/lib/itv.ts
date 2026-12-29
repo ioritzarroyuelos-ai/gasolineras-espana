@@ -37,6 +37,7 @@ export interface EstacionITV {
   contactoFuente?: string
   contactoFuenteUrl?: string
   ubicacionVerificadoEn?: string
+  ubicacionFuente?: string
   ubicacionFuenteUrl?: string
   direccionVerificadoEn?: string
   direccionFuenteUrl?: string

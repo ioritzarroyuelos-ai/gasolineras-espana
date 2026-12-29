@@ -65,12 +65,15 @@ export function normalizaItvServicios(file: ItvFile | null, tarifas: EstadoTarif
     if (!id || identities.get(id) !== 1 || !sourceUrl || !verified || typeof e.fuente !== 'string' || new URL(sourceUrl).hostname !== sourceHost[e.fuente] || !text(e.mun) || !text(e.dir) || typeof e.lat !== 'number' || typeof e.lng !== 'number' || !coordenadasServicio(e.lat, e.lng)) continue
     // Sólo se admiten coordenadas de DGT o de una ficha de estación del operador.
     // Industria/GVA sin esta procedencia no se sustituyen por centros de municipio.
-    const hasContact = e.contactoFuente !== undefined || e.contactoFuenteUrl !== undefined || e.contactoVerificadoEn !== undefined
-    const proofUrl = hasContact ? safeUrl(e.contactoFuenteUrl, sourceHosts) : e.fuente === 'dgt' ? sourceUrl : undefined
-    const proofDate = hasContact ? date(e.contactoVerificadoEn, now) : e.fuente === 'dgt' ? verified : undefined
+    // Si el teléfono se corrigió con otra fuente, el punto trae su propia procedencia.
+    const own = e.ubicacionFuente !== undefined || e.ubicacionFuenteUrl !== undefined || e.ubicacionVerificadoEn !== undefined
+    const source = own ? e.ubicacionFuente : e.contactoFuente
+    const hasContact = own || e.contactoFuente !== undefined || e.contactoFuenteUrl !== undefined || e.contactoVerificadoEn !== undefined
+    const proofUrl = hasContact ? safeUrl(own ? e.ubicacionFuenteUrl : e.contactoFuenteUrl, sourceHosts) : e.fuente === 'dgt' ? sourceUrl : undefined
+    const proofDate = hasContact ? date(own ? e.ubicacionVerificadoEn : e.contactoVerificadoEn, now) : e.fuente === 'dgt' ? verified : undefined
     const host = proofUrl ? new URL(proofUrl).hostname : ''
-    const proofSource = host === 'www.dgt.es' && (e.contactoFuente === 'dgt' || e.fuente === 'dgt') ? 'DGT' :
-      host === 'www.serviciositv.es' && (e.contactoFuente === 'SGS ITV' || e.fuente === 'operador-sgs') ? 'SGS ITV' : ''
+    const proofSource = host === 'www.dgt.es' && (source === 'dgt' || e.fuente === 'dgt') ? 'DGT' :
+      host === 'www.serviciositv.es' && (source === 'SGS ITV' || e.fuente === 'operador-sgs') ? 'SGS ITV' : ''
     if (!proofSource || !proofUrl || !proofDate) continue
     const province = provinces.get(e.prov)!, municipality = slugifyMunicipio(e.mun)
     if (!municipality) continue

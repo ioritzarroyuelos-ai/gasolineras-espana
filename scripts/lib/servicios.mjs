@@ -64,7 +64,7 @@ function enlaceConDatosPrivados(value) {
   // Un enlace anidado más profundamente no se puede verificar con este límite.
   return true
 }
-export function webServicio(raw) {
+function webIndividual(raw) {
   const value=completeText(raw,500)
   if(!value||enlaceConDatosPrivados(value))return undefined
   try {
@@ -72,6 +72,19 @@ export function webServicio(raw) {
     if(!['https:','http:'].includes(u.protocol)||u.username||u.password||!u.hostname.includes('.')||/^\d+(?:\.\d+){3}$/.test(u.hostname)||/(?:^|\.)(?:localhost|local|internal|test|invalid)$/i.test(u.hostname)||u.hostname.includes(':')||u.href.length>500)return undefined
     return u.href
   }catch{return undefined}
+}
+function direccionesWeb(raw) {
+  if(typeof raw!=='string')return []
+  // Solo separar direcciones completas antes de la consulta o el fragmento.
+  // En las copias anteriores los espacios pueden figurar como %20.
+  const inicio=raw.search(/[?#]/)
+  const lista=(inicio<0?raw:raw.slice(0,inicio)).split(/(?:\s|%20)*[;,](?:\s|%20)*(?=https?:\/\/)/i)
+  if(inicio>=0)lista[lista.length-1]+=raw.slice(inicio)
+  return lista
+}
+export function webServicio(raw) {
+  const validas=direccionesWeb(raw).map(webIndividual).filter(Boolean)
+  return validas.find(url=>url.startsWith('https://'))||validas[0]
 }
 export function normalizaServicio(raw) {
   if(!raw||!['node','way','relation'].includes(raw.type)||!/^\d{1,16}$/.test(String(raw.id))||Number(raw.id)<=0||!coordenadasServicio(raw.lat,raw.lon))return null
@@ -115,16 +128,25 @@ export function validaServicio(p,now=Date.now()) {
   }
   if(p.cp!==undefined&&!/^\d{5}$/.test(p.cp))fail('código postal inválido')
   if(p.telefono!==undefined&&!/^[+\d ()/;.,-]{5,80}$/.test(p.telefono))fail('teléfono inválido')
-  if(p.web!==undefined&&webServicio(p.web)!==p.web)fail('web inválida')
   if(p.fechaEdicion!==undefined&&(!iso(p.fechaEdicion)||Date.parse(p.fechaEdicion)>now+300000))fail('fecha de edición inválida')
+  if(p.web!==undefined){
+    const web=webServicio(p.web)
+    if(!web||web!==p.web&&(direccionesWeb(p.web).length<2||enlaceConDatosPrivados(p.web)))fail('web inválida')
+    if(web!==p.web)return {...p,web}
+  }
   return p
 }
 export function validaServiciosTile(tile,now=Date.now()) {
   if(!tile||tile.schema!==1||!SERVICIOS_TILE_RE.test(tile.id)||!Array.isArray(tile.pois)||tile.pois.length>10000)fail('zona inválida')
   servicioTileBbox(tile.id)
   const ids=new Set()
-  for(const p of tile.pois){validaServicio(p,now);if(!servicioContienePunto(tile.id,p.lat,p.lon)||ids.has(p.id))fail('punto duplicado o fuera de su zona');ids.add(p.id)}
-  return tile
+  const pois=tile.pois.map(p=>{
+    const ficha=validaServicio(p,now)
+    if(!servicioContienePunto(tile.id,p.lat,p.lon)||ids.has(p.id))fail('punto duplicado o fuera de su zona')
+    ids.add(p.id)
+    return ficha
+  })
+  return {...tile,pois}
 }
 export function validaServiciosIndex(index,now=Date.now()) {
   if(!index||index.schema!==1||index.tileSize!==SERVICIOS_TILE_SIZE||index.licencia!=='ODbL-1.0'||index.atribucion!=='© OpenStreetMap contributors')fail('índice inválido')

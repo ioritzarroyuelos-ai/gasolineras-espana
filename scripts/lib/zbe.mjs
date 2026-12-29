@@ -15,7 +15,7 @@
 // aproximado: no delimita la zona. Las condiciones de distintivo vienen en
 // un conjunto negado cuya interpretación varía por fase municipal: nunca se
 // automatiza «puedes/no puedes entrar»; quién puede entrar lo fija la
-// ordenanza municipal enlazada en cada ficha.
+// ordenanza municipal. El enlace solo aparece si lo publica la fuente.
 
 export const ZBE_CATEGORIA = 'zonas-bajas-emisiones'
 
@@ -48,7 +48,7 @@ export const ZBE_FICHEROS = [
   ['VitoriaGasteiz.xml', 'Vitoria-Gasteiz'],
 ].map(([fichero, municipio]) => ({ fichero, municipio }))
 
-const texto = (value, max) => {
+const texto = (value, max = Infinity) => {
   const limpio = String(value ?? '')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
@@ -63,15 +63,16 @@ const enEspana = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon) &&
 // Primer valor de texto de una etiqueta local, sea cual sea el prefijo.
 function campo(bloque, tag) {
   const m = bloque.match(new RegExp('<(?:[\\w.-]+:)?' + tag + '(?:\\s[^>]*)?>([^<]*)</(?:[\\w.-]+:)?' + tag + '>'))
-  return m ? texto(m[1], 500) : ''
+  return m ? texto(m[1]) : ''
 }
 // Nombre/descripción publicados: <name><values><value lang="ES">…</value>
 function valorMultilingue(bloque, tag) {
-  const m = bloque.match(new RegExp('<(?:[\\w.-]+:)?' + tag + '>\\s*<(?:[\\w.-]+:)?values>\\s*<(?:[\\w.-]+:)?value[^>]*>([^<]+)'))
-  return m ? texto(m[1], 400) : ''
+  const m = bloque.match(new RegExp('<(?:[\\w.-]+:)?' + tag + '>\\s*<(?:[\\w.-]+:)?values>\\s*<(?:[\\w.-]+:)?value[^>]*>([^<]+)</(?:[\\w.-]+:)?value>'))
+  return m ? texto(m[1]) : ''
 }
 
 function zona(bloque, fichero, indice, fechaPublicacion) {
+  const idOficial = texto(bloque.match(/controlledZone\s+id=(["'])(.*?)\1/)?.[2])
   const nombre = valorMultilingue(bloque, 'name')
   if (!nombre) return null
   // Perímetro publicado: pares lat/lon de los polígonos OpenLR. Alguna zona
@@ -93,8 +94,8 @@ function zona(bloque, fichero, indice, fechaPublicacion) {
   const descripcionCruda = valorMultilingue(bloque, 'controlledZoneDescription')
   // Descripciones genéricas («Restricciones de acceso», «Condiciones X») no
   // aportan; las que explican la restricción se conservan atribuidas.
-  const descripcion = descripcionCruda.length >= 40 && !/^condiciones\b/i.test(descripcionCruda)
-    ? texto(descripcionCruda, 300) : ''
+  const descripcion = /^(?:restricciones de acceso|condiciones(?: \S+)?)\.?$/i.test(descripcionCruda)
+    ? '' : descripcionCruda
   const urlCruda = campo(bloque, 'urlForFurtherInformation')
   let urlInfo = ''
   try {
@@ -109,8 +110,9 @@ function zona(bloque, fichero, indice, fechaPublicacion) {
   }
   return {
     id: 'zbe-' + slug(fichero.replace(/\.xml$/i, '')) + '-' + indice,
+    idOficial,
     nombre,
-    estado: estadoCrudo === 'inactive' ? 'inactiva' : 'activa',
+    estado: estadoCrudo === 'active' ? 'activa' : estadoCrudo === 'inactive' ? 'inactiva' : 'desconocida',
     ...(descripcion ? { descripcion } : {}),
     ...(urlInfo ? { urlInfo } : {}),
     ...(distintivos.length ? { distintivosCitados: distintivos } : {}),
@@ -161,19 +163,25 @@ export function combinaZbe(partes, faltantes = []) {
     if (parte.resultado.fechaPublicacion > fechaDatos) fechaDatos = parte.resultado.fechaPublicacion
     for (const item of parte.resultado.zonas) items.push({ ...item, municipioFicha: parte.municipio })
   }
-  // La fuente duplica alguna zona en el fichero de otro municipio (Terrassa
-  // dentro de Lleida.xml): se conserva la del fichero de su propio municipio.
-  const porNombre = new Map()
+  // El nombre puede repetirse. Solo sustituimos una copia ajena cuando
+  // consta la misma zona en su municipio, como ZBE Terrassa en Lleida.xml.
+  const terrassa = items.find(z => z.municipioFicha === 'Terrassa' && fold(z.nombre) === 'zbe terrassa')
+  const porZona = new Map()
   let duplicadasOmitidas = 0
   for (const item of items) {
-    const clave = fold(item.nombre)
-    const previo = porNombre.get(clave)
-    if (!previo) { porNombre.set(clave, item); continue }
+    if (terrassa && item.municipioFicha === 'Lleida' && fold(item.nombre) === fold(terrassa.nombre)) {
+      duplicadasOmitidas++
+      continue
+    }
+    // Los identificadores locales pueden repetirse en otros municipios.
+    const clave = item.idOficial ? JSON.stringify([item.idOficial, fold(item.nombre), item.lat, item.lon]) : item.id
+    const previo = porZona.get(clave)
+    if (!previo) { porZona.set(clave, item); continue }
     duplicadasOmitidas++
     const propio = z => fold(z.nombre).includes(fold(z.municipioFicha).replace(/^rondas de /, ''))
-    if (propio(item) && !propio(previo)) porNombre.set(clave, item)
+    if (propio(item) && !propio(previo)) porZona.set(clave, item)
   }
-  const zonas = [...porNombre.values()]
+  const zonas = [...porZona.values()]
     .map(({ municipioFicha, ...item }) => item)
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   const comprobados = partes.filter(p => p?.resultado).length
@@ -193,6 +201,12 @@ export function combinaZbe(partes, faltantes = []) {
   }
 }
 
+export function avisoSinCoordenadas(total) {
+  return total === 1
+    ? 'Hay 1 zona publicada sin coordenadas geográficas utilizables que no se sitúa en el mapa.'
+    : 'Hay ' + total + ' zonas publicadas sin coordenadas geográficas utilizables que no se sitúan en el mapa.'
+}
+
 /** Valida el inventario de /api/zbe en el cliente y lo convierte en fichas
  * del mapa único, o null si no tiene la forma esperada. */
 export function validaInventarioZbe(data) {
@@ -204,9 +218,8 @@ export function validaInventarioZbe(data) {
     const { id, nombre, estado, lat, lon } = item
     if (typeof id !== 'string' || !/^zbe-[a-z0-9-]{1,60}$/.test(id)) return null
     if (typeof nombre !== 'string' || !nombre || nombre.length > 160) return null
-    if (!['activa', 'inactiva'].includes(estado)) return null
     if (typeof lat !== 'number' || typeof lon !== 'number' || !enEspana(lat, lon)) return null
-    items.push({ ...item, proveedor: 'zbe-dgt', categorias: [ZBE_CATEGORIA], guardable: false })
+    items.push({ ...item, estado: ['activa', 'inactiva'].includes(estado) ? estado : 'desconocida', proveedor: 'zbe-dgt', categorias: [ZBE_CATEGORIA], guardable: false })
   }
   if (!items.length) return null
   return {
@@ -217,6 +230,7 @@ export function validaInventarioZbe(data) {
     municipiosComprobados: Number.isInteger(data.municipiosComprobados) ? data.municipiosComprobados : null,
     municipiosPublicados: Number.isInteger(data.municipiosPublicados) ? data.municipiosPublicados : null,
     faltantes: Array.isArray(data.faltantes) ? data.faltantes.filter(f => typeof f === 'string') : [],
+    sinCoordenadas: Number.isSafeInteger(data.sinCoordenadas) && data.sinCoordenadas > 0 ? data.sinCoordenadas : 0,
     fechaDatos: data.fechaDatos,
     estado: data.estado,
   }

@@ -1,5 +1,5 @@
 import { abiertoServicio, distanciaServicio, enlacesServicio, zonasServicios, biciServicioActual, plazoServicio, vigenteServicio, restanteServicio } from '../../scripts/lib/servicios-ui.mjs';
-import { servicioTileId } from '../../scripts/lib/servicios.mjs';
+import { servicioTileId, webServicio } from '../../scripts/lib/servicios.mjs';
 import { ahoraParteMetro, metroParteActual, metroLlegadasActuales, validaParteMetro } from '../../scripts/lib/metro-ui.mjs';
 import { SERVICIOS_PUBLICOS_FUENTES } from '../../scripts/lib/servicios-publicos.mjs';
 import { APARCAMIENTOS_MAPA, fuenteAparcamiento } from '../../scripts/lib/aparcamientos-ui.mjs';
@@ -9,7 +9,7 @@ import { CARGADORES_CATEGORIA, cargadoresDesdeSnapshot } from '../../scripts/lib
 import { AIRE_CATEGORIA, AIRE_CONTAMINANTES, validaParteAire } from '../../scripts/lib/calidad-aire.mjs';
 import { TRAFICO_CATEGORIA, validaParteTrafico } from '../../scripts/lib/trafico-datex.mjs';
 import { RADAR_CATEGORIA, validaInventarioRadares } from '../../scripts/lib/radares.mjs';
-import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
+import { ZBE_CATEGORIA, avisoSinCoordenadas, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
 
 // El motor cartográfico y las gasolineras siguen siendo los del mapa original.
 // Las consultas públicas llevan cuadrículas; nunca la posición GPS del visitante.
@@ -55,7 +55,7 @@ import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
   const TRAFFIC_CATEGORY = { id: TRAFICO_CATEGORIA, nombre: 'Tráfico · incidencias publicadas (DGT, Gobierno Vasco y SCT)', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
   const CAMERA_CATEGORY = { id: 'camaras-cataluna', nombre: 'Cámaras de tráfico · Cataluña', grupo: 'movilidad', grupoNombre: 'Movilidad', disponibilidad: true };
   const METRO_CATEGORY = { id: 'metro-bilbao', nombre: 'Metro Bilbao · próximas llegadas', grupo: 'transporte', grupoNombre: 'Transporte público', disponibilidad: true };
-  const CHARGING_CATEGORY = { id: CARGADORES_CATEGORIA, nombre: 'Cargadores eléctricos · registro oficial', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
+  const CHARGING_CATEGORY = { id: CARGADORES_CATEGORIA, nombre: 'Cargadores eléctricos', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
   const AIRE_CATEGORY = { id: AIRE_CATEGORIA, nombre: 'Calidad del aire · índice oficial ICA', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
   const RADAR_CATEGORY = { id: RADAR_CATEGORIA, nombre: 'Radares fijos y de tramo · DGT (red estatal)', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
   const ZBE_CATEGORY = { id: ZBE_CATEGORIA, nombre: 'Zonas de bajas emisiones · DGT (municipios publicados)', grupo: 'salud', grupoNombre: 'Lo esencial', disponibilidad: true };
@@ -162,8 +162,11 @@ import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
       box.append(link('Moveuskadi · Open Data Euskadi', 'https://opendata.euskadi.eus/catalogo/-/moveuskadi-datos-de-la-red-de-transporte-publico-de-euskadi-operadores-horarios-paradas-calendario-tarifas-etc/'), link('Fuente oficial de llegadas · CTB', 'https://data.ctb.eus/dataset/metro-bilbao-online'), link('Licencia CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'));
     }
     if (selected.has(CARGADORES_CATEGORIA)) {
-      if (chargingSource) box.append(el('p', chargingSource.total.toLocaleString('es-ES') + ' puntos de recarga en el directorio. Copia consultada: ' + date(chargingSource.consultado) + '.'));
-      box.append(el('p', 'Fuente: registro oficial del MITERD publicado por la DGT (CC BY)' + (chargingSource?.conOcm ? ', con complemento de Open Charge Map (CC BY-SA)' : '') + '. Es un directorio de ubicaciones y características publicadas: no indica si un punto está libre, funcionando ni su precio.'));
+      if (chargingSource) {
+        const fuentes = [chargingSource.conDgt && 'registro oficial del MITERD publicado por la DGT (CC BY)', chargingSource.conOcm && 'Open Charge Map (CC BY-SA)'].filter(Boolean);
+        box.append(el('p', chargingSource.total.toLocaleString('es-ES') + (chargingSource.total === 1 ? ' ficha' : ' fichas') + ' en el directorio de recarga. Cada ficha puede reunir varios puntos. Copia consultada: ' + date(chargingSource.consultado) + '.'));
+        box.append(el('p', 'Datos del directorio: ' + fuentes.join(' y ') + '. No indica si un punto está libre, funcionando ni su precio.'));
+      }
       if (chargingError) box.append(el('p', 'No se ha podido comprobar el directorio de cargadores. Inténtalo de nuevo más tarde.', 'sv-warning'));
       box.append(el('p', 'Los filtros de horario, gratuidad y accesibilidad no se aplican a los cargadores: el registro no los confirma.'));
       box.append(link('Consultar REVE, el mapa oficial de recarga', 'https://www.mapareve.es/'));
@@ -188,7 +191,8 @@ import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
     if (selected.has(ZBE_CATEGORIA)) {
       if (zbeSource) box.append(el('p', zbeSource.total.toLocaleString('es-ES') + ' zonas de bajas emisiones situadas de los ' + (zbeSource.municipiosComprobados ?? zbeSource.municipiosPublicados) + ' municipios comprobados de los ' + zbeSource.municipiosPublicados + ' publicados en el Punto de Acceso Nacional. Publicación más reciente de la fuente: ' + date(zbeSource.fechaDatos) + '.'));
       box.append(el('p', 'Fuente: Dirección General de Tráfico (DGT) y ayuntamientos, vía Punto de Acceso Nacional (CC BY 4.0). Cobertura parcial: solo están los municipios que han publicado su zona allí. Que no haya pin en tu municipio no significa que no tenga zona de bajas emisiones ni que puedas entrar sin restricción.'));
-      box.append(el('p', 'El pin marca el centro aproximado del perímetro publicado; no delimita la zona. Quién puede entrar (distintivo, horario, residentes y exenciones) lo fija la ordenanza municipal enlazada en cada ficha: este mapa no decide si tu vehículo puede entrar.'));
+      box.append(el('p', 'La marca señala el centro aproximado de la zona. La ordenanza municipal fija las condiciones de acceso y este mapa no decide si tu vehículo puede entrar. La ficha incluye un enlace municipal cuando la fuente lo facilita.'));
+      if (zbeSource?.sinCoordenadas) box.append(el('p', avisoSinCoordenadas(zbeSource.sinCoordenadas), 'sv-warning'));
       if (zbeSource?.faltantes?.length) box.append(el('p', 'No se pudieron comprobar en esta consulta: ' + zbeSource.faltantes.join(', ') + '. Esto no significa que no tengan zona de bajas emisiones.', 'sv-warning'));
       if (zbeError) box.append(el('p', 'No se han podido comprobar las zonas de bajas emisiones. Esto no significa que no haya zonas restringidas en esta zona.', 'sv-warning'));
       box.append(el('p', 'Los filtros de horario, gratuidad y accesibilidad no se aplican a las zonas de bajas emisiones.'));
@@ -322,6 +326,15 @@ import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
     b.setAttribute('aria-pressed', String(active)); b.setAttribute('aria-label', (active ? 'Guardado. Quitar de favoritos: ' : 'Guardar favorito: ') + poi.nombre);
     return b;
   }
+  function telefonosOsm(value) {
+    const numeros = new Map();
+    for (const parte of String(value || '').split(/[;,/]/)) {
+      const numero = parte.replace(/[\s().-]/g, '').replace(/^0034/, '+34');
+      const valido = numero.match(/^(?:\+34)?([6789]\d{8})$/);
+      if (valido && !numeros.has(valido[1])) numeros.set(valido[1], numero);
+    }
+    return [...numeros.values()];
+  }
   function details(poi, popup = false) {
     if (poi.proveedor === 'guardias-oficiales') return guardiaDetails(poi, popup);
     if (['sct', 'dgt', 'dt-gv'].includes(poi.proveedor)) return trafficDetails(poi, popup);
@@ -337,7 +350,7 @@ import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
     card.append(el('p', (poi.categorias || [poi.categoria]).map(catalogName).join(' · '), 'sv-kind'), el('h3', poi.nombre));
     const distance = distanciaServicio(reference(), poi);
     if (distance !== null) card.append(el('p', (distance < 1 ? Math.round(distance * 1000) + ' m' : distance.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' km') + ' ' + originLabel + ' · en línea recta', 'sv-meta'));
-    if (poi.direccion || poi.municipio) card.append(el('p', [poi.direccion, poi.cp, poi.municipio].filter(Boolean).join(' · ')));
+    if (poi.direccion || poi.cp || poi.municipio) card.append(el('p', [poi.direccion, poi.cp, poi.municipio].filter(Boolean).join(' · ')));
     if (poi.categorias) {
       const { label } = openLabel(poi); card.append(el('p', label, 'sv-badge'));
       if (poi.horario) card.append(el('p', poi.horario, 'sv-meta'));
@@ -368,8 +381,12 @@ import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
     const actions = el('div', null, 'sv-actions');
     const directions = enlacesServicio(poi);
     if (directions) actions.append(link('Google Maps', directions.google), link('Apple Maps', directions.apple), link('Waze', directions.waze));
-    if (/^\+?[\d\s()-]{6,30}$/.test(poi.telefono || '')) actions.append(link('Llamar', 'tel:' + poi.telefono.replace(/[^\d+]/g, '')));
-    const web = safeWeb(poi.web); if (web) actions.append(link('Web del servicio', web));
+    const osm = poi.id.startsWith('osm-');
+    if (osm) {
+      const numeros = telefonosOsm(poi.telefono);
+      for (const numero of numeros) actions.append(link(numeros.length > 1 ? 'Llamar al ' + numero : 'Llamar', 'tel:' + numero));
+    } else if (/^\+?[\d\s()-]{6,30}$/.test(poi.telefono || '')) actions.append(link('Llamar', 'tel:' + poi.telefono.replace(/[^\d+]/g, '')));
+    const web = osm ? webServicio(poi.web) : safeWeb(poi.web); if (web) actions.append(link('Web del servicio', web));
     if (poi.proveedor === 'itv-oficial') {
       if (/^\/itv\//.test(poi.directorioUrl)) actions.append(link('Ficha completa de ITV', poi.directorioUrl));
       if (safeWeb(poi.cita?.url)) actions.append(link(poi.cita.desactualizada ? 'Consultar cita · enlace pendiente de revisar' : 'Pedir cita en la web oficial', poi.cita.url));
@@ -526,6 +543,12 @@ import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
     load(true);
   }
   async function focusPoi(poi) {
+    if (poi.proveedor === 'cargadores-oficiales') {
+      focusedId = '';
+      if (window.isMobile?.()) window.closeMobileSidebar?.();
+      window.focusCharger?.(poi.id);
+      return;
+    }
     if (!poi.categorias && PUBLIC_IDS.has(poi.categoria)) return focusPublicFavorite(poi);
     if (!poi.categorias) {
       town = ''; $('sv-local-official').replaceChildren();
@@ -894,7 +917,7 @@ import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
   }
   function chargingDetails(poi, popup) {
     const card = el(popup ? 'div' : 'article', null, popup ? 'sv-popup' : 'sv-card'); card.dataset.servicio = poi.id;
-    card.append(el('p', 'Cargador eléctrico · registro oficial', 'sv-kind'), el('h3', poi.nombre));
+    card.append(el('p', 'Cargador eléctrico · ' + (poi.fuente === 'ocm' ? 'Open Charge Map' : 'MITERD · DGT'), 'sv-kind'), el('h3', poi.nombre));
     const distance = distanciaServicio(reference(), poi);
     if (distance !== null) card.append(el('p', (distance < 1 ? Math.round(distance * 1000) + ' m' : distance.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' km') + ' ' + originLabel + ' · en línea recta', 'sv-meta'));
     if (poi.operador) card.append(el('p', 'Operador: ' + poi.operador));
@@ -914,19 +937,19 @@ import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
   }
   function fetchChargers() {
     if (!chargingPromise) {
-      const raw = json('/data/chargers.json');
-      window.EUChargersJson = raw;
-      chargingPromise = raw.then(data => {
+      chargingPromise = json('/data/chargers.json').then(data => {
         const parsed = cargadoresDesdeSnapshot(data);
         if (!parsed) throw Error('invalid_chargers');
         return parsed;
-      }).catch(error => { chargingPromise = null; if (window.EUChargersJson === raw) delete window.EUChargersJson; throw error; });
+      }).catch(error => { chargingPromise = null; delete window.EUChargersJson; throw error; });
+      // El mapa recibe las mismas fichas ya comprobadas, con su identidad.
+      window.EUChargersJson = chargingPromise;
     }
     return chargingPromise;
   }
   function acceptChargers(data) {
     chargingError = false;
-    chargingSource = { total: data.total, conOcm: data.conOcm, consultado: data.consultado };
+    chargingSource = { total: data.total, conDgt: data.conDgt, conOcm: data.conOcm, consultado: data.consultado };
     for (const poi of data.items) records.set(poi.id, poi);
   }
   // Calidad del aire: ICA horario provisional de MITECO vía /api/calidad-aire.
@@ -1031,14 +1054,14 @@ import { ZBE_CATEGORIA, validaInventarioZbe } from '../../scripts/lib/zbe.mjs';
     card.append(el('p', 'Zona de bajas emisiones · DGT', 'sv-kind'), el('h3', poi.nombre));
     const distance = distanciaServicio(reference(), poi);
     if (distance !== null) card.append(el('p', (distance < 1 ? Math.round(distance * 1000) + ' m' : distance.toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' km') + ' ' + originLabel + ' · en línea recta', 'sv-meta'));
-    card.append(el('p', poi.estado === 'inactiva' ? 'Marcada como inactiva en la fuente publicada.' : 'Marcada como activa en la fuente publicada.', 'sv-meta'));
+    card.append(el('p', poi.estado === 'activa' ? 'Marcada como activa en la fuente publicada.' : poi.estado === 'inactiva' ? 'Marcada como inactiva en la fuente publicada.' : 'Actividad sin confirmar.', 'sv-meta'));
     if (poi.descripcion) card.append(el('p', 'Descripción publicada: ' + poi.descripcion));
-    if (poi.distintivosCitados?.length) card.append(el('p', 'La fuente cita condiciones por distintivo (' + poi.distintivosCitados.join(', ') + ') y horario. Quién puede entrar lo fija la ordenanza municipal, no este mapa.'));
+    if (poi.distintivosCitados?.length) card.append(el('p', 'La fuente cita condiciones por distintivo (' + poi.distintivosCitados.join(', ') + '). Quién puede entrar lo fija la ordenanza municipal, no este mapa.'));
     card.append(el('p', 'El pin marca el centro aproximado del perímetro publicado; no delimita la zona.', 'sv-warning'));
     card.append(el('p', 'Zona publicada por la DGT' + (poi.fechaPublicacion ? ' el ' + date(poi.fechaPublicacion) : '') + '. Comprueba la ordenanza antes de entrar: las condiciones cambian por municipio y fase.', 'sv-meta'));
     const actions = el('div', null, 'sv-actions');
     const ordenanza = safeWeb(poi.urlInfo);
-    if (ordenanza) actions.append(link('Información y ordenanza municipal', ordenanza));
+    if (ordenanza) actions.append(link('Información municipal', ordenanza));
     actions.append(link('Fuente oficial · DGT en el NAP', 'https://nap.dgt.es/dataset/zonas-de-bajas-emisiones'));
     if (!popup) actions.append(button('Ver en el mapa', () => focusPoi(poi)));
     card.append(actions); return card;

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { APARCAMIENTOS_MAPA, preparaParteAparcamientos, aparcamientoActual, formateaHorarioAparcamiento } from '../scripts/lib/aparcamientos-ui.mjs'
 import { APARCAMIENTOS_FUENTES } from '../src/lib/aparcamientos-datos'
 import { isValidSyncValue } from '../src/lib/auth'
-import { parkingCatalogue, parkingStamp, PARKING_NOW } from './aparcamientos-fixtures'
+import { cargaAparcamientos } from '../src/lib/aparcamientos'
+import { madridList, parkingAssets, parkingCatalogue, parkingStamp, PARKING_NOW } from './aparcamientos-fixtures'
 
 const fixture = (city: 'madrid' | 'vigo' = 'madrid') => {
   const c = parkingCatalogue(city), item = { ...c.items[0], plazasLibres: 0, fechaOcupacion: parkingStamp(60), caduca: new Date(PARKING_NOW + (city === 'madrid' ? 240000 : 300000)).toISOString(), estado: 'actual' }
@@ -25,6 +26,15 @@ describe('aparcamientos en el mapa: vigencia y permisos', () => {
     expect(part.items[0].plazasLibres).toBe(0)
     expect(aparcamientoActual(part.items[0], false, PARKING_NOW, 100)).toBe(true)
     expect(part.items[0].horario).toBeUndefined()
+  })
+  it.each(['parcial', 'conservada'])('mantiene la revisión %s del catálogo reciente sin cambiar la caducidad de las plazas', async estado => {
+    const assets = await parkingAssets(parkingCatalogue('madrid'), estado)
+    const data = await cargaAparcamientos('madrid', assets, { now: PARKING_NOW, fetch: async () => new Response(madridList()) })
+    const parte = preparaParteAparcamientos(data, 'madrid', PARKING_NOW, 100)
+    expect(parte).toMatchObject({ estadoCatalogo: estado, catalogoConsultado: parkingStamp(), estado: 'actual' })
+    expect(parte.warnings.join(' ')).toContain('actualización del catálogo está pendiente')
+    expect(aparcamientoActual(parte.items[0], false, PARKING_NOW, 100)).toBe(true)
+    expect(aparcamientoActual(parte.items[0], false, PARKING_NOW, 240100)).toBe(false)
   })
   it('caduca por lugar, descuenta la red y no prolonga el plazo con reloj atrasado', () => {
     const data = fixture(), old = data.items[0]

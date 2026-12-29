@@ -122,6 +122,76 @@ test('cargadores eléctricos: tarjeta en la lista con operador, potencia, conect
   await expect(page.locator('#sv-source').getByRole('link', { name: /REVE/ })).toBeVisible()
 })
 
+for (const width of [390, 1280]) test('teléfonos, código postal y web de vehículos a ' + width + ' px', async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 })
+  const items = [
+    { ...base, id: 'osm-node-13420592420', categorias: ['talleres'], nombre: 'ARF Thomas Tuning', telefono: '+34 922 55 52 22;+34 674 04 71 38' },
+    { ...base, id: 'osm-node-12535687801', categorias: ['talleres'], nombre: 'Talleres Daniel Parente', cp: '11140', telefono: '+34 659 53 00 57' },
+    { ...base, id: 'osm-way-1434700457', categorias: ['autocaravanas'], nombre: 'Atalaia Camper Park', web: 'https://atalaiacamperpark.com/;http://www.atalaiacamperpark.com' },
+    { ...base, id: 'osm-node-4', categorias: ['talleres'], nombre: 'Otros contactos', telefono: '0034 922555222 / 922.555.222, 674-04-71-38; 912;345678; +33 622222222', web: 'https://ejemplo.es/?token=privado' },
+  ]
+  await page.route('**/api/servicios/categorias', route => route.fulfill({ json: { ...meta, total: items.length, categorias: [
+    { id: 'talleres', nombre: 'Talleres mecánicos', grupo: 'movilidad', grupoNombre: 'Tu vehículo', total: 3 },
+    { id: 'autocaravanas', nombre: 'Áreas de autocaravanas', grupo: 'movilidad', grupoNombre: 'Tu vehículo', total: 1 },
+  ] } }))
+  await page.route('**/api/servicios?*', route => route.fulfill({ json: { ...meta, items, total: items.length, siguientePagina: null } }))
+  await page.goto('/cerca?municipio=48027&categorias=talleres,autocaravanas')
+  if (width < 1024) await page.locator('#btn-sheet-toggle').click()
+  const tarjeta = (nombre: string) => page.locator('.sv-card').filter({ hasText: nombre })
+  const llamadas = tarjeta('ARF Thomas Tuning').getByRole('link', { name: /Llamar/ })
+  await expect(llamadas).toHaveCount(2)
+  await expect(llamadas.nth(0)).toHaveAttribute('href', 'tel:+34922555222')
+  await expect(llamadas.nth(1)).toHaveAttribute('href', 'tel:+34674047138')
+  await expect(tarjeta('Talleres Daniel Parente')).toContainText('11140')
+  await expect(tarjeta('Talleres Daniel Parente').getByRole('link', { name: 'Llamar', exact: true })).toHaveAttribute('href', 'tel:+34659530057')
+  await expect(tarjeta('Atalaia Camper Park').getByRole('link', { name: 'Web del servicio' })).toHaveAttribute('href', 'https://atalaiacamperpark.com/')
+  const otros = tarjeta('Otros contactos')
+  await expect(otros.getByRole('link', { name: 'Web del servicio' })).toHaveCount(0)
+  expect(await otros.locator('a[href^="tel:"]').evaluateAll(links => links.map(a => a.getAttribute('href')))).toEqual(['tel:+34922555222', 'tel:674047138'])
+})
+
+for (const width of [390, 1280]) test('cada ficha de VINATEA abre su propia marca a ' + width + ' px', async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 })
+  const sitio = [39.47123, -0.37985, 'VINATEA', 'PAVAPARK MOVILIDAD SL']
+  const lenta = [...sitio, 22, 'T2', 1, 'dgt']
+  await page.route('**/api/localidad/46250', route => route.fulfill({ json: { ine: '46250', nombre: 'Valencia', lat: sitio[0], lng: sitio[1], servicios: [] } }))
+  await page.route('**/data/chargers.json', route => route.fulfill({ json: {
+    ts: meta.consultado, chargers: [lenta, [...sitio, 50, 'T2,CHAdeMO,CCS', 2, 'dgt'], lenta],
+  } }))
+  await page.goto('/cerca?municipio=46250&categorias=cargadores-electricos')
+  const globos = page.locator('#map .ev-pop')
+  for (const kw of [22, 50]) {
+    // El globo anterior se desvanece mientras se abre el nuevo: se busca el suyo.
+    const popup = globos.filter({ hasText: kw + ' kW' })
+    if (width < 1024) await page.locator('#btn-sheet-toggle').click()
+    await expect(page.locator('.sv-card')).toHaveCount(2)
+    await expect(page.locator('#sv-source')).toContainText('2 fichas en el directorio de recarga')
+    const tarjeta = page.locator('.sv-card').filter({ hasText: 'Hasta ' + kw + ' kW' })
+    await expect(tarjeta).toContainText(kw === 22 ? 'Conector: T2 · 1 punto' : 'Conector: T2, CHAdeMO, CCS · 2 puntos')
+    await tarjeta.getByRole('button', { name: 'Ver en el mapa' }).click()
+    await expect(popup).toBeVisible()
+    await expect(popup).toContainText('VINATEA')
+    await expect(popup.locator('.ev-chip--kw')).toHaveText(kw + ' kW')
+    await expect(popup.locator('.ev-chip')).toHaveText(kw === 22 ? ['22 kW', '1 punto', 'T2'] : ['50 kW', '2 puntos', 'T2', 'CHAdeMO', 'CCS'])
+    await expect(globos).toHaveCount(1)
+    await expect(globos.locator('.ev-chip--kw')).toHaveText(kw + ' kW')
+  }
+})
+
+test('una ficha de Open Charge Map en Canarias se abre en el mapa ampliado', async ({ page }) => {
+  const lat = 28.1248, lng = -15.43
+  await page.route('**/api/localidad/35016', route => route.fulfill({ json: { ine: '35016', nombre: 'Las Palmas de Gran Canaria', lat, lng, servicios: [] } }))
+  await page.route('**/data/chargers.json', route => route.fulfill({ json: {
+    ts: meta.consultado, chargers: [[lat, lng, 'Recarga insular', 'Prueba', 22, 'T2', 3, 'ocm']],
+  } }))
+  await page.goto('/cerca?municipio=35016&categorias=cargadores-electricos')
+  await expect(page.locator('.sv-card .sv-kind')).toContainText('Open Charge Map')
+  await expect(page.locator('#sv-source')).not.toContainText('registro oficial del MITERD')
+  await page.locator('.sv-card').getByRole('button', { name: 'Ver en el mapa' }).click()
+  await expect(page.locator('#map .ev-pop')).toContainText('Recarga insular')
+  await expect(page.locator('#map .ev-pop')).toContainText('Open Charge Map')
+})
+
 test('calidad del aire: tarjeta en la lista con índice, hora, provisional y fuente', async ({ page }) => {
   const ahora = new Date()
   const fechaDatos = new Date(ahora.getTime() - 3600000).toISOString()

@@ -244,6 +244,7 @@ function setMapRegion(region, skipRender) {
   map.setMaxBounds(b);
   map.setMinZoom(Math.max(4, Math.min(6, map.getZoom())));
   updateRegionUI();
+  if (chargersMain && map.hasLayer(chargersMain)) setChargersVisible(true);
   if (!skipRender && typeof applyFilters === 'function' && allStations && allStations.length) applyFilters();
 }
 
@@ -1903,9 +1904,11 @@ function highlightCard(idx) {
 // shell); el viewport de cada pagina ya acota lo que se ve.
 var chargersMain = null;    // markerClusterGroup en el mapa grande
 var chargersInset = null;   // markerClusterGroup en el recuadro de Canarias
-var chargersData = null;    // filas crudas cacheadas (una sola descarga)
+var chargersData = null;    // fichas de Servicios o filas del directorio
 var chargersLoading = false;
 var chargersUpdatedAt = '';
+var chargerMarkers = new Map();
+var focusedCharger = null;
 
 // Color del pin/cluster por velocidad de carga. Gama azul→morada, distinta del
 // verde/precio de las gasolineras para que no se confundan las dos capas.
@@ -1990,17 +1993,37 @@ function populateChargers() {
   ensureChargerLayers();
   if (!chargersMain || !chargersData) return;
   chargersMain.clearLayers();
+  chargerMarkers.clear();
   if (chargersInset) chargersInset.clearLayers();
   for (var i = 0; i < chargersData.length; i++) {
-    var row = chargersData[i];
+    var ficha = chargersData[i];
+    // En Servicios la lista ya ha descartado duplicados. Las demás páginas
+    // reciben directamente las filas compactas del directorio.
+    var row = Array.isArray(ficha) ? ficha : [ficha.lat, ficha.lon, ficha.nombre, ficha.operador,
+      ficha.potenciaKw, ficha.conectores.join(','), ficha.puntos, ficha.fuente];
     var lat = row[0], lng = row[1];
     if (typeof lat !== 'number' || typeof lng !== 'number') continue;
     var m = L.marker([lat, lng], { icon: evIcon(row[4] || 0) });
     m.bindPopup(buildChargerPopup(row), { maxWidth: 250, className: 'custom-popup' });
-    if (isCanarias(lat, lng) && chargersInset) chargersInset.addLayer(m);
-    else chargersMain.addLayer(m);
+    var group = isCanarias(lat, lng) && chargersInset ? chargersInset : chargersMain;
+    group.addLayer(m);
+    if (ficha.id) chargerMarkers.set(ficha.id, { marker: m, group: group });
   }
 }
+
+function focusCharger(id) {
+  var entry = chargerMarkers.get(id);
+  if (!entry || !map || !map.hasLayer(chargersMain)) return;
+  focusedCharger = entry;
+  var point = entry.marker.getLatLng();
+  setMapRegion(isCanarias(point.lat, point.lng) ? 'canarias' : 'peninsula');
+  map.setView(point, Math.max(map.getZoom(), 16), { animate: false });
+  entry.group.zoomToShowLayer(entry.marker, function() {
+    if (focusedCharger === entry && map.hasLayer(entry.group)) entry.marker.openPopup();
+  });
+}
+// La usa servicios.js, que es otro fichero.
+window.focusCharger = focusCharger;
 
 // Descarga /data/chargers.json una sola vez (cache-first) y puebla los cluster.
 function loadChargers(done) {
@@ -2013,8 +2036,8 @@ function loadChargers(done) {
   (shared && typeof shared.then === 'function' ? shared : fetch('/data/chargers.json', { cache: 'no-cache' })
     .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }))
     .then(function(d) {
-      chargersUpdatedAt = (d && d.ts) || '';
-      chargersData = (d && d.chargers) || [];
+      chargersUpdatedAt = shared ? d.consultado : (d && d.ts) || '';
+      chargersData = shared ? d.items : (d && d.chargers) || [];
       populateChargers();
       chargersLoading = false;
       if (done) done();
@@ -2032,9 +2055,17 @@ function setChargersVisible(show) {
   if (show) {
     ensureChargerLayers();
     if (chargersMain && !map.hasLayer(chargersMain)) map.addLayer(chargersMain);
-    if (chargersInset && canariasMap && !canariasMap.hasLayer(chargersInset)) canariasMap.addLayer(chargersInset);
+    // El grupo canario sigue a las islas cuando se amplía el recuadro.
+    if (chargersInset && canariasMap) {
+      var target = mapRegion === 'canarias' ? map : canariasMap;
+      var other = target === map ? canariasMap : map;
+      if (other.hasLayer(chargersInset)) other.removeLayer(chargersInset);
+      if (!target.hasLayer(chargersInset)) target.addLayer(chargersInset);
+    }
   } else {
+    focusedCharger = null;
     if (chargersMain && map.hasLayer(chargersMain)) map.removeLayer(chargersMain);
+    if (chargersInset && map.hasLayer(chargersInset)) map.removeLayer(chargersInset);
     if (chargersInset && canariasMap && canariasMap.hasLayer(chargersInset)) canariasMap.removeLayer(chargersInset);
   }
 }

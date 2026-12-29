@@ -146,7 +146,7 @@ export async function cargaAparcamientos(city: ParkingFuente, assets?: ParkingAs
   else if (now - Date.parse(store.value.consultado) >= 30 * 3600000 || store.sourceState !== 'actual') warnings.push('La actualización del catálogo está pendiente; los detalles conservan su fecha de consulta anterior.')
   if (items.some(item => item.lat === null)) warnings.push('Algunos aparcamientos no tienen coordenadas verificables y sólo aparecen en el listado.')
   warnings.push('Las plazas PMR indican capacidad reservada, no plazas libres. La fuente no confirma gratuidad, apertura ni reservas.')
-  return { fuenteId: city, nombre: source.nombre, consultado: consulted, evaluadoEn: new Date(now).toISOString(), catalogoConsultado: store?.value.consultado ?? null, fechaDatos: null,
+  return { fuenteId: city, nombre: source.nombre, consultado: consulted, evaluadoEn: new Date(now).toISOString(), catalogoConsultado: store?.value.consultado ?? null, estadoCatalogo: store?.sourceState ?? null, fechaDatos: null,
     fuenteUrl: source.fuenteUrl, licenciaUrl: source.licenciaUrl, atribucion: source.atribucion,
     estado: current === items.length ? 'actual' as const : current ? 'parcial' as const : 'sin_actualizar' as const,
     total: items.length, conDisponibilidad: current, items: items.map(item => ({ ...parkingSoloFicha(item), plazasLibres: item.plazasLibres, fechaOcupacion: item.fechaOcupacion, caduca: item.caduca, estado: item.estado })), warnings }

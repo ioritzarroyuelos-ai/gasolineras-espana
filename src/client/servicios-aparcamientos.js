@@ -44,7 +44,7 @@ export function crearAparcamientosMapa({ el, link, button, favoriteButton, avail
       box.append(el('p', source.nombre));
       if (data) {
         box.append(el('p', data.items.filter(current).length + ' de ' + data.total + ' aparcamientos tienen una cifra de plazas libres vigente. Lectura de ocupación: ' + date(data.consultado) + '. Catálogo consultado: ' + date(data.catalogoConsultado) + '.'));
-        if (data.catalogoConsultado === null || Date.parse(data.evaluadoEn) - Date.parse(data.catalogoConsultado) >= 30 * 3600000) box.append(el('p', 'El catálogo de detalles está pendiente de actualizar. Las plazas libres se comprueban por separado con la fecha de cada parte.', 'sv-warning'));
+        if (data.catalogoConsultado === null || ['parcial', 'conservada'].includes(data.estadoCatalogo) || Date.parse(data.evaluadoEn) - Date.parse(data.catalogoConsultado) >= 30 * 3600000) box.append(el('p', 'El catálogo de detalles está pendiente de actualizar. Las plazas libres se comprueban por separado con la fecha de cada parte.', 'sv-warning'));
         if (data.items.some(p => p.lat === null)) box.append(el('p', 'Las fichas sin ubicación comprobable aparecen sólo en la lista, sin pin ni ruta.', 'sv-help'));
       }
       if (failures.has(source.ciudad) || data?.consultado === null) box.append(el('p', 'No se ha podido comprobar la ocupación. Se conserva la ficha sin cifras de plazas libres.', 'sv-warning'));

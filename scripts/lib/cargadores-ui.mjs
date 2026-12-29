@@ -24,6 +24,7 @@ const entero = (value, max) => {
 /** Una fila del snapshot -> ficha, o null si no es comprobable. */
 export function cargadorDesdeFila(row) {
   if (!Array.isArray(row) || row.length < 8) return null
+  if (!['dgt', 'ocm'].includes(row[7])) return null
   const [lat, lon] = row
   if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return null
   // Misma caja defensiva que el productor (península, Baleares, Canarias,
@@ -33,10 +34,8 @@ export function cargadorDesdeFila(row) {
   const operador = texto(row[3], 60)
   const conectores = [...new Set(String(row[5] ?? '').split(',').map(c => texto(c, 16)).filter(Boolean))].slice(0, 6)
   return {
-    // Identidad estable sin inventar un id oficial: coordenadas publicadas
-    // más nombre y operador. Sirve para deduplicar la lista, no como ficha
-    // oficial ni como favorito.
-    id: 'cargador-' + lat.toFixed(5) + '-' + lon.toFixed(5) + '-' + nombre.toLowerCase() + '-' + operador.toLowerCase(),
+    // Dos filas del mismo operador en el mismo sitio pueden ofrecer cargas distintas.
+    id: 'cargador-' + encodeURIComponent(JSON.stringify(row.slice(0, 8))),
     nombre,
     operador,
     lat,
@@ -44,14 +43,14 @@ export function cargadorDesdeFila(row) {
     potenciaKw: entero(row[4], 1000),
     conectores,
     puntos: entero(row[6], 500),
-    fuente: row[7] === 'ocm' ? 'ocm' : 'dgt',
+    fuente: row[7],
     proveedor: 'cargadores-oficiales',
     categorias: [CARGADORES_CATEGORIA],
   }
 }
 
 /**
- * Snapshot completo -> { items, consultado, total, conOcm } o null si el
+ * Snapshot completo -> { items, consultado, total, conDgt, conOcm } o null si el
  * documento no tiene la forma esperada (se falla cerrado: mejor avisar que
  * mostrar un directorio inventado).
  */
@@ -67,6 +66,7 @@ export function cargadoresDesdeSnapshot(data) {
   return {
     items,
     total: items.length,
+    conDgt: items.some(item => item.fuente === 'dgt'),
     conOcm: items.some(item => item.fuente === 'ocm'),
     consultado: typeof data.ts === 'string' && Number.isFinite(Date.parse(data.ts)) ? data.ts : '',
   }

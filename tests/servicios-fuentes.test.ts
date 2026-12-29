@@ -116,6 +116,23 @@ describe('clasificación conservadora de servicios',()=>{
     expect(webServicio(url)).toBe(new URL(url).href)
     expect(()=>validaServicio(poi({website:url}),now)).not.toThrow()
   })
+  it('escoge una web completa tanto al preparar como al leer las fichas anteriores',()=>{
+    const web='https://atalaiacamperpark.com/', lista=web+';http://www.atalaiacamperpark.com'
+    const p=poi({website:lista,phone:'+34 922 55 52 22;+34 674 04 71 38','addr:postcode':'11140'})
+    expect(p).toMatchObject({web,telefono:'+34 922 55 52 22;+34 674 04 71 38',cp:'11140'})
+    const anterior={...p,web:lista}
+    expect(validaServiciosTile({schema:1,id:servicioTileId(p.lat,p.lon),pois:[anterior]},now).pois[0].web).toBe(web)
+    expect(()=>validaServicio({...anterior,fechaEdicion:'2027-01-01T00:00:00Z'},now)).toThrow('fecha de edición')
+    expect(webServicio('http://www.example.org/; '+web)).toBe(web)
+    expect(webServicio('https://user:pass@example.org/;'+web)).toBe(web)
+    expect(()=>validaServicio({...p,web:'https://user:pass@example.org/;'+web},now)).toThrow('web inválida')
+    expect(webServicio('https://site.local/;https://example.org/?token=privado')).toBeUndefined()
+    expect(webServicio('https://example.org/a%20;%20https://example.org/b')).toBe('https://example.org/a')
+  })
+  it.each(['ficha;lang=es','?rutas=una;https://otra.es/','#datos,https://otra.es/'])('respeta los separadores internos de %s',ruta=>{
+    const web='http://example.org/'+ruta
+    expect(webServicio(web)).toBe(web)
+  })
   it('el límite de decodificación falla cerrado y nunca filtra el valor por el error',()=>{
     let value='token=demo'
     for(let n=0;n<9;n++)value=encodeURIComponent(value)

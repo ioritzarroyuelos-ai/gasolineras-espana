@@ -12,6 +12,8 @@
 #     blast radius es directo.
 #   - gitleaks: cualquier hallazgo falla el job. Un secret commited es critico
 #     aunque despues se rote — el historial git lo preserva para siempre.
+#     En cada PR y cada push revisa solo los commits nuevos (scripts/rango-secretos.mjs);
+#     el historial completo se revisa en el cron diario y al lanzarlo a mano.
 #   - osv-scanner: cualquier vulnerabilidad o error del análisis bloquea el job.
 
 name: Security
@@ -26,9 +28,8 @@ on:
     # Diario 05:00 UTC. Asi detectamos CVEs publicadas aunque no haya push.
     - cron: '0 5 * * *'
 
-concurrency:
-  group: security-${{ github.ref }}
-  cancel-in-progress: true
+# Sin «concurrency» a proposito: cada ejecucion revisa los commits que llegaron con
+# ella. Cancelar una por otra posterior podria dejar commits sin revisar.
 
 permissions:
   contents: read
@@ -68,8 +69,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # Historial completo: queremos detectar secretos en commits antiguos
-          # que alguien podria rotar sin limpiar el git log.
+          # Historial completo: el cron lo revisa entero y los PR necesitan
+          # tener su commit base para calcular que commits son nuevos.
           fetch-depth: 0
 
       # Instalamos el binario de gitleaks directamente en vez de usar
@@ -86,10 +87,22 @@ jobs:
           sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
           gitleaks version
 
+      - name: Ensayar que gitleaks detecta claves nuevas y en fusiones
+        run: bash scripts/prueba-gitleaks.sh
+
       - name: Gitleaks scan (fail on any finding)
         # --redact oculta el valor del secret en los logs (metadatos y path si,
         # valor no). --no-banner silencia el ASCII art. Exit 1 si hay hallazgos.
-        run: gitleaks detect --source . --verbose --redact --no-banner
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          OPCIONES=$(node scripts/rango-secretos.mjs)
+          echo "Opciones de busqueda: $OPCIONES"
+          echo "Commits: $(git rev-list --count $(tr ' ' '\n' <<< "$OPCIONES" | grep -E '\.\.|^--all$'))"
+          gitleaks detect --source . --verbose --redact --no-banner --log-opts="$OPCIONES"
 
   osv-scan:
     name: OSV-Scanner (CVE lockfile)

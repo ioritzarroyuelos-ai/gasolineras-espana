@@ -67,6 +67,16 @@ describe('verificación del canal de citas ITVASA',()=>{
     expect(fetcher).toHaveBeenCalledTimes(3)
   })
 
+  it('conserva los enlaces aunque la caída se repita varios días',async()=>{
+    let {perfiles}=await actualizaOperadoresItv([estacion],{},{ahora,fetcher:async()=>respuesta()})
+    for (let dia=1;dia<=3;dia++) {
+      const res=await actualizaOperadoresItv([estacion],perfiles,{ahora:ahora+dia*86400000,fetcher:async()=>new Response('',{status:404})})
+      expect(res.perfiles.itvasa).toMatchObject({estado:'conservada',ultimoExito:new Date(ahora).toISOString()})
+      expect(res.estaciones[0]).toMatchObject({citaUrl:url,citaVerificadoEn:new Date(ahora).toISOString()})
+      perfiles=res.perfiles
+    }
+  })
+
   it.each([
     new DOMException('The operation was aborted due to timeout','TimeoutError'),
     new TypeError('fetch failed',{cause:Object.assign(new Error('socket reset'),{code:'ECONNRESET'})}),

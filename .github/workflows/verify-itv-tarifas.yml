@@ -7,12 +7,23 @@ on:
       - '.github/workflows/verify-itv-tarifas.yml'
       - 'scripts/check-itv-tarifas.mjs'
       - 'scripts/check-itv-citas.mjs'
+      - 'scripts/compara-itv-verificacion.mjs'
+      - 'scripts/lib/itv-comparacion.mjs'
       - 'scripts/lib/itv-tarifas-check.*'
       - 'scripts/lib/itv-respaldo.*'
       - 'scripts/lib/itv-operadores.*'
       - 'src/lib/itv-tarifas.ts'
+      - 'src/lib/itv-tarifas-estado.ts'
       - 'src/lib/itv-relay.ts'
+      - 'src/lib/guardias-relay.ts'
+      - 'scripts/lib/guardias-almeria.mjs'
+      - 'scripts/lib/guardias-vcomm.mjs'
       - 'workers/guardias.mjs'
+      - 'wrangler.guardias.jsonc'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tests/itv-comparacion.test.ts'
+      - 'tests/itv-comparacion-comando.test.ts'
       - 'tests/itv-tarifas-check.test.ts'
       - 'tests/itv-itvasa.test.ts'
       - 'tests/itv-respaldo.test.ts'
@@ -33,22 +44,46 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          # En un PR se comprueba su fusión con main: HEAD^1 es la web sin el cambio.
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
       - name: Instalar lector de documentos
         run: npm ci --omit=dev --ignore-scripts
-      - name: Esperar al respaldo de este preview
-        if: github.event_name == 'pull_request'
+      - name: Elegir el respaldo para este cambio
+        id: respaldo
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RESPALDO: workers/guardias.mjs src/lib/itv-relay.ts src/lib/guardias-relay.ts scripts/lib/guardias-almeria.mjs scripts/lib/guardias-vcomm.mjs wrangler.guardias.jsonc
+          # Mismas condiciones que deploy-preview.yml: sin ellas no se crea ningún preview.
+          CON_PREVIEW: >-
+            ${{ github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.login != 'dependabot[bot]' &&
+            github.event.pull_request.draft == false }}
         run: |
+          set -euo pipefail
+          if [ "$CON_PREVIEW" != 'true' ]; then
+            if [ "$GITHUB_EVENT_NAME" = 'pull_request' ] && ! git diff --quiet HEAD^1 HEAD -- $RESPALDO; then
+              echo '::error::Este cambio toca el respaldo ITV y necesita su propio preview: quita el borrador y sube un commit.'
+              exit 1
+            fi
+            echo 'origen=https://espana-util-guardias.ioritz-arroyuelos.workers.dev' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # El preview despliega la rama; aquí se verifica su fusión con main.
+          if ! git diff --quiet HEAD^2 HEAD -- $RESPALDO; then
+            echo '::error::main ha cambiado el respaldo ITV: actualiza la rama para que su preview lo incluya.'
+            exit 1
+          fi
           for ATTEMPT in $(seq 1 60); do
-            RESULT=$(gh run list --workflow=deploy-preview.yml --commit="$PR_SHA" --limit=1 --json status,conclusion --repo "$GITHUB_REPOSITORY")
-            if echo "$RESULT" | jq -e '.[0].status == "completed" and .[0].conclusion == "success"' >/dev/null; then
-              echo "ITV_RELAY_ORIGIN=https://espana-util-guardias-pr-${{ github.event.pull_request.number }}.ioritz-arroyuelos.workers.dev" >> "$GITHUB_ENV"
+            RESULT=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-preview.yml/runs?head_sha=$PR_SHA&event=pull_request" || echo '{}')
+            if echo "$RESULT" | jq -e --argjson pr "$PR_NUMBER" '[.workflow_runs[]? | select(any(.pull_requests[]?; .number == $pr))][0] | .status == "completed" and .conclusion == "success"' >/dev/null; then
+              echo "origen=https://espana-util-guardias-pr-$PR_NUMBER.ioritz-arroyuelos.workers.dev" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             sleep 10
@@ -60,19 +95,22 @@ jobs:
         continue-on-error: true
         env:
           ITV_OUT_DIR: .tmp/itv-verificacion
+          ITV_RELAY_ORIGIN: ${{ steps.respaldo.outputs.origen }}
         run: node scripts/check-itv-tarifas.mjs
       - name: Comprobar el formulario oficial de citas ITVASA
         id: citas
         continue-on-error: true
         env:
           ITV_OUT_DIR: .tmp/itv-verificacion
+          ITV_RELAY_ORIGIN: ${{ steps.respaldo.outputs.origen }}
         run: node scripts/check-itv-citas.mjs
-      - name: Diagnosticar la variante oficial Default.aspx si falla la cita
-        if: steps.citas.outcome == 'failure'
-        continue-on-error: true
-        env:
-          ITV_OUT_DIR: .tmp/itv-verificacion
-        run: node scripts/check-itv-citas.mjs --diagnostico-default-aspx
+      - name: Comparar este cambio con la web actual
+        if: github.event_name == 'pull_request'
+        # HEAD^1 es main: su código y el último informe que publicó el robot.
+        run: |
+          set -euo pipefail
+          git worktree add --detach .tmp/web-actual HEAD^1
+          node scripts/compara-itv-verificacion.mjs .tmp/web-actual .tmp/itv-verificacion
       - name: Guardar informe incluso si alguna fuente falla
         if: always()
         uses: actions/upload-artifact@v6
@@ -82,5 +120,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Señalar cualquier fuente o formulario pendiente
-        if: steps.tarifas.outcome == 'failure' || steps.citas.outcome == 'failure'
+        # Al lanzarlo a mano se exige que todo esté bien. En un PR deciden los pasos anteriores.
+        if: github.event_name != 'pull_request' && (steps.tarifas.outcome == 'failure' || steps.citas.outcome == 'failure')
         run: exit 1

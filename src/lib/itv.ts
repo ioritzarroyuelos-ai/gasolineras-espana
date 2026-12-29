@@ -3,9 +3,13 @@
 
 import { slugifyMunicipio } from './municipios'
 import { PROVINCIAS } from './provincias'
+import { corrigeFichaItv } from '../../scripts/lib/itv-correcciones.mjs'
+import type { MunicipioLista } from '../../scripts/lib/tiempo.mjs'
+import { rutaMunicipioTiempo } from './tiempo-municipios'
 
 export interface EstacionITV {
   id: string
+  codigo?: string
   prov: string        // codigo INE de provincia, 2 digitos
   mun: string
   dir: string
@@ -32,6 +36,12 @@ export interface EstacionITV {
   contactoVerificadoEn?: string
   contactoFuente?: string
   contactoFuenteUrl?: string
+  ubicacionVerificadoEn?: string
+  ubicacionFuenteUrl?: string
+  direccionVerificadoEn?: string
+  direccionFuenteUrl?: string
+  operadorVerificadoEn?: string
+  operadorFuenteUrl?: string
 }
 
 export interface FuenteItvEstado {
@@ -90,30 +100,61 @@ export function normalizaNombreMunicipio(raw: string): string {
 
 export function parseItv(file: ItvFile | null): EstacionITV[] {
   if (!file || !Array.isArray(file.estaciones)) return []
-  return file.estaciones.filter(e => e && typeof e.prov === 'string')
+  return file.estaciones.filter(e => e && typeof e.prov === 'string').map(e => corrigeFichaItv(e))
 }
 
 export function estacionesDeProvincia(todas: EstacionITV[], provinciaId: string): EstacionITV[] {
   return todas.filter(e => e.prov === provinciaId)
 }
 
-export function estacionesDeMunicipio(deProvincia: EstacionITV[], munSlug: string): EstacionITV[] {
-  return deProvincia.filter(e => e.mun && slugifyMunicipio(e.mun) === munSlug)
-}
-
-// Municipios con al menos una estacion, ordenados por nombre. Se usa para las
-// paginas SEO, el enlazado interno y el sitemap.
-export function municipiosConItv(deProvincia: EstacionITV[]): MunicipioITV[] {
-  const by = new Map<string, MunicipioITV>()
+// La ficha principal manda. Sólo se usan los nombres anteriores si el catálogo
+// no reconoce el principal y todos los nombres reconocidos apuntan al mismo sitio.
+export function agrupaItv(deProvincia: EstacionITV[], catalogoProvincia: MunicipioLista[] = []) {
+  const resueltas = new Map<string, MunicipioLista | undefined>()
+  function resuelve(nombres: string[]) {
+    const lugares = new Set<MunicipioLista>()
+    for (const nombre of nombres) {
+      for (const parte of nombre.includes('/') ? [nombre, ...nombre.split('/')] : [nombre]) {
+        const slug = slugifyMunicipio(parte)
+        if (!resueltas.has(slug)) resueltas.set(slug, rutaMunicipioTiempo(catalogoProvincia, slug)?.municipio)
+        const lugar = resueltas.get(slug)
+        if (lugar) lugares.add(lugar)
+      }
+    }
+    return lugares
+  }
+  const porSlug = new Map<string, EstacionITV[]>()
+  const nombres = new Map<string, string>()
+  const anteriores = new Map<string, Set<string>>()
   for (const e of deProvincia) {
     if (!e.mun) continue
-    const slug = slugifyMunicipio(e.mun)
+    const principal = resuelve([e.mun])
+    const candidatos = principal.size ? principal : resuelve(e.aliasMunicipios || [])
+    const municipio = candidatos.size === 1 ? [...candidatos][0] : undefined
+    const slug = municipio?.slug || slugifyMunicipio(e.mun)
     if (!slug) continue
-    const hit = by.get(slug)
-    if (hit) { hit.count++; continue }
-    by.set(slug, { slug, name: normalizaNombreMunicipio(e.mun), count: 1 })
+    if (!porSlug.has(slug)) {
+      porSlug.set(slug, [])
+      nombres.set(slug, municipio?.nombre || normalizaNombreMunicipio(e.mun))
+    }
+    porSlug.get(slug)!.push(e)
+    for (const nombre of [e.mun, ...(e.aliasMunicipios || [])]) {
+      const previo = slugifyMunicipio(nombre)
+      if (!anteriores.has(previo)) anteriores.set(previo, new Set())
+      anteriores.get(previo)!.add(slug)
+    }
   }
-  return Array.from(by.values()).sort((a, b) => a.name.localeCompare(b.name, 'es'))
+  const municipios = Array.from(porSlug, ([slug, lista]) => ({ slug, name: nombres.get(slug)!, count: lista.length }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+  return { municipios, porSlug, anteriores }
+}
+
+export function estacionesDeMunicipio(deProvincia: EstacionITV[], munSlug: string, catalogoProvincia?: MunicipioLista[]): EstacionITV[] {
+  return agrupaItv(deProvincia, catalogoProvincia).porSlug.get(munSlug) || []
+}
+
+export function municipiosConItv(deProvincia: EstacionITV[], catalogoProvincia?: MunicipioLista[]): MunicipioITV[] {
+  return agrupaItv(deProvincia, catalogoProvincia).municipios
 }
 
 // Provincias con estacion, ordenadas por nombre. Para el indice de /itv/.
@@ -152,5 +193,6 @@ export function mapsHref(e: EstacionITV): string {
   if (e.lat != null && e.lng != null && Number.isFinite(e.lat) && Number.isFinite(e.lng) && e.lat >= 27 && e.lat <= 44 && e.lng >= -19 && e.lng <= 5) {
     return 'https://www.google.com/maps/dir/?api=1&destination=' + e.lat + ',' + e.lng
   }
-  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(e.dir + ' ' + e.mun)
+  const direccion = [e.dir, e.direccionVerificadoEn && e.cp, e.mun].filter(Boolean).join(' ')
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(direccion)
 }

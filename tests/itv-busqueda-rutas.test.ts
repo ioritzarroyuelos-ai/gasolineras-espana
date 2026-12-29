@@ -4,6 +4,10 @@ import type { Env } from '../src/index'
 import type { EstacionITV } from '../src/lib/itv'
 import type { MunicipioLista } from '../scripts/lib/tiempo.mjs'
 import baseMunicipios from '../public/data/tiempo/municipios.json?raw'
+import directorio from '../public/data/itv.json?raw'
+import { parse } from 'node-html-parser'
+import { agrupaItv, estacionesDeProvincia, parseItv, provinciasConItv } from '../src/lib/itv'
+import { catalogoTiempo } from '../src/lib/tiempo-municipios'
 
 let app: Hono<{ Bindings: Env }>
 beforeEach(async () => {
@@ -24,6 +28,92 @@ function assets(datos: () => Record<string, unknown>) {
 }
 
 describe('rutas de búsqueda ITV', () => {
+  const copia = JSON.parse(directorio)
+  const datos = { 'itv.json': copia, 'tiempo/municipios.json': JSON.parse(baseMunicipios) }
+
+  it('asigna cada núcleo y abreviatura contrastados al municipio correcto una sola vez', () => {
+    const esperados: Record<string,string> = {
+      '0101':'01059', '3710':'03047', '0503':'05014', '0707':'07015', '0703':'07054', '0825':'08213',
+      '0820':'08260', '0907':'09330', '0905':'09214', '2141':'21006', '2209':'22907', '2331':'23012',
+      '2401':'24065', '2504':'25140', '2508':'25243', '2857':'28005', '2891':'28005', '2866':'28023',
+      '2816':'28127', '2831':'28127', '2812':'28901', '2819':'28084', '2808':'28104', '3031':'30021',
+      '3005':'30015', '3051':'30030', '3006':'30030', '3024':'30027', '3030':'30027', '3053':'30030',
+      '3008':'30036', '3110':'31109', '3106':'31097', '3103':'31088', '3211':'32058', '3306':'33060',
+      '3403':'34083', '3599':'35024', '3509':'35016', '3517':'35016', '3518':'35016', '3504':'35023',
+      '3602':'36038', '3816':'38023', '3818':'38023', '3805':'38035', '3817':'38035', '3909':'39020',
+      '3903':'39025', '3905':'39022', '4202':'42043', '4509':'45161', '4704':'47086',
+    }
+    const catalogo = catalogoTiempo(datos['tiempo/municipios.json'].municipios)
+    const estaciones = parseItv(copia)
+    const vistos = new Set<string>()
+    for (const p of provinciasConItv(estaciones)) {
+      const provincia = catalogo.filter(m => m.provinciaId === p.id)
+      const grupos = agrupaItv(estacionesDeProvincia(estaciones,p.id),provincia)
+      for (const [slug,centros] of grupos.porSlug) {
+        const lugar = provincia.find(m => m.slug === slug)
+        for (const e of centros) {
+          expect(vistos.has(e.id),e.id).toBe(false)
+          vistos.add(e.id)
+          if (e.codigo && esperados[e.codigo]) {
+            expect(lugar?.ine,e.id).toBe(esperados[e.codigo])
+            delete esperados[e.codigo]
+          }
+        }
+      }
+    }
+    expect(esperados).toEqual({})
+    expect(vistos.size).toBe(estaciones.length)
+  })
+
+  it.each([
+    ['Vitoria-Gasteiz','alava','vitoria-gasteiz','vitoria',['945292772']],
+    ['Alcalá de Henares','madrid','alcala-de-henares','alcala-henares',['918898985','918838021','912189075']],
+    ['Mejorada del Campo','madrid','mejorada-del-campo','mejorada-del-cambo',['917828168']],
+    ['San Pedro del Pinatar','murcia','san-pedro-del-pinatar','s-pedro-p',['968188083','968320531','699477323']],
+  ] as const)('buscador, provincia y enlace anterior llevan a las mismas fichas de %s', async (nombre,prov,slug,antiguo,telefonos) => {
+    const ASSETS = assets(() => datos)
+    const raiz = '/itv/' + prov
+    const destino = raiz + '/' + slug
+    const buscador = await app.request('/itv/buscar?q=' + encodeURIComponent(nombre), {}, {ASSETS})
+    expect(buscador.headers.get('location')).toBe(destino)
+    const anterior = await app.request(raiz + '/' + antiguo, {}, {ASSETS})
+    expect(anterior.status).toBe(301)
+    expect(anterior.headers.get('location')).toBe(destino)
+    const provincia = parse(await (await app.request(raiz, {}, {ASSETS})).text())
+    expect(provincia.querySelector('a[href="' + destino + '"] b')?.text).toBe(String(telefonos.length))
+    expect(provincia.querySelector('a[href="' + raiz + '/' + antiguo + '"]')).toBeNull()
+    const pagina = parse(await (await app.request(destino, {}, {ASSETS})).text())
+    expect(pagina.querySelectorAll('article.card')).toHaveLength(telefonos.length)
+    expect(pagina.querySelectorAll('article.card a[href^="tel:"]').map(a => a.getAttribute('href')).sort())
+      .toEqual(telefonos.map(t => 'tel:' + t).sort())
+  })
+
+  it('cada enlace provincial abre el número anunciado de fichas sin duplicar municipios', async () => {
+    const ASSETS = assets(() => datos)
+    const enlaces = new Set<string>()
+    const estaciones = parseItv(copia)
+    for (const p of provinciasConItv(estaciones)) {
+      const pagina = parse(await (await app.request('/itv/' + p.slug, {}, {ASSETS})).text())
+      let total = 0
+      for (const a of pagina.querySelectorAll('nav[aria-label="Municipios con ITV"] a')) {
+        const url = a.getAttribute('href')!
+        expect(enlaces.has(url),url).toBe(false)
+        enlaces.add(url)
+        const res = await app.request(url, {}, {ASSETS})
+        expect(res.status,url).toBe(200)
+        const html = await res.text()
+        expect(html,url).not.toContain('No tenemos una estación registrada')
+        const cantidad = Number(a.querySelector('b')!.text)
+        expect(html.match(/<article class="card">/g),url).toHaveLength(cantidad)
+        total += cantidad
+      }
+      expect(total,p.name).toBe(p.count)
+    }
+    const listado = await app.request('/api/itv/municipios', {}, {ASSETS})
+    const rutas = await listado.json() as {u:string}[]
+    expect(rutas.map(r => r.u).sort()).toEqual([...enlaces].sort())
+  }, 30000)
+
   it('usa el índice compartido a demanda y conserva Madrid ciudad al enviar el formulario', async () => {
     const ASSETS = assets(() => ({'tiempo/buscador-v1.json': [{lugar,nombres:['madrid']}] }))
     const corta = await app.request('/api/itv/municipios?q=m', {}, {ASSETS})

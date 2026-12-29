@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { parse } from 'node-html-parser'
-import { telefonosItv, mapsHref, enlaceOficialItv, type EstacionITV } from '../src/lib/itv'
-import { tarjetaItv, avisoDirectorio, buildItvMunicipioPage, buildItvPreciosPage, bloquePrecioProvincia, itvHeaders } from '../src/html/itv'
+import directorio from '../public/data/itv.json?raw'
+import { parseItv, provinciasConItv, estacionesDeProvincia, municipiosConItv,
+  telefonosItv, mapsHref, enlaceOficialItv, type EstacionITV } from '../src/lib/itv'
+import { buildItvIndexPage, buildItvProvinciaPage, tarjetaItv, avisoDirectorio,
+  buildItvMunicipioPage, buildItvPreciosPage, bloquePrecioProvincia, itvHeaders } from '../src/html/itv'
 import { TARIFAS, desglosa } from '../src/lib/itv-tarifas'
 import type { EstadoTarifasItv } from '../src/lib/itv-tarifas-estado'
 
@@ -22,6 +25,65 @@ const estacion: EstacionITV = {
 afterEach(() => vi.useRealTimers())
 
 describe('fichas ITV con datos fiables', () => {
+  const todas = parseItv(JSON.parse(directorio))
+  const ficha = (codigo: string) => {
+    const e = todas.find(e => e.codigo === codigo)!
+    return parse(tarjetaItv(e,e.mun))
+  }
+
+  it('sólo atribuye la ubicación a una fuente si el mapa puede usar el punto', () => {
+    vi.useFakeTimers().setSystemTime(new Date('2026-12-29T10:00:00Z'))
+    for (const e of todas.filter(e => mapsHref(e).includes('/search/'))) {
+      const html = tarjetaItv(e,e.mun)
+      expect(html,e.id).not.toContain('Teléfono y ubicación')
+      expect(html,e.id).not.toContain('Ubicación de la copia')
+      if (e.contactoVerificadoEn && telefonosItv(e.tel).length) expect(html,e.id).toContain('Teléfono de la copia')
+    }
+    const separadas = tarjetaItv({...estacion,contactoVerificadoEn:'2026-12-28',ubicacionVerificadoEn:'2026-08-01'},'Utebo')
+    expect(separadas).toContain('Teléfono de la copia del 28 de diciembre')
+    expect(separadas).toContain('Ubicación de la copia del 1 de agosto')
+    expect(tarjetaItv({...estacion,tel:'',contactoVerificadoEn:'2026-08-01'},'Utebo')).not.toContain('Teléfono de la copia')
+  })
+
+  it('los botones de llamada y mapa corresponden al domicilio corregido', () => {
+    for (const [codigo,numero,calle] of [
+      ['0615','924525905','Jerónimo de Valencia, 32'], ['1013','927212904','Labradores, 108, nave 21'],
+      ['2857','918898985','Louis Pasteur'], ['3049','699477323','Artero Guirao'], ['0101','945292772','LERMANDABIDE, 13'],
+    ]) {
+      const tarjeta = ficha(codigo)
+      expect(tarjeta.querySelector('a[href="tel:'+numero+'"]')).not.toBeNull()
+      const mapa = tarjeta.querySelector('a[href^="https://www.google.com/maps/"]')!.getAttribute('href')!
+      expect(decodeURIComponent(mapa)).toContain(calle)
+    }
+    expect(ficha('2858').querySelector('a[href="tel:915083361"]')).not.toBeNull()
+    expect(ficha('2858').querySelector('a[href="tel:916527177"]')).toBeNull()
+    expect(ficha('4704').querySelector('a[href*="maps/search"]')?.getAttribute('href')).toContain('47800')
+  })
+
+  it('respeta las excepciones incluso al mostrar horarios de una copia anterior', () => {
+    const vara = ficha('4610').text
+    expect(vara).toContain('09:00 - 14:00')
+    expect(vara).toContain('8:00-21:00')
+    expect(vara).toContain('Sábados de verano: confirma el horario con la estación')
+    expect(ficha('4804').text).toContain('13:30 Agosto')
+    const trapaga = ficha('4802').text
+    expect(trapaga.match(/20:30/g)).toHaveLength(1)
+    expect(trapaga).toContain('Sábados cerrado')
+    expect(trapaga).toContain('10:00 a 13:00')
+  })
+
+  it('distingue provincias y ciudades autónomas y usa el singular donde corresponde', () => {
+    const provincias = provinciasConItv(todas)
+    expect(buildItvIndexPage('n',provincias,todas.length,'https://example.com/itv/')).toContain('50 provincias, Ceuta y Melilla')
+    for (const [id,recuento] of [['01','1 estación'],['51','1 estación'],['52','2 estaciones']]) {
+      const p = provincias.find(p => p.id === id)!
+      const estaciones = estacionesDeProvincia(todas,id)
+      const html = buildItvProvinciaPage('n',{ provinciaSlug:p.slug, provinciaName:p.name, estaciones,
+        municipios:municipiosConItv(estaciones), tarifa:null, canonical:'https://example.com/itv/'+p.slug })
+      expect(html).toContain(recuento + ' en 1 municipio</p>')
+    }
+  })
+
   it('separa los teléfonos de Utebo y conserva sólo números completos', () => {
     expect(telefonosItv(estacion.tel).map(x => x.href)).toEqual(['tel:976785474', 'tel:976785667'])
     expect(telefonosItv('924 00 98 00/ 01/ 02').map(x => x.href)).toEqual(['tel:924009800'])
@@ -99,6 +161,15 @@ describe('fichas ITV con datos fiables', () => {
 })
 
 describe('comparación de precios', () => {
+  it('sin confirmación diaria permite consultar fuentes sin presentar importes', () => {
+    for (const combustible of ['gasolina','diesel'] as const) {
+      const root = parse(buildItvPreciosPage('n','https://example.com/itv/precios',combustible,null))
+      expect(root.querySelectorAll('.precio-linea b, .precio-desg')).toHaveLength(0)
+      expect(root.querySelectorAll('.precio-linea .pendiente')).toHaveLength(TARIFAS.length)
+      expect(root.querySelector('.precio-fuente a')).not.toBeNull()
+    }
+  })
+
   it('ofrece Barbastro sólo como consulta sin trasladar sus precios a Aragón', () => {
     vi.useFakeTimers().setSystemTime(new Date('2026-11-20T12:00:00Z'))
     const estado=estadoTarifas(),aragon=TARIFAS.find(t=>t.slug==='aragon')!

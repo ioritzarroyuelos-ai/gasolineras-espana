@@ -1,6 +1,42 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
+test('el buscador y los enlaces provinciales de ITV llevan a los mismos centros', async ({ page }) => {
+  for (const [municipio,provincia,cantidad] of [
+    ['Vitoria-Gasteiz','alava',1], ['Alcalá de Henares','madrid',3],
+    ['Mejorada del Campo','madrid',1], ['San Pedro del Pinatar','murcia',3],
+  ] as const) {
+    await page.goto('/itv/' + provincia)
+    const enlace = page.getByRole('navigation', { name:'Municipios con ITV' }).getByRole('link', {name:municipio+' '+cantidad, exact:true})
+    const ruta = await enlace.getAttribute('href')
+    await enlace.click()
+    const centros = page.locator('article.card')
+    await expect(centros).toHaveCount(cantidad)
+    const direcciones = await centros.locator(':scope > p:first-of-type').allTextContents()
+    expect(new Set(direcciones).size).toBe(cantidad)
+    await page.goto('/itv/')
+    const campo = page.getByRole('combobox', { name:'Buscar municipio o provincia' })
+    await campo.fill(municipio)
+    await campo.press('Enter')
+    await expect(page).toHaveURL(new URL(ruta!,page.url()).href)
+    await expect(centros.locator(':scope > p:first-of-type')).toHaveText(direcciones)
+  }
+})
+
+test('los botones de llamada y mapa distinguen Dos Mares, Caravaca e Islazul', async ({ page }) => {
+  await page.goto('/itv/murcia/san-pedro-del-pinatar')
+  const dosMares = page.locator('article.card').filter({hasText:'Artero Guirao'})
+  await expect(dosMares.locator('[href="tel:699477323"]')).toBeVisible()
+  await expect(dosMares.getByRole('link',{name:'Buscar dirección en el mapa'})).toHaveAttribute('href',/Artero%20Guirao/)
+  await expect(dosMares).not.toContainText('Teléfono y ubicación')
+  await expect(page.locator('.cards')).not.toContainText(/Calasparra/i)
+  await page.goto('/itv/murcia/caravaca-de-la-cruz')
+  await expect(page.locator('article.card').filter({hasText:/Calasparra/i}).locator('[href="tel:868784646"]')).toBeVisible()
+  await page.goto('/itv/madrid/madrid')
+  const islazul = page.locator('article.card').filter({hasText:/Treseta, 23/i})
+  await expect(islazul.locator('a[href^="tel:"]')).toHaveAttribute('href','tel:915083361')
+})
+
 test('las fichas de ITV tienen teléfonos separados, nombre y destino', async ({ page }) => {
   await page.goto('/itv/zaragoza/utebo')
   const card = page.locator('article.card').first()
@@ -26,6 +62,7 @@ test('precios: elegir diésel funciona sin JavaScript y ordena los importes', as
   await expect(page.getByRole('heading', { name: 'Precios para diésel' })).toBeVisible()
   const importes = (await page.locator('.precios .precio-linea b').allTextContents()).map(x => Number(x.replace(' €', '').replace(',', '.')))
   const pendientes = await page.locator('.precios .pendiente').count()
+  await expect(page.locator('.precio-box').filter({has:page.locator('.pendiente')}).locator('.precio-linea b, .precio-desg')).toHaveCount(0)
   expect(importes.length + pendientes).toBe(await page.locator('.precios .precio-box').count())
   expect(importes.length + pendientes).toBeGreaterThan(0)
   expect(importes).toEqual([...importes].sort((a, b) => a - b))

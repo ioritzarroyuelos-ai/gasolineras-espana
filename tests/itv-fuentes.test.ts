@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  FUENTES_ITV, actualizaFuenteItv, combinaFuentesItv, coordenadasItv, estacionesGva,
+  FUENTES_ITV, actualizaFuenteItv, combinaFuentesItv, conservaDatosPreviosItv, coordenadasItv, estacionesGva,
   estacionesIndustria, leeCsvItv, migraCopiaDgt,
 } from '../scripts/lib/itv-fuentes.mjs'
 import type { MetaItv, EstacionFuente } from '../scripts/lib/itv-fuentes.mjs'
 import { actualizaOperadoresItv } from '../scripts/lib/itv-operadores.mjs'
+import industria from '../public/data/itv-fuentes/industria.json?raw'
+import trafico from '../public/data/itv-fuentes/dgt.json?raw'
+import generalitat from '../public/data/itv-fuentes/gva.json?raw'
+import directorio from '../public/data/itv.json?raw'
+import { telefonosItv } from '../src/lib/itv'
 
 const ahora = Date.parse('2026-11-07T10:00:00Z')
 const consulta = new Date(ahora).toISOString()
@@ -156,6 +161,83 @@ describe('ingesta independiente y procedencia ITV', () => {
   })
 })
 
+describe('sedes contrastadas en diciembre', () => {
+  const fecha = Date.parse('2026-12-29T10:00:00Z')
+  const fuentes = [industria,trafico,generalitat].map(texto => JSON.parse(texto))
+  const estaciones = conservaDatosPreviosItv(combinaFuentesItv(fuentes), JSON.parse(directorio).estaciones, fecha)
+  const sede = (codigo: string) => estaciones.find(e => e.codigo === codigo)!
+  const numeros = (codigo: string) => telefonosItv(sede(codigo).tel).map(t => t.href.slice(4))
+
+  it('conserva sólo las sedes fijas y los números completos del directorio extremeño', () => {
+    expect(new Set(estaciones.map(e => e.id)).size).toBe(estaciones.length)
+    expect(sede('0615')).toMatchObject({dir:expect.stringContaining('Jerónimo de Valencia, 32'),cp:'06006',tel:'924525905'})
+    expect(sede('1013')).toMatchObject({dir:expect.stringContaining('Labradores, 108, nave 21'),cp:'10005',tel:'927212904'})
+    expect(sede('0612').cp).toBe('06380')
+    expect(sede('1011').cp).toBe('10120')
+    expect(sede('0614').tel).toBe('824906659')
+    expect(sede('1012').tel).toBe('927122162')
+    expect(numeros('0603')).toEqual(['924009800','924009801','924009802'])
+    expect(numeros('0605')).toEqual(['924029976','924487630','924487632'])
+    expect(numeros('0606')).toEqual(['924021937','924487560','924487561'])
+    expect(numeros('1005')).toEqual(['927027617','927274528','927274529'])
+    expect(numeros('1006')).toEqual(['927016644','927274532'])
+    expect(estaciones.some(e => ['0657','0658','1060','1061','1062','1063'].includes(e.codigo))).toBe(false)
+  })
+
+  it('distingue los teléfonos de los centros de Madrid y mantiene los confirmados por su operador', () => {
+    expect(sede('2857')).toMatchObject({mun:'ALCALÁ DE HENARES',dir:'C/ Louis Pasteur, s/n',cp:'28806',tel:'918898985'})
+    expect(sede('2891')).toMatchObject({cp:'28805',tel:'918838021'})
+    expect(sede('2819')).toMatchObject({mun:'MEJORADA DEL CAMPO',tel:'917828168'})
+    expect(sede('2831').cp).toBe('28232')
+    expect(numeros('2831')).toEqual(['916377161'])
+    expect(numeros('2858')).toEqual(['915083361'])
+    expect(numeros('2821')).toEqual(['916527177'])
+    expect(['2806','2838','2896','2898','2808','2897'].flatMap(numeros))
+      .toEqual(['914984400','914215867','910643915','910643930','914242754','910643903'])
+  })
+
+  it('no traslada el teléfono a otra sede ni recupera el número sustituido al releer la copia', () => {
+    const original: EstacionFuente = fuentes[0].estaciones.find((e: EstacionFuente) => e.codigo === '2858')
+    const anterior = {...original,tel:'916527177',contactoFuente:'dgt',contactoFuenteUrl:FUENTES_ITV[0].url,contactoVerificadoEn:antigua}
+    const [actual] = conservaDatosPreviosItv([original],[anterior],fecha)
+    expect(actual).toMatchObject({tel:'915083361',contactoVerificadoEn:'2026-12-28',contactoFuenteUrl:expect.stringContaining('serviciositv.es')})
+    expect(conservaDatosPreviosItv([actual],[anterior],fecha+86400000)[0].contactoVerificadoEn).toBe('2026-12-28')
+    for (const cambio of [{prov:'29'},{codigo:'2821'},{cp:'28001'},{dir:'Otra calle'},{op:'Otra empresa'}]) {
+      expect(conservaDatosPreviosItv([{...original,...cambio}],[anterior],fecha)[0].tel).toBe('')
+    }
+    const posterior = {...original,tel:'910000001',contactoVerificadoEn:'2026-12-29',contactoFuente:'operador'}
+    expect(conservaDatosPreviosItv([posterior],[anterior],fecha)[0].tel).toBe(posterior.tel)
+  })
+
+  it('separa Dos Mares, las sedes de Caravaca y Antigua Morata', () => {
+    expect(sede('3049')).toMatchObject({mun:'SAN PEDRO DEL PINATAR',dir:'Avenida Artero Guirao',tel:'699477323',lat:null,lng:null})
+    expect(sede('3036')).toMatchObject({mun:'CARAVACA DE LA CRUZ',dir:expect.stringContaining('CALASPARRA'),tel:'868784646'})
+    expect(['3024','3030','3031','3042','3013'].flatMap(numeros)).toEqual(['968612000','968122050','868782729','968100025','968677199'])
+    expect(sede('3013').contactoVerificadoEn).toBe('2026-11-07')
+    const cruzada = {...sede('3049'),dir:'CTRA CALASPARRA, KM 0,2',tel:'868784646',contactoFuente:'dgt',lat:38.1,lng:-1.8}
+    expect(conservaDatosPreviosItv([cruzada],[],fecha)[0]).toMatchObject({tel:'699477323',lat:null,lng:null})
+  })
+
+  it('guarda los nombres anteriores y separa los datos de contacto de las coordenadas', () => {
+    expect(sede('0101')).toMatchObject({mun:'VITORIA-GASTEIZ',cp:'01015',tel:'945292772',lat:null,lng:null})
+    expect(sede('0101').aliasMunicipios).toContain('VITORIA')
+    expect(sede('4704')).toMatchObject({mun:'MEDINA DE RIOSECO',cp:'47800',tel:'983720579'})
+    expect(sede('3510')).toMatchObject({op:'ITV La Pardilla, S.L.',cp:'35212'})
+    expect(sede('2858').ubicacionVerificadoEn).toBe(fuentes[1].estaciones.find((e: EstacionFuente) => e.codigo === '2858').verificadoEn)
+  })
+
+  it('Vara de Quart conserva los tramos completos y avisa del cierre sin confirmar', () => {
+    const fila = 'tipo_estacion;municipio;cp;direccion;num_estacion;horarios\nFIJA;VALENCIA;46014;Vara de Quart;4610;JULIO Y AGOSTO - L.V. 8:00-21:00 - S 09:00 - '
+    const horario = (fin:string) => estacionesGva(fila+fin,meta('gva')).estaciones[0].horario
+    for (const texto of [horario('1'),sede('4610').horario]) {
+      expect(texto).toContain('8:00-21:00')
+      expect(texto).toContain('confirma el horario con la estación')
+      expect(texto).not.toMatch(/09:00 - 1$/)
+    }
+    expect(horario('13:30')).toContain('09:00 - 13:30')
+  })
+})
+
 describe('canales propios de cita y fichas del operador', () => {
   const sgs={...dgt('4804','AMOREBIETA-ETXANO','48340','Polígono Zubieta'),prov:'48',op:'INSPECCIÓN TÉCNICA LINK, S.A.'}
   const url='https://www.serviciositv.es/cita-previa-itv/vizcaya/amorebieta'
@@ -177,6 +259,19 @@ describe('canales propios de cita y fichas del operador', () => {
     const traslado=await actualizaOperadoresItv([{...sgs,dir:'Otra calle'}],res.perfiles,{ahora,fetcher:async()=>new Response('',{status:403})})
     expect(traslado.estaciones[0].dir).toBe('Otra calle')
     expect(traslado.estaciones[0].fuenteUrl).not.toBe(url)
+  })
+
+  it('separa los párrafos y elimina sólo repeticiones del horario general', async () => {
+    const bloques = '<p>Lunes a viernes: 07:00 – 20:30<br>Sábados: 09:00 - 13:30</p><p>Agosto: 07:00 – 13:30 (Sábados cerrado)</p>'
+      + '<p>De lunes a viernes: de 07:00 a 20:30. Sábados: 09:00 a 13:30. Agosto: 07:00 a 13:30 (Sábados cerrado)</p>'
+      + '<p>Reformas: Lunes a viernes: 08:00 a 20:00. Sábados: 10:00 a 13:00.</p>'
+    const html = pagina().replace(/Lunes a viernes[^<]+/,bloques)
+    const res = await actualizaOperadoresItv([sgs],{}, {ahora,fetcher:async()=>new Response(html)})
+    const { horario } = res.estaciones[0]
+    expect(horario).toContain('13:30 Agosto')
+    expect(horario.match(/20:30/g)).toHaveLength(1)
+    expect(horario).toContain('Sábados cerrado')
+    expect(horario).toContain('Reformas: Lunes a viernes: 08:00 a 20:00')
   })
 
   it('rechaza una ficha con CP diferente y un HTTP 200 que sólo muestra un login', async () => {

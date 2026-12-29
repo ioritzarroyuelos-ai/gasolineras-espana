@@ -32,13 +32,15 @@ describe('fichas ITV con datos fiables', () => {
   }
 
   it('sólo atribuye la ubicación a una fuente si el mapa puede usar el punto', () => {
-    vi.useFakeTimers().setSystemTime(new Date('2026-12-29T10:00:00Z'))
+    // Los datos se renuevan a diario: el reloj va con ellos, no con una fecha fija.
+    vi.useFakeTimers().setSystemTime(new Date(JSON.parse(directorio).generatedAt))
     for (const e of todas.filter(e => mapsHref(e).includes('/search/'))) {
       const html = tarjetaItv(e,e.mun)
       expect(html,e.id).not.toContain('Teléfono y ubicación')
       expect(html,e.id).not.toContain('Ubicación de la copia')
       if (e.contactoVerificadoEn && telefonosItv(e.tel).length) expect(html,e.id).toContain('Teléfono de la copia')
     }
+    vi.setSystemTime(new Date('2026-12-29T10:00:00Z'))
     const separadas = tarjetaItv({...estacion,contactoVerificadoEn:'2026-12-28',ubicacionVerificadoEn:'2026-08-01'},'Utebo')
     expect(separadas).toContain('Teléfono de la copia del 28 de diciembre')
     expect(separadas).toContain('Ubicación de la copia del 1 de agosto')

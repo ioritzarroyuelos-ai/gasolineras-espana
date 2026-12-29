@@ -154,7 +154,7 @@ describe('actualización de un mapa instalado al abrir Cerca de ti o Mi día', (
     const getRegistration = vi.fn(async () => opciones.registrado === false ? undefined : { update })
     const location = { href: 'https://prueba.example' + ruta, origin: 'https://prueba.example', replace: vi.fn(), assign: vi.fn(), reload: vi.fn() }
     new Function('document', 'location', 'localStorage', 'navigator', 'window', clienteMunicipal)(
-      { getElementById: () => null, querySelector: () => null, readyState: opciones.cargado ? 'complete' : 'interactive' },
+      { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], readyState: opciones.cargado ? 'complete' : 'interactive' },
       location, { getItem: () => null },
       { serviceWorker: { controller: opciones.controller === false ? null : {}, getRegistration, register } },
       { addEventListener: (tipo: string, listener: () => void) => listeners.set(tipo, listener) },

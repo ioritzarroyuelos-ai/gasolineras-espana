@@ -4,7 +4,7 @@ import { zonaValida } from './servicios'
 import { PROVINCIAS, type ProvinciaEntry } from './provincias'
 import { slugifyMunicipio } from './municipios'
 import { fechaValida } from './guardias-horarios'
-import { parseGuardias, guardiasForProvincia, guardiasFileForProvincia, estadoGuardia, textoHorarioGuardia, tipoAtencionGuardia, frescuraGuardia, zonaGuardia, fuenteGuardia, GUARDIA_STALE_HORAS, GUARDIAS_TERRITORIO_BY_PROVINCIA, type GuardiasFile } from './guardias'
+import { avisosVigentes, parseGuardias, guardiasForProvincia, guardiasFileForProvincia, estadoGuardia, textoHorarioGuardia, tipoAtencionGuardia, frescuraGuardia, zonaGuardia, fuenteGuardia, GUARDIA_STALE_HORAS, GUARDIAS_TERRITORIO_BY_PROVINCIA, type GuardiasFile } from './guardias'
 
 type Assets = { fetch: (request: Request) => Promise<Response> }
 type Turno = 'todas' | 'ahora' | '24h'
@@ -174,6 +174,13 @@ export async function cargaGuardiasServicios(assets: Assets | undefined, consult
     }
     fuentes.push(fuente)
     if (!file) { fuente.warnings.push(filename ? 'No se ha podido comprobar esta fuente. Consulta el colegio farmacéutico.' : 'Esta provincia todavía no dispone de guardias automáticas verificadas. Consulta el colegio farmacéutico.'); continue }
+    if (territorio === 'bizkaia' || territorio === 'tenerife') {
+      fuente.avisosMunicipales = {}
+      for (const slug of Object.keys(file.avisosMunicipales || {})) {
+        const avisos = avisosVigentes(provincia.slug, slug, file, ahora)
+        if (avisos.length) fuente.avisosMunicipales[slug] = avisos
+      }
+    }
     fuente.warnings.push(...(file.incidencias || []))
     if (territorio === 'almeria' && file.guardias!.some(row => /por confirmar/i.test(String(row[7])) || /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s*-\s*\1$/.test(String(row[6])))) fuente.warnings.push('Algunas guardias tienen horario por confirmar: llama antes de acudir. No se consideran abiertas ni de 24 horas.')
     const fresco = frescuraGuardia(file.ts, ahora, tz)
@@ -183,7 +190,10 @@ export async function cargaGuardiasServicios(assets: Assets | undefined, consult
     // El lector existente es la única autoridad para fechas, turnos y confianza
     // de las coordenadas. Se recorta antes para no evaluar horarios de todo el país.
     const rawZona = file.guardias!.filter(row => typeof row[0] === 'number' && typeof row[1] === 'number' && Number.isFinite(row[0]) && Number.isFinite(row[1]) && servicioContienePunto(consulta.zona, row[0], row[1]))
-    const rows = guardiasForProvincia(parseGuardias({ ...file, guardias: rawZona }, ahora), provincia.id, territorio || undefined)
+    const publicadas = parseGuardias({ ...file, guardias: rawZona }, ahora)
+    const rows = guardiasForProvincia(publicadas, provincia.id, territorio || undefined)
+    // El calendario de Álava Norte aporta el punto de Otxandio, en Bizkaia.
+    if (territorio === 'alava') rows.push(...publicadas.filter(g => g.provinciaId === '48' && slugifyMunicipio(g.municipio) === 'otxandio'))
     const coordenadasDeclaradas = file.coordenadasOficiales === true || (territorio === 'madrid' && file.source === 'cofm.es')
     fuente.estado = coordenadasDeclaradas ? 'disponible' : 'sin_coordenadas'
     if (!coordenadasDeclaradas) fuente.warnings.push('No hay coordenadas oficiales verificadas para dibujar estas guardias. Consulta el listado provincial.')
@@ -203,7 +213,7 @@ export async function cargaGuardiasServicios(assets: Assets | undefined, consult
         proveedor: 'guardias-oficiales', categorias: ['farmacias-guardia'], guardable: false,
         nombre: g.direccion, direccion: g.direccion, municipio: g.municipio, lat: g.lat, lon: g.lng, telefono: g.telefono,
         horario: textoHorarioGuardia(g, file.ts, ahora, tz), fechaTurno, consultado: file.ts!, fuenteUrl: fuente.fuenteUrl,
-        directorioUrl: fuente.directorioUrl + '/' + slugifyMunicipio(g.municipio), estado: status, todoElDia: status === 'activa' && estado.todoElDia, estadoHasta: new Date(estadoHasta).toISOString(),
+        directorioUrl: (g.provinciaId === '48' ? '/farmacias/bizkaia' : fuente.directorioUrl) + '/' + slugifyMunicipio(g.municipio), estado: status, todoElDia: status === 'activa' && estado.todoElDia, estadoHasta: new Date(estadoHasta).toISOString(),
       })
     }
   }

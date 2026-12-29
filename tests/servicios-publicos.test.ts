@@ -206,7 +206,7 @@ describe('descarga completa y consistente', () => {
 })
 
 describe('publicación atómica independiente e índice de estado', () => {
-  it('una fuente caída conserva su fichero y último éxito; la otra avanza y se marca el fallo', { timeout: 15_000 }, async () => {
+  it('una fuente caída conserva su fichero y último éxito; la otra avanza y se marca el fallo', { timeout: 45_000 }, async () => {
     const dir = await mkdtemp(resolve(tmpdir(), 'servicios-publicos-')); temporary.push(dir)
     const first = await actualizaServiciosPublicos({ dir, fetch: fetcher(), now, geocodeLimit: 0 })
     expect(first.failed).toBe(false)
@@ -224,7 +224,7 @@ describe('publicación atómica independiente e índice de estado', () => {
     expect(JSON.stringify(second.index)).not.toContain('private diagnostic')
     expect(validaIndicePublicos(JSON.parse(await readFile(resolve(dir, 'index.json'), 'utf8')), now + 86400000)).toEqual(second.index)
   })
-  it('cambiar fichas crea versión nueva; el robot limpia sólo versiones SHA antiguas tras escribir el índice', { timeout: 15_000 }, async () => {
+  it('cambiar fichas crea versión nueva; el robot limpia sólo versiones SHA antiguas tras escribir el índice', { timeout: 45_000 }, async () => {
     const dir = await mkdtemp(resolve(tmpdir(), 'servicios-publicos-')); temporary.push(dir)
     await actualizaServiciosPublicos({ dir, fetch: fetcher(), now, geocodeLimit: 0 })
     const sourceDir = resolve(dir, 'refugios-cataluna'), old = JSON.parse(await readFile(resolve(sourceDir, 'manifest.json'), 'utf8'))

@@ -14,10 +14,11 @@
 //
 
 import { slugifyMunicipio } from './municipios'
-import { fechaHoraLocal } from '../../scripts/lib/fechas.mjs'
+import { fechaHoraLocal, instanteLocal } from '../../scripts/lib/fechas.mjs'
 import { corrigeZonaCervera } from '../../scripts/lib/guardias-rioja.mjs'
 
-import { estadoHorarioGuardia, fechaValida, horarioParaListado, intervaloDelDia } from './guardias-horarios'
+import { avisoExencion, puntosDudososCLM } from '../../scripts/lib/guardias-indicaciones.mjs'
+import { agrupaTurnos, estadoHorarioGuardia, fechaValida, horarioParaListado, intervaloDelDia } from './guardias-horarios'
 export { textoHorarioGuardia, tipoAtencionGuardia } from './guardias-horarios'
 
 export interface Guardia {
@@ -49,6 +50,7 @@ export interface GuardiasFile {
   consultadoFuente?: string
   incidencias?: string[]
   avisosMunicipales?: Record<string, string[]>
+  horariosAvisos?: Record<string, Array<{ inicio: string; fin: string }>>
   coordenadasOficiales?: boolean
   guardias?: unknown[][]
 }
@@ -150,10 +152,12 @@ export function parseGuardias(file: GuardiasFile | null, ahora = new Date()): Gu
   const ahoraLocal = fechaHoraLocal(ahora, zona)
   const captura = Date.parse(file.ts || '')
   const fechaConsulta = file.fecha || (Number.isFinite(captura) ? fechaHoraLocal(new Date(captura), zona).slice(0, 10) : '')
-  const out: Guardia[] = []
+  const dudosos = file.territorio === 'clm' ? puntosDudososCLM(file.guardias) : undefined
+  const filas: Guardia[] = []
   for (const row of file.guardias) {
     if (!Array.isArray(row)) continue
     const horario = str(row[6])
+    if (avisoExencion(horario + ' ' + str(row[7]))) continue
     const lat = num(row[0]), lng = num(row[1])
     const farmacia: Guardia = {
       lat, lng,
@@ -168,8 +172,15 @@ export function parseGuardias(file: GuardiasFile | null, ahora = new Date()): Gu
       horarioCompleto: file.territorio !== 'tenerife' || String(row[6] ?? '').length !== 100 || file.horariosCompletos === true,
       provinciaId: str(row[8]) || undefined,
       // Madrid ya publicaba coordenadas nativas verificadas antes de añadir la marca.
-      coordenadasFiables: (file.coordenadasOficiales === true || (file.territorio === 'madrid' && file.source === 'cofm.es')) && lat >= 27 && lat <= 44 && lng >= -19 && lng <= 5,
+      coordenadasFiables: !dudosos?.has(lat + ',' + lng) && (file.coordenadasOficiales === true || (file.territorio === 'madrid' && file.source === 'cofm.es')) && lat >= 27 && lat <= 44 && lng >= -19 && lng <= 5,
     }
+    // La zona cubierta pertenece al calendario vecino, la oficina a su municipio.
+    if (file.territorio === 'teruel' && slugifyMunicipio(farmacia.municipio) === 'checa') farmacia.provinciaId = '19'
+    if (file.territorio === 'alava' && slugifyMunicipio(farmacia.municipio) === 'otxandio') farmacia.provinciaId = '48'
+    filas.push(farmacia)
+  }
+  const out: Guardia[] = []
+  for (const farmacia of agrupaTurnos(filas, ahora, zona)) {
     if (file.territorio && fechaConsulta) {
       const vigente = horarioParaListado(farmacia, fechaConsulta, ahora, zona, ahoraLocal)
       if (vigente === null) continue
@@ -217,12 +228,55 @@ export function zonaGuardia(provinciaSlug: string): string {
   return ['las-palmas', 'santa-cruz-de-tenerife'].includes(provinciaSlug) ? 'Atlantic/Canary' : 'Europe/Madrid'
 }
 
+// Las primeras copias de Bizkaia y Tenerife sólo guardaban el día y mes en el aviso.
+function horarioAvisoAnterior(texto: string, fecha: string) {
+  const partes = /Del (\d\d)\/(\d\d) a las (\d\d:\d\d) al (\d\d)\/(\d\d) a las (\d\d:\d\d)/.exec(texto)
+  if (!partes) return
+  const dias = [-1, 0, 1].map(n => new Date(Date.parse(fecha + 'T12:00Z') + n * 86400000).toISOString().slice(0, 10))
+  const inicio = dias.find(d => d.endsWith(partes[2] + '-' + partes[1]))
+  const fin = dias.find(d => d.endsWith(partes[5] + '-' + partes[4]))
+  return { inicio: inicio + ' ' + partes[3], fin: fin + ' ' + partes[6] }
+}
+
+export function avisosVigentes(provincia: string, slug: string, datos?: GuardiasFile | null, ahora = new Date()): string[] {
+  const zona = zonaGuardia(provincia)
+  const vigencia = frescuraGuardia(datos?.ts, ahora, zona)
+  if (!datos || !vigencia.fiable || !datos.fecha || !fechaValida(datos.fecha)) return []
+  if (provincia === 'castellon' && vigencia.esHoy && datos.fecha === vigencia.fecha) {
+    const fecha = datos.fecha.split('-').reverse().join('/') + ' '
+    const avisos = (Array.isArray(datos.guardias) ? datos.guardias : []).filter(f => Array.isArray(f) && slugifyMunicipio(str(f[3])) === slug && str(f[6]).startsWith(fecha))
+      .map(f => avisoExencion(str(f[6]) + ' ' + str(f[7]))).filter(Boolean)
+    if (avisos.length) return [...new Set(avisos)]
+  }
+  if (!datos.guardiasVerificadas) return []
+  const avisos = (provincia === 'la-rioja' ? corrigeZonaCervera(datos) : datos).avisosMunicipales?.[slug]
+  if (!Array.isArray(avisos)) return []
+  const fecha = datos.fecha
+  return avisos.filter((texto, i) => {
+    const intervalo = datos.horariosAvisos?.[slug]?.[i] || horarioAvisoAnterior(texto, fecha)
+    if (!intervalo) return vigencia.esHoy && fecha === vigencia.fecha
+    // De la jornada de hoy también interesan los turnos que aún no han empezado.
+    const empezado = instanteLocal(intervalo.inicio, zona) <= ahora.getTime()
+    return (empezado || (vigencia.esHoy && fecha === vigencia.fecha)) && ahora.getTime() < instanteLocal(intervalo.fin, zona)
+  })
+}
+
 export function estadoGuardia(g: Guardia, actualizado?: string, ahora = new Date(), zona = 'Europe/Madrid') {
   if (!frescuraGuardia(actualizado, ahora, zona).fiable) return { conocida: false, abierta: false, todoElDia: false }
   return estadoHorarioGuardia(g, ahora, zona)
 }
 
 const FUENTES_RECUPERADAS: Record<string, string> = {
+  navarra: 'https://administracionelectronica.navarra.es/FarmaciasGuardia/',
+  cadiz: 'https://www.cofcadiz.es/farmacias-de-guardia/',
+  ourense: 'https://www.cofourense.es/buscador-de-farmacias-de-guardia/',
+  castellon: 'https://www.cofcastellon.org/farmaciasGuardia.jsp',
+  granada: 'https://www.cofgranada.com/Paginas/Farmacias_Guardia.asp',
+  murcia: 'https://guardias.cofrm.com/',
+  teruel: 'https://www.cofteruel.org/ciudadanos/listado-de-farmacias/?gl=0&guardia=1&localidad=all',
+  laspalmas: 'https://www.coflaspalmas.es/es/buscador-de-farmacias/',
+  valencia: 'https://www.micof.es/ver/124/',
+  alava: 'https://cofalava.org/farmacias-de-guardia/',
   lugo: 'https://www.coflugo.org/farmacia-guardia',
   madrid: 'https://www.cofm.es/es/buscador-de-farmacias/',
   bizkaia: 'https://www.cofbizkaia.eus/farmacia_de_guardia/',
@@ -238,6 +292,8 @@ const FUENTES_RECUPERADAS: Record<string, string> = {
   clm: 'https://farmaciasdeguardia.cofcam.es/',
 }
 export function fuenteGuardia(provinciaSlug: string, file?: GuardiasFile, ahora = new Date()): string | null {
+  if (provinciaSlug === 'bizkaia' && file?.territorio === 'alava') return FUENTES_RECUPERADAS.alava
+  if (provinciaSlug === 'guadalajara' && file?.territorio === 'teruel') return FUENTES_RECUPERADAS.teruel
   const known = FUENTES_RECUPERADAS[GUARDIAS_TERRITORIO_BY_PROVINCIA[provinciaSlug] || provinciaSlug]
   if (provinciaSlug === 'almeria' && file?.source === 'cofalmeria.com' && file.sourceUrl === 'https://guardias.cofalmeria.com/') return file.sourceUrl
   if (provinciaSlug === 'bizkaia') {
@@ -252,17 +308,13 @@ export function fuenteGuardia(provinciaSlug: string, file?: GuardiasFile, ahora 
     url.searchParams.set('fecha_guardia', fecha.split('-').reverse().join('/'))
     return url.href
   }
-  const value = known || file?.sourceUrl || (file?.source && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(file.source) ? 'https://' + file.source : '')
+  const value = known || file?.sourceUrl || ''
   try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : null } catch { return null }
 }
 
-// Filtra las guardias que pertenecen a una provincia concreta. Solo hace falta
-// para el fichero 'clm' (5 provincias en uno); alli el CP si viene y sus dos
-// primeros digitos son el codigo INE. Para el resto de ficheros no se filtra,
-// porque el CP suele estar vacio y filtrar dejaria la pagina sin resultados.
+// La provincia explícita prevalece sobre la zona atendida por el colegio.
 export function guardiasForProvincia(rows: Guardia[], provinciaId: string, territorio?: string): Guardia[] {
-  if (territorio !== 'clm') return rows
-  return rows.filter(g => g.provinciaId ? g.provinciaId === provinciaId : g.cp.length >= 2 && g.cp.slice(0, 2) === provinciaId)
+  return rows.filter(g => g.provinciaId ? g.provinciaId === provinciaId : territorio !== 'clm' || g.cp.startsWith(provinciaId))
 }
 
 export interface MunicipioGuardia {

@@ -1,4 +1,6 @@
 import { coordenadas, desplazaFecha, rangoGuardia, texto } from './guardias-fetch.mjs'
+import { instanteLocal } from './fechas.mjs'
+import { puntosDudososCLM } from './guardias-indicaciones.mjs'
 
 // Nombres completos del catálogo municipal: COFA recorta a 30 caracteres.
 const LOCALIDADES_COFA = new Map([
@@ -27,7 +29,7 @@ export function parseCLM(response, fecha) {
   }
   // Algunos turnos de la zona de Guadalajara se prestan en Teruel. El
   // listado se refiere a la farmacia donde se atiende, no a la zona cubierta.
-  return response.data.filter(f => !(f.numero_farmacia?.startsWith('TE-') && /\(Teruel\)$/i.test(texto(f.localidad)))).map(f => {
+  const filas = response.data.filter(f => !(f.numero_farmacia?.startsWith('TE-') && /\(Teruel\)$/i.test(texto(f.localidad)))).map(f => {
     const esRuidera = f.numero_farmacia === 'CR-0220-F' && texto(f.localidad).toUpperCase() === 'RUIDERA'
     const provinciaId = esRuidera ? '13' : PROVINCIAS_CLM[texto(f.provincia).toLowerCase()]
     const localidad = provinciaId === '45' && texto(f.localidad).toUpperCase() === 'VILLAFRANCA' && texto(f.zona).toUpperCase() === 'VILLAFRANCA DE LOS CABALLEROS'
@@ -41,6 +43,11 @@ export function parseCLM(response, fecha) {
       localidad, texto(f.telefono || f.telefono2), '', `${inicio}-${fin}`,
       f.guardia_localizada ? 'Guardia localizada: llama antes de acudir' : '', provinciaId]
   })
+  const dudosos = puntosDudososCLM(filas)
+  for (const fila of filas) {
+    if (dudosos.has(fila[0] + ',' + fila[1])) fila[0] = fila[1] = 0
+  }
+  return filas
 }
 
 export function parseCantabria(calendario, listado, fecha) {
@@ -103,10 +110,50 @@ export function turnosLasPalmas(guardias) {
   const fecha = s => /^(\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3]):[0-5]\d)(?::00)?$/.exec(String(s))?.[1]
   for (const g of Array.isArray(guardias) ? guardias : []) {
     const a = fecha(g.guardia_horario_fecha_inicio), b = fecha(g.guardia_horario_fecha_fin)
-    const horario = a && b && b > a ? a + '-' + b : ''
+    const horario = a && b && b > a && instanteLocal(b, 'Atlantic/Canary') > instanteLocal(a, 'Atlantic/Canary') ? a + '-' + b : ''
     const tipo = String(g.tipo_guardia || '').trim().toLowerCase()
     const nota = tipo === 'localizada' ? 'Guardia localizada: llama antes de acudir' : tipo === 'presencial' ? 'Guardia presencial' : 'Tipo de guardia por confirmar'
     salida.push({ horario, nota: horario ? nota : nota + ' · Horario por confirmar' })
   }
   return salida.length ? salida : [{ horario: '', nota: 'Horario por confirmar' }]
+}
+
+// El colegio reparte las guardias del día en apartados según la hora de la
+// consulta («Abiertas», «Abrirán pronto», «Cerradas»): hacen falta todos.
+export function filasLasPalmas(data, dia) {
+  const bloques = data?.data?.informacion
+  const filas = Array.isArray(bloques) && bloques.every(b => Array.isArray(b?.contenido)) ? bloques.flatMap(b => b.contenido) : []
+  const paginacion = data?.data?.metadatos?.paginacion
+  if (filas.length < 5 || filas.length > 200
+    || (paginacion && (Number(paginacion.totalPaginas) !== 1 || Number(paginacion.totalElementos) !== filas.length))) {
+    throw new Error('Las Palmas: listado incompleto o inesperado para ' + dia)
+  }
+  // Si repite la respuesta de otro día, no sirve para éste.
+  if (!filas.every(f => Array.isArray(f?.guardias) && f.guardias.some(g => String(g?.guardia_horario_fecha_inicio).startsWith(dia + ' ')))) {
+    throw new Error('Las Palmas: el colegio devuelve turnos de otro día en la consulta del ' + dia)
+  }
+  return filas
+}
+
+export function compruebaRelevoLasPalmas(guardias, ahora) {
+  const dia = ahora.slice(0, 10)
+  const relevo = dia + ' 09:00'
+  const ayer = desplazaFecha(dia, -1)
+  const salida = []
+  const confirmadas = new Set(), deMadrugada = new Set()
+  for (const fila of guardias) {
+    const horas = fila[6].split(' / ').filter(h => {
+      const inicio = h.slice(0, 16), fin = h.slice(17)
+      if (!h || fin <= inicio || !(instanteLocal(fin, 'Atlantic/Canary') > instanteLocal(inicio, 'Atlantic/Canary'))) {
+        throw new Error('Las Palmas: intervalo sin comprobar')
+      }
+      if (inicio.startsWith(dia) && inicio <= relevo && fin > relevo) confirmadas.add(fila[2] + '|' + fila[3])
+      if (inicio.startsWith(ayer) && fin > ahora) deMadrugada.add(fila[2] + '|' + fila[3])
+      return inicio.startsWith(dia) || (inicio.startsWith(ayer) && fin > ahora)
+    })
+    if (horas.length) salida.push([...fila.slice(0, 6), horas.join(' / '), fila[7]])
+  }
+  if (confirmadas.size < 5) throw new Error('Las Palmas: falta comprobar el relevo de las 09:00')
+  if (ahora < relevo && deMadrugada.size < 5) throw new Error('Las Palmas: faltan los turnos de esta madrugada')
+  return salida
 }

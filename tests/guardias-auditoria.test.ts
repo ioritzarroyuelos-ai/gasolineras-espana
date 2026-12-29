@@ -57,3 +57,22 @@ describe('guardias municipales contrastadas', () => {
     expect(avisosDelMunicipio('bizkaia', 'ermua', datos, new Date('2026-11-07T15:00:00Z'))).toBe('')
   })
 })
+
+describe('avisos al pasar del 28 al 29 de diciembre', () => {
+  const fecha = '2026-12-28', ts = fecha + 'T09:00:00Z'
+  it.each([
+    ['bizkaia', 'ermua', 'Eibar', '01:00', '08:00'],
+    ['santa-cruz-de-tenerife', 'adeje', 'Arona', '02:00', '09:00'],
+  ])('mantiene el aviso de %s a las dos locales y lo retira al terminar', (provincia, municipio, destino, madrugada, relevo) => {
+    const aviso = 'Acude a ' + destino + '. Del 28/12 a las 22:00 al 29/12 a las 09:00.'
+    const datos = { fecha, ts, guardiasVerificadas: true, avisosMunicipales: { [municipio]: [aviso] } }
+    const horariosAvisos = { [municipio]: [{ inicio: fecha + ' 22:00', fin: '2026-12-29 09:00' }] }
+    for (const copia of [datos, { ...datos, horariosAvisos }]) {
+      const consulta = (hora: string) => avisosDelMunicipio(provincia, municipio, copia, new Date('2026-12-29T' + hora + 'Z'))
+      expect(consulta(madrugada)).toContain(destino)
+      expect(consulta(relevo)).toBe('')
+    }
+    const caducada = { ...datos, horariosAvisos, ts: '2026-12-27T09:00:00Z' }
+    expect(avisosDelMunicipio(provincia, municipio, caducada, new Date('2026-12-29T01:00Z'))).toBe('')
+  })
+})

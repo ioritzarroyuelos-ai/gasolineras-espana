@@ -1,3 +1,4 @@
+import { avisoExencion } from '../../scripts/lib/guardias-indicaciones.mjs'
 import type { Guardia } from './guardias'
 import { fechaHoraLocal, instanteLocal } from '../../scripts/lib/fechas.mjs'
 
@@ -10,12 +11,18 @@ const modalidadCondicional = /puede ser localizada|localizada fuera (?:del|de) h
 
 export function tipoAtencionGuardia(g: Guardia): 'guardia' | 'apertura' | 'localizada' | 'observada' | 'sin_confirmar' {
   const texto = normaliza(g.horario + ' ' + g.horarioDesc)
-  if (!g.territorio) return 'sin_confirmar'
+  if (!g.territorio || avisoExencion(texto)) return 'sin_confirmar'
+  // Calendario de Alustante–Checa, diciembre de 2026. El relevo es a las diez.
+  if ((g.territorio === 'clm' || g.territorio === 'teruel') && normaliza(g.municipio) === 'checa') {
+    const intervalo = iso.exec(g.horario)
+    if (intervalo ? intervalo[1] >= '2026-12-28 10:00' && intervalo[2] <= '2027-01-01 10:00'
+      : g.fechaTurno && g.fechaTurno >= '2026-12-28' && g.fechaTurno <= '2026-12-31') return 'localizada'
+  }
+  if (!modalidadCondicional.test(texto) && /localit?zad[ao]|no presencial|puerta cerrada|previo aviso|previa llamada/.test(texto)) return 'localizada'
   if (g.territorio === 'caceres' && texto.includes('en servicio de urgencias en el momento de la consulta')) return 'observada'
   if (['tenerife','valencia'].includes(g.territorio) && !g.horarioDesc.startsWith('Calendario de guardias del colegio')) return 'apertura'
   if (g.territorio === 'caceres') return 'apertura'
   if (modalidadCondicional.test(texto)) return 'guardia'
-  if (/localizad[ao]|no presencial|puerta cerrada|previo aviso|previa llamada/.test(texto)) return 'localizada'
   if (g.territorio === 'laspalmas' && !g.horarioDesc && !iso.test(g.horario)) return 'sin_confirmar'
   if (g.territorio === 'huesca' && !/farmacia de guardia/.test(texto)) return 'sin_confirmar'
   if (g.territorio === 'palencia' && !g.fechaTurno) return 'sin_confirmar'
@@ -170,7 +177,9 @@ function datosHorario(g: Guardia, ahora: Date, zona: string): { texto: string; t
     const local = fechaHoraLocal(ahora, zona)
     const enRelevo = local.slice(11) >= '09:15' && local.slice(11) < '09:30'
     const confirmado = tramo(g.fechaTurno, '09:30', '09:15', true)
-    return { texto: h + ' · Entre las 09:15 y las 09:30, llama para confirmar el relevo.',
+    // Pasada la medianoche, las farmacias «de ayer» son precisamente estas.
+    const aviso = local.slice(0, 10) > g.fechaTurno ? h.replace(/\. DE 12 DE LA NOCHE .*$/i, '') : h
+    return { texto: aviso + ' · Entre las 09:15 y las 09:30, llama para confirmar el relevo.',
       tramos: confirmado && !enRelevo ? [confirmado] : [], turno24h: true }
   }
   if (g.territorio === 'pontevedra' && g.fechaTurno && (h === 'Turno diurno' || h === 'Turno nocturno')) {
@@ -195,11 +204,10 @@ function datosHorario(g: Guardia, ahora: Date, zona: string): { texto: string; t
     for (const parte of h.split(' / ')) {
       const m = iso.exec(parte)
       if (!m || m[2] <= m[1]) return { texto: 'Horario por confirmar: llama antes de acudir', tramos: [] }
-      const diaMes = (s: string) => s.slice(0, 10).split('-').reverse().join('/')
       if (g.territorio === 'bizkaia' && m[1].slice(0, 10) !== m[2].slice(0, 10)) {
-        etiquetas.push('Desde las ' + m[1].slice(-5) + ' del ' + diaMes(m[1]) + ' hasta las ' + m[2].slice(-5) + ' del ' + diaMes(m[2]))
+        etiquetas.push('Desde las ' + m[1].slice(-5) + ' del ' + fechaEscrita(m[1]) + ' hasta las ' + m[2].slice(-5) + ' del ' + fechaEscrita(m[2]))
       } else {
-        etiquetas.push(diaMes(m[1]) + ' de ' + m[1].slice(-5) + ' a ' + m[2].slice(-5) + (m[1].slice(0, 10) === m[2].slice(0, 10) ? '' : ' del ' + diaMes(m[2])))
+        etiquetas.push(fechaEscrita(m[1]) + ' de ' + m[1].slice(-5) + ' a ' + m[2].slice(-5) + (m[1].slice(0, 10) === m[2].slice(0, 10) ? '' : ' del ' + fechaEscrita(m[2])))
       }
       tramos.push([m[1], m[2]])
     }
@@ -222,14 +230,86 @@ function datosHorario(g: Guardia, ahora: Date, zona: string): { texto: string; t
   return { texto: h, tramos: !simples.length && g.fechaTurno ? horasDelCalendario(simple, g.fechaTurno) : simples }
 }
 
-export function textoHorarioGuardia(g: Guardia, _actualizado?: string, ahora = new Date(), zona = 'Europe/Madrid'): string {
+function fechaEscrita(fecha: string) { return fecha.slice(0, 10).split('-').reverse().join('/') }
+
+export function textoHorarioGuardia(g: Guardia, actualizado?: string, ahora = new Date(), zona = 'Europe/Madrid'): string {
   const { texto } = datosHorario(g, ahora, zona)
-  // «Quedan 6 horas» describe la hora de descarga, no la de la visita.
-  const isoHoras = iso.exec(g.horario)
-  const notaMadrid = /^Guardia de hoy (\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2})$/i.exec(g.horarioDesc.trim())
-  const repetida = isoHoras && notaMadrid && isoHoras[1].endsWith(notaMadrid[1]) && isoHoras[2].endsWith(notaMadrid[2])
-  const nota = repetida || /^(?:quedan?\s+\d+|abierta$)/i.test(g.horarioDesc) ? '' : g.horarioDesc.trim()
-  return [...new Set([texto, nota].filter(Boolean))].join(' · ') || 'Horario por confirmar: llama antes de acudir'
+  const absoluto = iso.exec(g.horario)
+  const nota = g.horarioDesc.trim()
+  const repetida = absoluto && (/^Guardia (?:de hoy|24 h \(hoy) \d\d:\d\d (?:[–-]|a mañana) \d\d:\d\d\)?$/i.test(nota)
+    || (g.territorio === 'asturias' && /^(?:De |Desde ).* de (?:ayer|hoy|mañana)$/i.test(nota)))
+  const detalle = repetida || /^(?:quedan?\s+\d+|abierta$)/i.test(nota) ? '' : nota
+  const horario = [...new Set([texto, detalle].filter(Boolean))].join(' · ') || 'Horario por confirmar: llama antes de acudir'
+  if (!/\b(?:ayer|hoy|mañana)\b/i.test(horario)) return horario
+  const fecha = g.fechaTurno || (actualizado && Number.isFinite(Date.parse(actualizado))
+    ? fechaHoraLocal(new Date(actualizado), zona).slice(0, 10) : absoluto?.[1].slice(0, 10))
+  if (!fecha || !fechaValida(fecha) || fecha === fechaHoraLocal(ahora, zona).slice(0, 10)) return horario
+  const desplazamiento: Record<string, number> = { ayer: -1, hoy: 0, mañana: 1 }
+  return horario.replace(/\b(ayer|hoy|mañana)\b/gi, (dia: string, _grupo: string, indice: number) => {
+    if (dia.toLowerCase() === 'mañana' && /la $/i.test(horario.slice(0, indice))) return dia
+    return fechaEscrita(desplaza(fecha, desplazamiento[dia.toLowerCase()]))
+  })
+}
+
+function uneTramos(tramos: Tramo[]) {
+  const unidos: Tramo[] = []
+  for (const [a, b] of tramos.sort((l, r) => l[0].localeCompare(r[0]))) {
+    const ultimo = unidos[unidos.length - 1]
+    if (ultimo && ultimo[1] >= a) { if (b > ultimo[1]) ultimo[1] = b }
+    else unidos.push([a, b])
+  }
+  return unidos
+}
+
+// Una fila por servicio continuo. Los descansos y las modalidades se mantienen separados.
+export function agrupaTurnos(filas: Guardia[], ahora: Date, zona: string): Guardia[] {
+  const grupos = new Map<string, Guardia[]>()
+  for (const g of filas) {
+    if (!g.direccion || !g.municipio || tipoAtencionGuardia(g) !== 'guardia'
+      || modalidadCondicional.test(normaliza(g.horario + ' ' + g.horarioDesc))) continue
+    const clave = JSON.stringify([g.territorio, g.provinciaId, normaliza(g.municipio), g.cp, g.fechaTurno,
+      g.direccion.toLowerCase(), g.telefono.replace(/\s/g, ''), g.lat, g.lng])
+    const grupo = grupos.get(clave) || []
+    grupo.push(g)
+    grupos.set(clave, grupo)
+  }
+  const cambios = new Map<Guardia, Guardia | null>()
+  const local = fechaHoraLocal(ahora, zona)
+  for (const grupo of grupos.values()) {
+    if (grupo.length < 2) continue
+    const todos = grupo.flatMap(g => {
+      const { tramos, turno24h } = datosHorario(g, ahora, zona)
+      const unidos = uneTramos(tramos)
+      if (turno24h || unidos.length !== 1) return []
+      const [inicio, fin] = unidos[0]
+      if (![inicio, fin].every(h => Number.isFinite(instanteLocal(h, zona)))) return []
+      return [{ g, inicio, fin }]
+    }).sort((a, b) => a.inicio.localeCompare(b.inicio))
+    // No prolongar con la guardia nueva una noche anterior ya terminada. Los tramos de
+    // la guardia consultada, o partidos a medianoche, sí hacen falta durante sus 24 horas
+    // si otros seguidos llegan hasta ahora, sea cual sea la hora de los cortes.
+    const llegaHastaAhora = (p: typeof todos[number]) => {
+      if (local >= desplaza(p.inicio.slice(0, 10), 1) + p.inicio.slice(10)) return false
+      let alcance = p.fin
+      for (const s of todos) if (s.inicio <= alcance && s.fin > alcance) alcance = s.fin
+      return alcance > local
+    }
+    const periodos = todos.filter(p => p.fin > local || p.fin.slice(0, 10) === p.inicio.slice(0, 10)
+      || ((p.fin.endsWith(' 00:00') || p.inicio.slice(0, 10) >= (p.g.fechaTurno || local)) && llegaHastaAhora(p)))
+    let anterior: typeof periodos[number] | undefined
+    for (const periodo of periodos) {
+      if (!anterior || anterior.fin < periodo.inicio) {
+        anterior = periodo
+        continue
+      }
+      const primera = cambios.get(anterior.g) || anterior.g
+      if (periodo.fin > anterior.fin) anterior.fin = periodo.fin
+      const notas = new Set([primera.horarioDesc, periodo.g.horarioDesc].filter(Boolean))
+      cambios.set(anterior.g, { ...primera, horario: anterior.inicio + '-' + anterior.fin, horarioDesc: [...notas].join(' · ') })
+      cambios.set(periodo.g, null)
+    }
+  }
+  return cambios.size ? filas.flatMap(g => cambios.has(g) ? cambios.get(g) || [] : g) : filas
 }
 
 export function estadoHorarioGuardia(g: Guardia, ahora: Date, zona: string) {
@@ -238,13 +318,7 @@ export function estadoHorarioGuardia(g: Guardia, ahora: Date, zona: string) {
   if (modalidadCondicional.test(normaliza(g.horario + ' ' + g.horarioDesc))) return desconocida
   const { tramos, turno24h } = datosHorario(g, ahora, zona)
   if (!tramos.length) return desconocida
-  const unidos: Tramo[] = []
-  for (const [a, b] of tramos.sort((l, r) => l[0].localeCompare(r[0]))) {
-    const ultimo = unidos[unidos.length - 1]
-    if (ultimo && ultimo[1] >= a) { if (b > ultimo[1]) ultimo[1] = b }
-    else unidos.push([a, b])
-  }
-  for (const [a, b] of unidos) {
+  for (const [a, b] of uneTramos(tramos)) {
     const inicio = instanteLocal(a, zona), fin = instanteLocal(b, zona)
     if (!Number.isFinite(inicio) || !Number.isFinite(fin) || fin <= inicio) return desconocida
     if (ahora.getTime() >= inicio && ahora.getTime() < fin) {

@@ -19,6 +19,22 @@ const as = { fetch: async (req: Request) => {
 const get = (ruta: string) => app.request(ruta, {}, { ASSETS: as } as never)
 
 describe('catálogo INE de Farmacias', () => {
+  it('reconoce solo las equivalencias comprobadas dentro de cada provincia', () => {
+    const nombres = {
+      '02029': 'chinchilla', '03081': 'jalon-xalo', '10051': 'casares-de-hurdes', '10082': 'garrovillas',
+      '12128': 'villafames', '15070': 'as-pontes', '25243': 'vielha', '30021': 'fuente-alamo',
+      '37256': 'povedas-de-las-cintas', '45040': 'casar-de-escalona', '48022': 'karrantza',
+      '48080': 'trapagaran', '50219': 'puebla-de-afinden-la',
+    }
+    for (const [ine, nombre] of Object.entries(nombres)) {
+      const mismos = catalogo.filter(m => m.ine.startsWith(ine.slice(0, 2)) && slugsFarmacia(m).includes(nombre))
+      expect(mismos.map(m => m.ine)).toEqual([ine])
+    }
+    expect(slugsFarmacia(catalogo.find(m => m.ine === '45168')!)).toEqual(expect.arrayContaining([
+      'toledo', 'toledo-casco-historico-y-sta-barbara', 'toledo-palomarejos', 'toledo-sta-m-benquerencia',
+    ]))
+  })
+
   it('contiene 8.132 municipios distintos, incorpora doce y respeta las dos bajas por fusión', () => {
     expect(catalogo).toHaveLength(8132)
     expect(new Set(catalogo.map(m => m.ine)).size).toBe(8132)

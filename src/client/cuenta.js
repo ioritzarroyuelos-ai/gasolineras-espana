@@ -12,6 +12,9 @@
   const ackKey = id => 'eu-cuenta-confirmado-v1:' + id;
   const $ = id => document.getElementById(id);
   let user = null, generation = 0, baseline = {}, pending = {}, status = 'checking';
+  // Quién ha dicho el servidor que hay (null, nadie): ante un fallo se sigue como
+  // invitado. Sólo vale mientras la copia compartida siga siendo de esa cuenta.
+  let checked;
   let pulling = false, writing = false, confirmed = false, refreshPromise = null;
   let retryTimer, retries = 0;
   const requests = new Set();
@@ -176,7 +179,10 @@
         if (!current(gen, id)) return;
         if (!record(response.data)) throw new Error('invalid_sync');
         const remote = acknowledged(id, response.data), data = clone(remote);
-        baseline = clone(remote); pending = readPending(id);
+        baseline = clone(remote); 
+        // Si contradice lo que se acaba de guardar, puede llegar atrasada: no prueba nada.
+        for (const key of keys) known[key] = equal(response.data[key] ?? null, remote[key] ?? null) ? remote[key] ?? null : undefined;
+        pending = readPending(id);
         for (const key of keys) if (pending[key]) {
           const entry = pending[key], value = reconcile(key, remote[key], entry);
           pending = updatePending(id, key, { ...entry, base: remote[key] ?? null, value }, entry.revision);
@@ -189,7 +195,7 @@
       if (!current(gen, id)) return;
       confirmed = false; status = 'error'; emit('status', []);
       retry(error, gen, id);
-      if ([401, 409].includes(error.status)) { switchUser(null); refreshPromise = null; }
+      if ([401, 409].includes(error.status)) { checked = undefined; switchUser(null); refreshPromise = null; }
     } finally { if (gen === generation) pulling = false; }
     if (current(gen, id) && confirmed) await flush();
   }
@@ -210,7 +216,7 @@
             // lists use an ordinary request, with the durable queue as fallback.
             await request('/api/sync/' + encodeURIComponent(key), { method: 'PUT', body, keepalive: body.length <= 16000 }, id);
             if (!current(gen, id)) return;
-            baseline[key] = value;
+            baseline[key] = value; known[key] = value;
             const ack = json(ackKey(id)); ack[key] = { value, until: Date.now() + 60000 }; write(ackKey(id), JSON.stringify(ack));
             pending = updatePending(id, key, null, entry.revision); cache();
           }
@@ -225,7 +231,7 @@
       if (!current(gen, id)) return;
       status = 'pending'; emit('status', []);
       retry(error, gen, id);
-      if ([401, 409].includes(error.status)) { switchUser(null); refreshPromise = null; }
+      if ([401, 409].includes(error.status)) { checked = undefined; switchUser(null); refreshPromise = null; }
     } finally {
       if (gen === generation) {
         writing = false;
@@ -237,14 +243,34 @@
     if (!keys.includes(key)) return Promise.resolve();
     if (user && read(ownerKey) !== user.sub) { sharedOwnerChanged(); return refresh(); }
     if (!user) { write(guestKey, JSON.stringify(snapshot())); emit('local', [key]); return Promise.resolve(); }
-    const value = snapshot()[key] ?? (lists.includes(key) ? [] : null);
+    queue(key, snapshot()[key] ?? (lists.includes(key) ? [] : null));
+    cache(); status = 'saving'; emit('local', [key]);
+    return confirmed ? flush() : pull();
+  }
+  function queue(key, value) {
     pending = readPending(user.sub);
     baseline = json(baselineKey(user.sub), baseline);
     const previous = pending[key], base = previous?.base ?? baseline[key] ?? null;
     const entry = { base, value, revision: crypto.randomUUID(),
       ...(lists.includes(key) ? { ops: changes(previous?.value ?? base, value, previous?.ops) } : {}) };
-    pending = updatePending(user.sub, key, entry); cache(); status = 'saving'; emit('local', [key]);
-    return confirmed ? flush() : pull();
+    pending = updatePending(user.sub, key, entry);
+    return entry.revision;
+  }
+  // Cambia una preferencia sólo si cabe entera: primero la cola y después la copia de
+  // aquí. Devuelve falso, sin haber tocado nada, si no cabe o si la cuenta ya es otra.
+  async function elegir(key, value) {
+    if (user && read(ownerKey) !== user.sub) { sharedOwnerChanged(); await refresh(); return false; }
+    if (!user) { if (!write(key, value)) return false; await changed(key); return true; }
+    const id = user.sub, previous = readPending(id)[key];
+    let revision;
+    // Un navegador antiguo puede no saber crear la revisión.
+    try { revision = queue(key, value); } catch { return false; }
+    pending = readPending(id);
+    if (pending[key]?.revision !== revision) return false;
+    if (!write(key, value)) { pending = updatePending(id, key, previous || null, revision); return false; }
+    cache(); status = 'saving'; emit('local', [key]);
+    await (confirmed ? flush() : pull());
+    return true;
   }
   async function refresh() {
     if (refreshPromise) return refreshPromise;
@@ -253,6 +279,7 @@
       try {
         const response = await request('/api/me');
         if (gen !== generation) return;
+        checked = response.user?.sub || null;
         const next = response.user?.sub ? response.user : null;
         if (next?.sub !== user?.sub) switchUser(next);
         else user = next;
@@ -265,7 +292,7 @@
   }
   function sharedOwnerChanged() {
     // No restaurar aquí el invitado: la otra pestaña ya dejó la copia correcta.
-    invalidate(); user = null; pending = {}; baseline = {}; status = 'checking'; emit('account');
+    invalidate(); user = null; checked = undefined; pending = {}; baseline = {}; status = 'checking'; emit('account');
   }
   // Do not expose the previous account's working copy while the cookie is checked.
   const previousOwner = read(ownerKey);
@@ -384,7 +411,16 @@
     await Promise.all(keys.map(changed));
     return true;
   }
-  window.EUCuenta = { ready, get user() { return user; }, get status() { return status; }, changed, refresh, servicios, itv, exportarDatos, vaciarPreferencias };
+  // Lo que hay aquí es lo que tiene la cuenta, o está de verdad en cola para subir: ni
+  // una copia antigua sin comparar ni un navegador sin espacio cuentan como guardado.
+  // Se compara con lo último que respondió la cuenta, no con la base del navegador.
+  let known = {};
+  function guardada(key) {
+    if (!user) return true;
+    const value = snapshot()[key] ?? null, queued = readPending(user.sub)[key];
+    return queued ? equal(queued.value, value) : confirmed && equal(known[key], value);
+  }
+  window.EUCuenta = { ready, get user() { return user; }, get status() { return status; }, get comprobada() { return checked !== undefined && read(ownerKey) === checked; }, guardada, elegir, changed, refresh, servicios, itv, exportarDatos, vaciarPreferencias };
 
   function closeMenu() { if ($('user-dropdown')) $('user-dropdown').hidden = true; $('btn-user')?.setAttribute('aria-expanded', 'false'); }
   $('btn-user')?.addEventListener('click', () => {
@@ -409,7 +445,7 @@
     $('btn-logout').disabled = true;
     try {
       await request('/api/auth/logout', { method: 'POST' });
-      switchUser(null); closeMenu(); $('btn-login')?.focus();
+      checked = null; switchUser(null); closeMenu(); $('btn-login')?.focus();
       window.google?.accounts?.id?.disableAutoSelect();
     } catch { status = 'logoutError'; emit('status', []); }
     finally { $('btn-logout').disabled = false; }
@@ -454,7 +490,7 @@
           try {
             const result = await request('/api/auth/google', { method: 'POST', body: JSON.stringify({ credential: response.credential }) });
             if (!result.user?.sub) throw new Error('invalid_user');
-            switchUser(result.user); await pull(); closeModal();
+            checked = result.user.sub; switchUser(result.user); await pull(); closeModal();
           } catch { modalMessage('No se pudo iniciar sesión. Vuelve a pulsar el botón de Google.', true); }
         } });
       const container = $('gsi-button-container'); container.replaceChildren();

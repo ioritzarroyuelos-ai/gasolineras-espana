@@ -62,6 +62,8 @@ export const MASTHEAD_CSS = PORTAL_TOKENS + `
 /* Un solo «Tu municipio» por página: con buscador manda su etiqueta; el chip
    solo aparece donde no hay formulario (secciones compactas sin buscador). */
 .masthead:has(.mh-local) .mh-location{display:none}
+#municipio-pregunta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px;padding:12px 14px;border:1px solid var(--eu-line);border-radius:8px;font-size:14px}
+#municipio-pregunta p{flex:1 1 300px;margin:0;color:inherit}#municipio-pregunta .aviso{flex-basis:100%}#municipio-pregunta button{min-height:44px;padding:8px 14px;border:1px solid currentColor;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer}
 .masthead .mh-nav{max-width:1120px;margin:18px auto 0;display:flex;flex-wrap:wrap;gap:4px;padding:0 0 12px;border:0}
 .masthead .mh-nav a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 17px;border-radius:6px;font-size:13px;font-weight:650;color:var(--mh-muted);text-decoration:none;white-space:nowrap}
 .masthead .mh-nav a:hover,.masthead .mh-location:hover{background:var(--mh-brand-soft);color:var(--mh-brand-dark)}

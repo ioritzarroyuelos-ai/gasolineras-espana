@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fechaMadrid, USER_AGENT } from './lib/guardias-fetch.mjs'
-import { barrerDirectorio, leerDirectorio, copiaConIncidencia, INCIDENCIA_COBERTURA, DETALLE_COBERTURA } from './lib/guardias-barcelona.mjs'
+import { barrerDirectorio, consultaPausada, leerDirectorio, copiaConIncidencia, INCIDENCIA_COBERTURA, DETALLE_COBERTURA } from './lib/guardias-barcelona.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = process.env.GUARDIAS_OUT_DIR || resolve(__dirname, '..', 'public', 'data')
@@ -28,9 +28,7 @@ const OUT_FILE = resolve(DATA_DIR, 'guardias-barcelona.json')
 
 // El servidor ignora los bordes del recuadro y ordena por cercanía al punto.
 const apiUrl = (lat, lng) => `https://www.farmaguia.net/desktop/api/pharmacies?lat=${lat}&lng=${lng}&lasw=41.20&losw=1.35&lane=42.45&lone=2.95&open=0`
-const PAUSA_MS = 4000, CUPO_MINIMO = 20, ESPERA_CUPO_MS = 45_000
 const espera = ms => new Promise(r => setTimeout(r, ms))
-let primera = true
 const REFERER = 'https://www.farmaguia.net/desktop/ca'
 
 function guardarIncidenciaFija() {
@@ -50,9 +48,8 @@ function conservar(detalle) {
 }
 
 async function fetchDirectorio(lat, lng) {
-  if (!primera) await espera(PAUSA_MS)
-  primera = false
   const res = await fetch(apiUrl(lat, lng), {
+    redirect: 'manual',
     headers: {
       'User-Agent': USER_AGENT,
       Accept: 'application/json',
@@ -63,14 +60,12 @@ async function fetchDirectorio(lat, lng) {
   })
   const limit = res.headers.get('x-ratelimit-limit')
   const remaining = res.headers.get('x-ratelimit-remaining')
-  if (!res.ok) {
+  if (res.status !== 200) {
     await res.body?.cancel().catch(() => {})
     const cuota = limit ? ` Cuota ${remaining ?? '?'}/${limit}.` : ''
     throw new Error(`HTTP ${res.status}.${cuota}`)
   }
-  // El cupo es por minuto: si queda poco, se deja pasar antes de seguir.
-  if (remaining !== null && Number(remaining) < CUPO_MINIMO) await espera(ESPERA_CUPO_MS)
-  return res.json()
+  return { payload: await res.json(), restante: remaining }
 }
 
 async function main() {
@@ -78,7 +73,7 @@ async function main() {
   console.log('Descargando directorio provincial de farmacias (farmaguia.net)...')
   let payload
   try {
-    payload = await barrerDirectorio(fetchDirectorio)
+    payload = await barrerDirectorio(consultaPausada(fetchDirectorio, { espera }))
     console.log(`  ${payload.total} farmacias en ${payload.consultas} consultas`)
   } catch (e) {
     conservar(e instanceof Error ? e.message : String(e))

@@ -193,10 +193,14 @@ export async function barrerDirectorio(consulta, { maxConsultas = MAX_CONSULTAS,
     if (consultas >= maxConsultas) throw new Error(`El barrido no ha cubierto la provincia en ${maxConsultas} consultas.`)
     // Se empieza por una esquina y se sigue por el centro de lo que queda sin cubrir.
     const [lat, lng] = pendientes[consultas ? pendientes.length >> 1 : 0]
-    const lista = farmaciasDelPayload(await consulta(lat, lng))
+    const payload = await consulta(lat, lng), lista = farmaciasDelPayload(payload)
     consultas++
     if (!lista) throw new Error('La respuesta no trae el directorio de farmacias.')
     if (lista.length > TOPE_RESPUESTA) throw new Error(`Respuesta inesperada: ${lista.length} farmacias en una consulta.`)
+    if (typeof payload.total === 'number' && payload.total !== lista.length) throw new Error(`El listado viene cortado: declara total ${payload.total} y trae ${lista.length}.`)
+    // Solo la primera respuesta puede ser el directorio entero: una corta después
+    // de una completa contradice que el servicio entregue siempre las más cercanas.
+    if (lista.length < TOPE_RESPUESTA && consultas > 1) throw new Error(`Respuesta corta inesperada: ${lista.length} farmacias tras una consulta completa.`)
     let lejana = 0
     for (const f of lista) {
       const numero = campo(f, 'numeroFarmacia', 'NumeroFarmacia')
@@ -205,7 +209,9 @@ export async function barrerDirectorio(consulta, { maxConsultas = MAX_CONSULTAS,
       const medida = distanciaM(lat, lng, Number(campo(f, 'latitud', 'Latitud')), Number(campo(f, 'longitud', 'Longitud')))
       // La distancia declarada tiene que ser la real desde el punto pedido.
       if (!Number.isFinite(dicha) || !Number.isFinite(medida) || Math.abs(dicha - medida) > 50) throw new Error('El servicio no confirma la distancia de sus resultados; no se puede demostrar la cobertura.')
-      lejana = Math.max(lejana, dicha)
+      // El radio solo demuestra la cobertura si la lista llega de cerca a lejos.
+      if (dicha < lejana) throw new Error('El servicio no entrega los resultados por cercanía; no se puede demostrar la cobertura.')
+      lejana = dicha
     }
     // Menos del tope: el servicio ha entregado todo lo que tiene.
     if (lista.length < TOPE_RESPUESTA) { pendientes = []; break }
@@ -214,4 +220,17 @@ export async function barrerDirectorio(consulta, { maxConsultas = MAX_CONSULTAS,
     pendientes = pendientes.filter(p => distanciaM(lat, lng, p[0], p[1]) > radio)
   }
   return { data: [...fichas.values()], total: fichas.size, consultas }
+}
+
+// Ritmo de las consultas: una pausa entre peticiones y otra más larga si el
+// cupo por minuto que anuncia el servicio está bajo. La espera va antes de la
+// siguiente petición, con la respuesta anterior ya leída.
+export function consultaPausada(pedir, { espera, pausaMs = 4000, cupoMinimo = 20, esperaCupoMs = 45_000 } = {}) {
+  let siguiente = 0
+  return async (lat, lng) => {
+    if (siguiente) await espera(siguiente)
+    const { payload, restante } = await pedir(lat, lng)
+    siguiente = restante !== null && restante !== undefined && Number(restante) < cupoMinimo ? esperaCupoMs : pausaMs
+    return payload
+  }
 }

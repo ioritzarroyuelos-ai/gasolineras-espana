@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/guardias/barcelona-api.json'
 import {
-  barrerDirectorio, BBOX, distanciaM, rejillaProvincia, copiaConIncidencia, DETALLE_COBERTURA, esGuardia, INCIDENCIA_COBERTURA, leerDirectorio, mapearGuardias, motivoCobertura, textoIncidencia,
+  barrerDirectorio, consultaPausada, BBOX, distanciaM, rejillaProvincia, copiaConIncidencia, DETALLE_COBERTURA, esGuardia, INCIDENCIA_COBERTURA, leerDirectorio, mapearGuardias, motivoCobertura, textoIncidencia,
 } from '../scripts/lib/guardias-barcelona.mjs'
 
 function motivo(payload: Parameters<typeof motivoCobertura>[0]): string {
@@ -102,7 +102,8 @@ describe('Farmaguia: recorrido de la provincia por zonas', () => {
     const puntos: Array<[number, number]> = []
     const consulta = async (lat: number, lng: number) => {
       puntos.push([lat, lng])
-      return { data: fichas.map(f => ({ ...f, distancia: Math.round(distanciaM(lat, lng, f.latitud, f.longitud)) })).sort((a, b) => a.distancia - b.distancia).slice(0, 500).map(cambia), total: 500 }
+      const data = fichas.map(f => ({ ...f, distancia: Math.round(distanciaM(lat, lng, f.latitud, f.longitud)) })).sort((a, b) => a.distancia - b.distancia).slice(0, 500).map(cambia)
+      return { data, total: data.length }
     }
     return { consulta, puntos }
   }
@@ -141,6 +142,35 @@ describe('Farmaguia: recorrido de la provincia por zonas', () => {
     let veces = 0
     await expect(barrerDirectorio(async () => { veces++; throw new Error('HTTP 403.') })).rejects.toThrow('HTTP 403.')
     expect(veces).toBe(1)
+  })
+
+  it('no publica un directorio parcial si una respuesta posterior llega corta, vacía o desordenada', async () => {
+    const fichas = provincia()
+    const trasCuatro = (altera: (r: { data: Record<string, unknown>[]; total: number }) => unknown) => {
+      const { consulta, puntos } = servicio(fichas)
+      return { puntos, consulta: async (lat: number, lng: number) => { const r = await consulta(lat, lng); return puntos.length === 5 ? altera(r) : r } }
+    }
+    const vacia = trasCuatro(() => ({ data: [], total: 0 }))
+    await expect(barrerDirectorio(vacia.consulta)).rejects.toThrow('Respuesta corta inesperada: 0 farmacias')
+    expect(vacia.puntos).toHaveLength(5)
+    await expect(barrerDirectorio(trasCuatro(r => ({ data: r.data.slice(0, 499), total: 499 })).consulta)).rejects.toThrow('Respuesta corta inesperada: 499 farmacias')
+    await expect(barrerDirectorio(trasCuatro(r => ({ data: r.data.slice(0, 499), total: 500 })).consulta)).rejects.toThrow('declara total 500 y trae 499')
+    // Una farmacia lejana colada al principio: la lista ya no va de cerca a lejos.
+    await expect(barrerDirectorio(trasCuatro(r => ({ data: [r.data[499], ...r.data.slice(0, 499)], total: 500 })).consulta)).rejects.toThrow('no entrega los resultados por cercanía')
+    // También en la primera consulta se respeta el total declarado.
+    await expect(barrerDirectorio(async () => ({ data: [], total: 500 }))).rejects.toThrow('declara total 500 y trae 0')
+  })
+
+  it('lee cada respuesta antes de esperar y va más despacio si queda poco cupo', async () => {
+    const pasos: string[] = []
+    const restantes = [40, 19, 30, null]
+    const consulta = consultaPausada(async (lat, lng) => { pasos.push(`pide ${lat},${lng}`); return { payload: { n: pasos.length }, restante: restantes.shift() } },
+      { espera: async ms => { pasos.push('espera ' + ms) } })
+    expect(await consulta(1, 2)).toEqual({ n: 1 })
+    expect(pasos).toEqual(['pide 1,2'])
+    await consulta(3, 4); await consulta(5, 6); await consulta(7, 8)
+    // Sin espera antes de la primera ni después de la última; 45 s tras ver cupo 19.
+    expect(pasos).toEqual(['pide 1,2', 'espera 4000', 'pide 3,4', 'espera 45000', 'pide 5,6', 'espera 4000', 'pide 7,8'])
   })
 
   it('la rejilla cubre el recuadro provincial con celdas de unos 550 metros', () => {

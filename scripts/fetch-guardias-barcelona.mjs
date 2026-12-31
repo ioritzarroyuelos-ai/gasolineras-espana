@@ -3,29 +3,34 @@
 // farmaguia.net (web del COF Barcelona).
 //
 // El listado único /desktop/data.html?a=posicio responde 404. El sitio nuevo
-// llama a /desktop/api/pharmacies con el recuadro visible. Una sola petición,
-// sin reintentos: el cupo anunciado es 60 y un 403 puede ser un bloqueo
-// anti-bot (la privacidad cita Cloudflare Turnstile). No se envían cookies ni
-// un identificador de navegador.
+// llama a /desktop/api/pharmacies y entrega las 500 farmacias más cercanas al
+// punto pedido. El robot recorre la provincia por puntos hasta cubrirla
+// (scripts/lib/guardias-barcelona.mjs), despacio y sin reintentos: el cupo
+// anunciado es 60 por minuto y parece compartido con los visitantes, así que
+// se deja una pausa entre consultas y se espera si queda poco. Cualquier
+// respuesta que no sea 200 (un 403 puede ser un bloqueo anti-bot; la
+// privacidad cita Cloudflare Turnstile) detiene el recorrido. No se envían
+// cookies ni un identificador de navegador.
 //
-// Solo se sustituye la copia si el directorio provincial llega entero
-// (más de 999 farmacias, y total coincidente si viene declarado). Si no,
-// se mantiene el fichero anterior y la incidencia explica la causa.
+// Solo se sustituye la copia si el recorrido cubre la provincia entera y
+// reúne el directorio (más de 999 farmacias). Si no, se mantiene el fichero
+// anterior y la incidencia explica la causa.
 
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fechaMadrid, USER_AGENT } from './lib/guardias-fetch.mjs'
-import { leerDirectorio, copiaConIncidencia, INCIDENCIA_COBERTURA, DETALLE_COBERTURA } from './lib/guardias-barcelona.mjs'
+import { barrerDirectorio, leerDirectorio, copiaConIncidencia, INCIDENCIA_COBERTURA, DETALLE_COBERTURA } from './lib/guardias-barcelona.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const DATA_DIR = resolve(__dirname, '..', 'public', 'data')
+const DATA_DIR = process.env.GUARDIAS_OUT_DIR || resolve(__dirname, '..', 'public', 'data')
 const OUT_FILE = resolve(DATA_DIR, 'guardias-barcelona.json')
 
-// Centro del bbox provincial. El servidor actual ignora los bordes y recorta
-// a las 500 más cercanas; si más adelante devuelve el directorio, esta misma
-// petición sirve para filtrar Guardia=1 en local.
-const API_URL = 'https://www.farmaguia.net/desktop/api/pharmacies?lat=41.825&lng=2.15&lasw=41.20&losw=1.35&lane=42.45&lone=2.95&open=0'
+// El servidor ignora los bordes del recuadro y ordena por cercanía al punto.
+const apiUrl = (lat, lng) => `https://www.farmaguia.net/desktop/api/pharmacies?lat=${lat}&lng=${lng}&lasw=41.20&losw=1.35&lane=42.45&lone=2.95&open=0`
+const PAUSA_MS = 4000, CUPO_MINIMO = 20, ESPERA_CUPO_MS = 45_000
+const espera = ms => new Promise(r => setTimeout(r, ms))
+let primera = true
 const REFERER = 'https://www.farmaguia.net/desktop/ca'
 
 function guardarIncidenciaFija() {
@@ -44,8 +49,10 @@ function conservar(detalle) {
   process.exit(1)
 }
 
-async function fetchDirectorio() {
-  const res = await fetch(API_URL, {
+async function fetchDirectorio(lat, lng) {
+  if (!primera) await espera(PAUSA_MS)
+  primera = false
+  const res = await fetch(apiUrl(lat, lng), {
     headers: {
       'User-Agent': USER_AGENT,
       Accept: 'application/json',
@@ -61,6 +68,8 @@ async function fetchDirectorio() {
     const cuota = limit ? ` Cuota ${remaining ?? '?'}/${limit}.` : ''
     throw new Error(`HTTP ${res.status}.${cuota}`)
   }
+  // El cupo es por minuto: si queda poco, se deja pasar antes de seguir.
+  if (remaining !== null && Number(remaining) < CUPO_MINIMO) await espera(ESPERA_CUPO_MS)
   return res.json()
 }
 
@@ -69,7 +78,8 @@ async function main() {
   console.log('Descargando directorio provincial de farmacias (farmaguia.net)...')
   let payload
   try {
-    payload = await fetchDirectorio()
+    payload = await barrerDirectorio(fetchDirectorio)
+    console.log(`  ${payload.total} farmacias en ${payload.consultas} consultas`)
   } catch (e) {
     conservar(e instanceof Error ? e.message : String(e))
   }

@@ -17,3 +17,8 @@ export function parseAdreca(raw: unknown): { calle: string; cp: string; ciudad: 
 export function mapearGuardias(lista: readonly unknown[]): { filas: (string | number)[][]; descartadasCoord: number }
 export function leerDirectorio(payload: unknown): { filas: (string | number)[][]; descartadasCoord: number }
 export function copiaConIncidencia<T extends { guardias?: unknown }>(file: T, texto: string): T & { incidencias: string[] }
+export const TOPE_RESPUESTA: number
+export const MAX_CONSULTAS: number
+export function distanciaM(lat1: number, lng1: number, lat2: number, lng2: number): number
+export function rejillaProvincia(bbox?: { minLat: number; maxLat: number; minLng: number; maxLng: number }): [number, number][]
+export function barrerDirectorio(consulta: (lat: number, lng: number) => Promise<unknown>, opciones?: { maxConsultas?: number; puntos?: [number, number][] }): Promise<{ data: unknown[]; total: number; consultas: number }>

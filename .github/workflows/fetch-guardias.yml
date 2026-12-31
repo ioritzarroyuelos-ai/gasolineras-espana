@@ -277,8 +277,8 @@ jobs:
         id: barcelona
         if: inputs.solo_avila != true && inputs.solo_almeria != true && inputs.solo_valencia_tenerife != true
         continue-on-error: true
-        # Una petición al directorio. Si no cubre la provincia, conserva la copia.
-        timeout-minutes: 5
+        # Recorre la provincia por zonas, con pausas. Si no la cubre, conserva la copia.
+        timeout-minutes: 10
         run: node scripts/fetch-guardias-barcelona.mjs
 
       - name: Guardias Baleares (COFIB ASMX)

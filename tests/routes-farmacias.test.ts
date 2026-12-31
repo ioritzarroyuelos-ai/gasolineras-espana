@@ -1,7 +1,4 @@
-// @ts-expect-error El proyecto no declara los tipos de Node; la prueba lee el catálogo real.
-import { readFileSync } from 'node:fs'
-// @ts-expect-error Igual que la línea anterior.
-import { resolve } from 'node:path'
+import catalogoMeteorologico from '../public/data/tiempo/municipios.json?raw'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { Hono } from 'hono'
 import servidor from '../src/index'
@@ -252,7 +249,7 @@ describe('rutas /farmacias/* tras extraer a src/routes/farmacias.ts (B1)', () =>
 
   it('Buscar ofrece el municipio y la provincia cuando el nombre vale para los dos', async () => {
     // Con el catálogo real: Castelló es un municipio de Valencia y el nombre cooficial de Castellón.
-    const real = JSON.parse(readFileSync(resolve('public/data/localidades-index.json'), 'utf8'))
+    const real = JSON.parse(catalogoMeteorologico).municipios
     const datos = { ASSETS: { fetch: async (req: Request) => req.url.endsWith('/localidades-index.json') ? Response.json(real) : new Response(null, { status: 404 }) } }
     const res = await app.request('/farmacias/buscar?q=' + encodeURIComponent('Castelló'), {}, datos)
     expect(res.status).toBe(200)

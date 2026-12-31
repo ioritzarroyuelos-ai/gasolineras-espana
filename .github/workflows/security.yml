@@ -5,6 +5,10 @@
 # descubiertas contra versiones ya deployadas de nuestras deps).
 #
 # Policy de fallos (intencionada):
+#   - Excepción común a npm audit y osv-scanner: un cambio que solo trae datos
+#     (public/data/, ver scripts/solo-datos.mjs) no introduce la vulnerabilidad,
+#     que ya está en main. Queda como aviso y los datos se publican; el código
+#     sigue parado y el cron diario falla y avisa por Telegram hasta arreglarla.
 #   - npm audit: falla con severity=moderate+ en deps de RUNTIME (--omit=dev).
 #     El ruido de moderate en dev-deps (vitest, lhci, etc.) lo captura OSV-Scanner
 #     abajo con mejor contexto de paths. Aqui queremos que cualquier CVE moderate+
@@ -45,6 +49,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # El commit anterior permite saber qué ficheros trae este cambio.
+          fetch-depth: 2
 
       - uses: actions/setup-node@v7
         with:
@@ -56,12 +63,27 @@ jobs:
         # OSV-Scanner mas abajo, con CVEs actualizadas y por paths reales.
         run: npm ci --no-audit --no-fund --omit=dev
 
+      - name: ¿Este cambio solo trae datos?
+        id: cambio
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.before }}
+        run: node scripts/solo-datos.mjs >> "$GITHUB_OUTPUT"
+
       - name: Audit runtime deps
         # Umbral moderate: en el bundle del Worker tenemos menos de 10 paquetes
         # directos (hono, zod) y las transitivas son pocas. Un moderate ahi es
         # accionable, no ruido. Si en algun momento un moderate transitivo no
         # tiene fix upstream, se documenta la excepcion con `npm audit --exclude`.
-        run: npm audit --omit=dev --audit-level=moderate
+        env:
+          SOLO_DATOS: ${{ steps.cambio.outputs.solo_datos }}
+        run: |
+          if npm audit --omit=dev --audit-level=moderate; then exit 0; fi
+          if [ "$SOLO_DATOS" = 'true' ]; then
+            echo '::warning::Hay un aviso de seguridad en una dependencia. Este cambio solo trae datos y no lo introduce: los datos se publican y el código queda parado hasta actualizarla.'
+            exit 0
+          fi
+          exit 1
 
   gitleaks:
     name: gitleaks (secret scan)
@@ -114,8 +136,24 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
+        with:
+          # El commit anterior permite saber qué ficheros trae este cambio.
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: ¿Este cambio solo trae datos?
+        id: cambio
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.before }}
+        run: node scripts/solo-datos.mjs >> "$GITHUB_OUTPUT"
 
       - name: Run OSV-Scanner
+        # En un cambio que solo trae datos el hallazgo queda como aviso.
+        continue-on-error: ${{ steps.cambio.outputs.solo_datos == 'true' }}
         uses: google/osv-scanner-action/osv-scanner-action@v2.3.5
         with:
           scan-args: |-
@@ -129,3 +167,26 @@ jobs:
         if: always() && hashFiles('osv-results.sarif') != ''
         with:
           sarif_file: osv-results.sarif
+
+  avisar:
+    name: Aviso de la revisión diaria
+    # Un solo mensaje con los controles que han fallado, sea cual sea.
+    needs: [npm-audit, gitleaks, osv-scan]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Avisar por Telegram si algún control ha fallado
+        env:
+          RESULTADOS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node scripts/aviso-seguridad.mjs

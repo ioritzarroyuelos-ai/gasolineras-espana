@@ -28,7 +28,7 @@ const commit = (mensaje: string, ...ficheros: string[]) => {
   return git('rev-parse', 'HEAD')
 }
 // Deja HEAD como lo deja GitHub en un PR: la fusión de la rama con main.
-const fusionDe = (rama: string) => { git('checkout', '-q', '--detach', main); git('merge', '-q', '--no-ff', '--no-verify', '-m', 'fusión', rama) }
+const fusionDe = (rama: string) => { git('checkout', '-q', '-f', '--detach', main); git('merge', '-q', '--no-ff', '--no-verify', '-m', 'fusión', rama) }
 const decide = (evento: string, base?: string): boolean => cambioSoloDatos({ evento, base }, gitEn(repo, env))
 let main = ''
 
@@ -45,9 +45,10 @@ beforeAll(() => {
   for (const [rama, fichero] of [['programa', 'public/data/mod.js'], ['pagina', 'public/data/index.html'], ['lockfile', 'public/data/x/package-lock.json'], ['sbom', 'public/data/web.cdx.json'], ['osv', 'public/data/x/osv-scanner-custom.json'], ['sin-extension', 'public/data/json']]) {
     git('checkout', '-q', '-b', rama, 'main'); commit(rama, 'public/data/precios.json', fichero)
   }
-  git('checkout', '-q', '-b', 'ejecutable', 'main'); git('update-index', '--chmod=+x', 'public/data/precios.json'); git('commit', '-q', '--no-verify', '-m', 'ejecutable')
-  git('checkout', '-q', '-b', 'enlace', 'main')
-  git('update-index', '--add', '--cacheinfo', `120000,${git('rev-parse', 'HEAD:src/app.ts')},public/data/enlace.json`); git('commit', '-q', '--no-verify', '-m', 'enlace')
+  // El índice cambia sin tocar el disco: se descarta la diferencia antes de cambiar de rama.
+  git('checkout', '-q', '-b', 'ejecutable', 'main'); git('update-index', '--chmod=+x', 'public/data/precios.json'); git('commit', '-q', '--no-verify', '-m', 'ejecutable'); git('reset', '-q', '--hard')
+  git('checkout', '-q', '-f', '-b', 'enlace', 'main')
+  git('update-index', '--add', '--cacheinfo', `120000,${git('rev-parse', 'HEAD:src/app.ts')},public/data/enlace.json`); git('commit', '-q', '--no-verify', '-m', 'enlace'); git('reset', '-q', '--hard')
   git('checkout', '-q', '-f', 'main')
   // main avanza con código mientras los PR esperan: no cuenta como cambio del PR.
   git('checkout', '-q', 'main'); main = commit('main avanza', 'src/queda.ts')
@@ -77,11 +78,11 @@ describe('qué cambios son solo de datos', () => {
     expect(decide('pull_request')).toBe(false)
   })
   it('sin la fusión del PR no se puede saber: no lo es', () => {
-    git('checkout', '-q', '--detach', 'datos')
+    git('checkout', '-q', '-f', '--detach', 'datos')
     expect(decide('pull_request')).toBe(false)
   })
   it('un push a main que solo trae datos lo es; con código, no', () => {
-    git('checkout', '-q', '--detach', main)
+    git('checkout', '-q', '-f', '--detach', main)
     const antes = main, datos = commit('push de datos', 'public/data/precios.json')
     expect(decide('push', antes)).toBe(true)
     commit('push de código', 'src/app.ts')
@@ -89,7 +90,7 @@ describe('qué cambios son solo de datos', () => {
     expect(decide('push', antes)).toBe(false)
   })
   it('un push de varios commits de datos lo es aunque la descarga sea superficial', () => {
-    git('checkout', '-q', '-B', 'varios', main)
+    git('checkout', '-q', '-f', '-B', 'varios', main)
     const antes = commit('antes', 'public/data/precios.json')
     commit('datos 1', 'public/data/precios.json'); commit('datos 2', 'public/data/otro.json'); commit('datos 3', 'public/data/precios.json')
     git('config', 'uploadpack.allowAnySHA1InWant', 'true')
@@ -105,7 +106,7 @@ describe('qué cambios son solo de datos', () => {
     } finally { rmSync(copia, { recursive: true, force: true }) }
   })
   it('un push de más de cincuenta commits encuentra su base, y ve el código que haya en medio', () => {
-    git('checkout', '-q', '-B', 'muchos', main)
+    git('checkout', '-q', '-f', '-B', 'muchos', main)
     const antesDeTodo = commit('código antes', 'src/queda.ts'), antes = commit('antes', 'public/data/precios.json')
     // 60 commits de datos encadenados sin tocar el disco.
     const arbol = git('rev-parse', `${commit('datos', 'public/data/precios.json')}^{tree}`)
@@ -124,7 +125,7 @@ describe('qué cambios son solo de datos', () => {
     } finally { rmSync(copia, { recursive: true, force: true }) }
   }, 60000)
   it('un push sin base conocida o que reescribe el historial no lo es', () => {
-    git('checkout', '-q', '--detach', 'datos')
+    git('checkout', '-q', '-f', '--detach', 'datos')
     for (const base of [undefined, '', '0'.repeat(40), 'f'.repeat(40), 'main', main]) expect(decide('push', base)).toBe(false)
   })
   it.each(['schedule', 'workflow_dispatch', ''])('en «%s» nunca lo es', evento => {
@@ -139,7 +140,8 @@ describe('qué cambios son solo de datos', () => {
     expect(ejecuta('schedule')).toBe('solo_datos=false\n')
   })
   it('los flujos lo usan con la fusión a la vista y siguen parando el código', () => {
-    const ci = readFileSync(resolve('.github/workflows/ci.yml'), 'utf8'), seguridad = readFileSync(resolve('.github/workflows/security.yml'), 'utf8')
+    const lee = (flujo: string): string => readFileSync(resolve('.github/workflows', flujo), 'utf8').replaceAll('\r\n', '\n')
+    const ci = lee('ci.yml'), seguridad = lee('security.yml')
     for (const flujo of [ci, seguridad]) {
       expect(flujo).toContain('node scripts/solo-datos.mjs >> "$GITHUB_OUTPUT"')
       expect(flujo).toContain("BASE_SHA: ${{ github.event.before }}")
@@ -150,14 +152,15 @@ describe('qué cambios son solo de datos', () => {
       expect(flujo.split('fetch-depth: 2').length - 1).toBe(veces)
       // npm audit solo se perdona con la respuesta del paso anterior.
       expect(flujo.split("SOLO_DATOS: ${{ steps.cambio.outputs.solo_datos }}").length - 1).toBe(1)
-      expect(flujo.split(/if \[ "\$SOLO_DATOS" = 'true' \]; then\r?\n\s+echo '::warning::[^\n]+\r?\n\s+exit 0\r?\n\s+fi\r?\n\s+exit 1/).length - 1).toBe(1)
+      expect(flujo).toContain(`          if npm audit --omit=dev --audit-level=moderate; then exit 0; fi\n          if [ "$SOLO_DATOS" = 'true' ]; then\n            echo '::warning::`)
+      expect(flujo.split("            exit 0\n          fi\n          exit 1\n").length - 1).toBe(1)
     }
-    expect(seguridad).toMatch(/- name: Run OSV-Scanner\r?\n(\s+#[^\n]*\r?\n)*\s+continue-on-error: \$\{\{ steps\.cambio\.outputs\.solo_datos == 'true' \}\}\r?\n\s+uses: google\/osv-scanner-action/)
+    expect(seguridad).toContain("      - name: Run OSV-Scanner\n        # En un cambio que solo trae datos el hallazgo queda como aviso.\n        continue-on-error: ${{ steps.cambio.outputs.solo_datos == 'true' }}\n        uses: google/osv-scanner-action/")
     // Los nombres de los controles obligatorios no cambian.
     for (const nombre of ['name: npm audit (moderate+ runtime)', 'name: gitleaks (secret scan)', 'name: OSV-Scanner (CVE lockfile)']) expect(seguridad).toContain(nombre)
     expect(ci).toContain('name: typecheck · test · build')
     // Un solo aviso diario, que espera a los tres controles y se ejecuta aunque fallen.
-    expect(seguridad).toMatch(/\n  avisar:\r?\n(.*\r?\n)*?\s+needs: \[npm-audit, gitleaks, osv-scan\]\r?\n\s+if: always\(\) && github\.event_name == 'schedule'/)
+    expect(seguridad).toContain("\n  avisar:\n    name: Aviso de la revisión diaria\n    # Un solo mensaje con los controles que han fallado, sea cual sea.\n    needs: [npm-audit, gitleaks, osv-scan]\n    if: always() && github.event_name == 'schedule'\n")
     expect(seguridad).toContain('RESULTADOS: ${{ toJSON(needs) }}')
     expect(seguridad.split('secrets.TELEGRAM_BOT_TOKEN').length - 1).toBe(1)
   })

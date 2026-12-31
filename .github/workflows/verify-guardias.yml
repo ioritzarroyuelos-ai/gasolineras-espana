@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/fetch-guardias-*.mjs'
       - 'scripts/lib/guardias-*.mjs'
+      - 'scripts/verifica-fuente-guardias.mjs'
       - '.github/workflows/verify-guardias.yml'
 permissions:
   contents: read
@@ -13,24 +14,54 @@ jobs:
   fuente:
     name: Fuente oficial · ${{ matrix.territorio }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.territorio == 'valencia' && 17 || 8 }}
+    # Hasta tres consultas: con este cambio, con la web actual y la repetición.
+    timeout-minutes: ${{ matrix.territorio == 'valencia' && 51 || 24 }}
     strategy:
       fail-fast: false
       matrix:
         territorio: [alicante, almeria, asturias, avila, bizkaia, cantabria, ceuta, clm, valencia, tenerife]
     steps:
       - uses: actions/checkout@v5
+        with:
+          # En un PR se comprueba su fusión con main: HEAD^1 es la web sin el cambio.
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Preparar la web actual para comparar
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git worktree add --detach .tmp/web-actual HEAD^1
+          # Si el cambio toca las dependencias, la web actual se consulta con las suyas:
+          # sin esto usaría las del cambio y una dependencia rota parecería un fallo antiguo.
+          if ! git diff --quiet HEAD^1 HEAD -- package.json package-lock.json; then
+            (cd .tmp/web-actual && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+          fi
+          echo 'WEB_ACTUAL=.tmp/web-actual' >> "$GITHUB_ENV"
       - name: Esperar al respaldo del preview para las fuentes con problemas de red
         if: github.event_name == 'pull_request' && contains(fromJSON('["asturias","ceuta","almeria","avila"]'), matrix.territorio)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_SHA: ${{ github.event.pull_request.head.sha }}
+          RESPALDO: workers/guardias.mjs src/lib/guardias-relay.ts scripts/lib/guardias-almeria.mjs scripts/lib/guardias-vcomm.mjs wrangler.guardias.jsonc
+          # Mismas condiciones que deploy-preview.yml: sin ellas no se crea ningún preview.
+          CON_PREVIEW: >-
+            ${{ github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.login != 'dependabot[bot]' &&
+            github.event.pull_request.draft == false }}
         run: |
+          set -euo pipefail
+          if [ "$CON_PREVIEW" != 'true' ]; then
+            if ! git diff --quiet HEAD^1 HEAD -- $RESPALDO; then
+              echo '::error::Este cambio toca el respaldo de guardias y necesita su propio preview: quita el borrador y sube un commit.'
+              exit 1
+            fi
+            echo 'Este cambio no tiene preview ni toca el respaldo: se usa el de producción.'
+            exit 0
+          fi
           for ATTEMPT in $(seq 1 24); do
             RESULT=$(gh run list --workflow=deploy-preview.yml --commit="$PR_SHA" --limit=1 --json status,conclusion --repo "$GITHUB_REPOSITORY")
             if echo "$RESULT" | jq -e '.[0].status == "completed" and .[0].conclusion == "success"' >/dev/null; then
@@ -42,11 +73,14 @@ jobs:
           echo '::error::El preview de este commit no estuvo listo para verificar el respaldo'
           exit 1
       - name: Consultar fuente real sin modificar los datos publicados
+        id: fuente
+        # En un PR solo bloquea la fuente que este cambio estropea: la que ya
+        # fallaba con la web actual queda como aviso. A mano se exige que responda.
         env:
           GUARDIAS_OUT_DIR: ${{ runner.temp }}/guardias-verificadas
-        run: node scripts/fetch-guardias-${{ matrix.territorio }}.mjs
+        run: node scripts/verifica-fuente-guardias.mjs ${{ matrix.territorio }}
       - name: Diagnóstico de conexión si falla la consulta
-        if: failure() && (matrix.territorio == 'asturias' || matrix.territorio == 'ceuta')
+        if: always() && steps.fuente.outputs.fallo == 'true' && (matrix.territorio == 'asturias' || matrix.territorio == 'ceuta')
         env:
           TERRITORIO: ${{ matrix.territorio }}
         run: |
@@ -59,6 +93,7 @@ jobs:
             curl -"$FAMILY" --max-time 15 --connect-timeout 10 --output /dev/null --silent --show-error --write-out 'IPv%{http_version} HTTP=%{http_code} IP=%{remote_ip} TLS=%{ssl_verify_result}\n' "$URL" || true
           done
       - uses: actions/upload-artifact@v6
+        if: always()
         with:
           name: fuente-${{ matrix.territorio }}
           path: ${{ runner.temp }}/guardias-verificadas/*.json

@@ -42,7 +42,7 @@ beforeAll(() => {
   git('checkout', '-q', '-b', 'estatico', 'main'); commit('estatico', 'public/static/logo.svg')
   git('checkout', '-q', '-b', 'vacio', 'main'); git('commit', '-q', '--no-verify', '--allow-empty', '-m', 'vacío')
   // Lo que no es un dato aunque esté en la carpeta de datos.
-  for (const [rama, fichero] of [['programa', 'public/data/mod.js'], ['pagina', 'public/data/index.html'], ['lockfile', 'public/data/x/package-lock.json'], ['sbom', 'public/data/web.cdx.json'], ['sin-extension', 'public/data/json']]) {
+  for (const [rama, fichero] of [['programa', 'public/data/mod.js'], ['pagina', 'public/data/index.html'], ['lockfile', 'public/data/x/package-lock.json'], ['sbom', 'public/data/web.cdx.json'], ['osv', 'public/data/x/osv-scanner-custom.json'], ['sin-extension', 'public/data/json']]) {
     git('checkout', '-q', '-b', rama, 'main'); commit(rama, 'public/data/precios.json', fichero)
   }
   git('checkout', '-q', '-b', 'ejecutable', 'main'); git('update-index', '--chmod=+x', 'public/data/precios.json'); git('commit', '-q', '--no-verify', '-m', 'ejecutable')
@@ -60,7 +60,7 @@ describe('qué cambios son solo de datos', () => {
     for (const otro of ['src/a.ts', 'public/database.json', 'public/datax/a.json', 'x/public/data/a.json', 'package-lock.json',
       'public/data/mod.js', 'public/data/index.html', 'public/data/a.json.js', 'public/data/json', 'public/data/a.svg',
       'public/data/package.json', 'public/data/x/Package-Lock.json', 'public/data/npm-shrinkwrap.json', 'public/data/packages.lock.json',
-      'public/data/composer.json', 'public/data/bom.json', 'public/data/web.cdx.json', 'public/data/web.spdx.json', 'public/data/app.deps.json']) expect(esDato(otro)).toBe(false)
+      'public/data/composer.json', 'public/data/bom.json', 'public/data/x/osv-scanner-custom.json', 'public/data/osv-scanner.json', 'public/data/mi-osv-scanner-custom.json', 'public/data/deps.json', 'public/data/cdx.json', 'public/data/spdx.json', 'public/data/web.cdx.json', 'public/data/web.spdx.json', 'public/data/app.deps.json']) expect(esDato(otro)).toBe(false)
   })
   it('la lista de cambios: solo ficheros normales de datos', () => {
     const dato = { ruta: 'public/data/a.json', modo: '100644' }
@@ -72,7 +72,7 @@ describe('qué cambios son solo de datos', () => {
     fusionDe('datos')
     expect(decide('pull_request')).toBe(true)
   })
-  it.each(['mixto', 'movido', 'estatico', 'vacio', 'programa', 'pagina', 'lockfile', 'sbom', 'sin-extension', 'ejecutable', 'enlace'])('un PR «%s» no lo es', rama => {
+  it.each(['mixto', 'movido', 'estatico', 'vacio', 'programa', 'pagina', 'lockfile', 'sbom', 'osv', 'sin-extension', 'ejecutable', 'enlace'])('un PR «%s» no lo es', rama => {
     fusionDe(rama)
     expect(decide('pull_request')).toBe(false)
   })
@@ -93,17 +93,36 @@ describe('qué cambios son solo de datos', () => {
     const antes = commit('antes', 'public/data/precios.json')
     commit('datos 1', 'public/data/precios.json'); commit('datos 2', 'public/data/otro.json'); commit('datos 3', 'public/data/precios.json')
     git('config', 'uploadpack.allowAnySHA1InWant', 'true')
-    const copia = join(repo, '..', 'copia-' + Date.now())
+    const copia = mkdtempSync(join(tmpdir(), 'solo-datos-copia-'))
     try {
-      execFileSync('git', ['clone', '-q', '--depth', '2', '--branch', 'varios', pathToFileURL(repo).href, copia], { env })
-      const decideEn = (base: string): boolean => cambioSoloDatos({ evento: 'push', base }, gitEn(copia, env))
-      expect(gitEn(copia, env)('cat-file', '-e', `${antes}^{commit}`)).toBeNull()
+      execFileSync('git', ['clone', '-q', '--depth', '2', '--branch', 'varios', pathToFileURL(repo).href, join(copia, 'r')], { env })
+      const decideEn = (base: string): boolean => cambioSoloDatos({ evento: 'push', base }, gitEn(join(copia, 'r'), env))
+      expect(gitEn(join(copia, 'r'), env)('cat-file', '-e', `${antes}^{commit}`)).toBeNull()
       expect(decideEn(antes)).toBe(true)
       // Con código en medio sigue sin serlo, y una base que no existe tampoco.
       expect(decideEn(git('rev-parse', 'main~1'))).toBe(false)
       expect(decideEn('f'.repeat(40))).toBe(false)
     } finally { rmSync(copia, { recursive: true, force: true }) }
   })
+  it('un push de más de cincuenta commits encuentra su base, y ve el código que haya en medio', () => {
+    git('checkout', '-q', '-B', 'muchos', main)
+    const antesDeTodo = commit('código antes', 'src/queda.ts'), antes = commit('antes', 'public/data/precios.json')
+    // 60 commits de datos encadenados sin tocar el disco.
+    const arbol = git('rev-parse', `${commit('datos', 'public/data/precios.json')}^{tree}`)
+    let cabeza = git('rev-parse', 'HEAD')
+    for (let i = 0; i < 60; i++) cabeza = git('commit-tree', arbol, '-p', cabeza, '-m', `datos ${i}`)
+    git('reset', '-q', '--hard', cabeza)
+    git('config', 'uploadpack.allowAnySHA1InWant', 'true')
+    const copia = mkdtempSync(join(tmpdir(), 'solo-datos-copia-'))
+    try {
+      execFileSync('git', ['clone', '-q', '--depth', '2', '--branch', 'muchos', pathToFileURL(repo).href, join(copia, 'r')], { env })
+      const enCopia = gitEn(join(copia, 'r'), env)
+      expect(enCopia('cat-file', '-e', `${antes}^{commit}`)).toBeNull()
+      expect(cambioSoloDatos({ evento: 'push', base: antes }, enCopia)).toBe(true)
+      expect(cambioSoloDatos({ evento: 'push', base: antesDeTodo }, enCopia)).toBe(true)
+      expect(cambioSoloDatos({ evento: 'push', base: git('rev-parse', `${antesDeTodo}~1`) }, enCopia)).toBe(false)
+    } finally { rmSync(copia, { recursive: true, force: true }) }
+  }, 60000)
   it('un push sin base conocida o que reescribe el historial no lo es', () => {
     git('checkout', '-q', '--detach', 'datos')
     for (const base of [undefined, '', '0'.repeat(40), 'f'.repeat(40), 'main', main]) expect(decide('push', base)).toBe(false)

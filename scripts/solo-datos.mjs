@@ -7,15 +7,19 @@ import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
 const SHA = /^[0-9a-f]{40}$/
-// JSON que no son datos: los leen los gestores de paquetes y los analizadores de dependencias.
-const MANIFIESTOS = new Set(['package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'packages.lock.json', 'composer.json', 'bom.json'])
+// JSON que no son datos: los leen los gestores de paquetes y OSV-Scanner (lockfiles
+// de npm y .NET, su formato propio y los inventarios CycloneDX y SPDX).
+const MANIFIESTOS = new Set(['package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'packages.lock.json', 'deps.json', 'composer.json',
+  'osv-scanner.json', 'osv-scanner-custom.json', 'bom.json', 'cdx.json', 'spdx.json'])
 const SUFIJOS_MANIFIESTO = ['.spdx.json', '.cdx.json', '.deps.json', '.lock.json']
+// Historial que se va descargando hasta encontrar la base de un push.
+const PROFUNDIDADES = [50, 250, 1000]
 
 /** @param {string} ruta */
 export function esDato(ruta) {
   if (!ruta.startsWith('public/data/')) return false
   const nombre = ruta.slice(ruta.lastIndexOf('/') + 1).toLowerCase()
-  return /\.(json|geojson)$/.test(nombre) && !MANIFIESTOS.has(nombre) && !SUFIJOS_MANIFIESTO.some(s => nombre.endsWith(s))
+  return /\.(json|geojson)$/.test(nombre) && !MANIFIESTOS.has(nombre) && !nombre.includes('osv-scanner') && !SUFIJOS_MANIFIESTO.some(s => nombre.endsWith(s))
 }
 
 /**
@@ -38,9 +42,15 @@ export function cambioSoloDatos({ evento, base }, git) {
     // Rama nueva (ceros) o dato ausente.
     if (!base || !SHA.test(base) || /^0+$/.test(base)) return false
     // Un push con varios commits deja la base fuera de una descarga superficial.
-    if (git('cat-file', '-e', `${base}^{commit}`) === null) {
-      const cabeza = (git('rev-parse', 'HEAD') ?? '').trim()
-      if (SHA.test(cabeza)) git('fetch', '--no-tags', '--depth=51', 'origin', cabeza)
+    // Se descarga más historial, poco a poco y al final entero, hasta encontrarla.
+    const falta = () => git('cat-file', '-e', `${base}^{commit}`) === null
+    const cabeza = (git('rev-parse', 'HEAD') ?? '').trim()
+    if (SHA.test(cabeza)) {
+      for (const profundidad of PROFUNDIDADES) {
+        if (!falta() || git('rev-parse', '--is-shallow-repository')?.trim() !== 'true') break
+        git('fetch', '--no-tags', `--depth=${profundidad + 1}`, 'origin', cabeza)
+      }
+      if (falta() && git('rev-parse', '--is-shallow-repository')?.trim() === 'true') git('fetch', '--no-tags', '--unshallow', 'origin', cabeza)
     }
     // Commit que no está o historial reescrito.
     if (git('merge-base', '--is-ancestor', base, 'HEAD') === null) return false

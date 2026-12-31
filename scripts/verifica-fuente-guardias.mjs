@@ -45,8 +45,15 @@ export function verifica(territorio, { cwd = process.cwd(), env = process.env, e
   return { resultado: veredicto({ cambio, actual, repeticion }), cambio }
 }
 
-function consulta(cwd, script, env) {
-  return spawnSync(process.execPath, [script], { cwd, env, stdio: 'inherit' }).status === 0
+/**
+ * Dice si la consulta terminó bien. Si no llegó a ejecutarse o la cortó una señal
+ * no se sabe nada de la fuente: es un error de la comprobación, no un «ya fallaba».
+ */
+export function consulta(cwd, script, env, lanza = spawnSync) {
+  const r = lanza(process.execPath, [script], { cwd, env, stdio: 'inherit' })
+  if (r.error) throw Error(`No se pudo ejecutar ${script}: ${r.error.code ?? r.error.message}`)
+  if (r.signal || typeof r.status !== 'number') throw Error(`${script} terminó de forma anómala (${r.signal ?? 'sin código de salida'})`)
+  return r.status === 0
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

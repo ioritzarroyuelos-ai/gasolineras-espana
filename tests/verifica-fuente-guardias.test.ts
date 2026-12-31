@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path'
 import { env as entorno, execPath } from 'node:process'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // @ts-expect-error Ejecutable Node sin API TypeScript pública.
-import { veredicto, verifica } from '../scripts/verifica-fuente-guardias.mjs'
+import { consulta, veredicto, verifica } from '../scripts/verifica-fuente-guardias.mjs'
 
 const comando = resolve('scripts/verifica-fuente-guardias.mjs')
 let raiz = '', cambio = '', web = ''
@@ -78,12 +78,41 @@ describe('comprobación de una fuente de guardias', () => {
     expect(r.consultas[0].slice(1)).toEqual(['https://preview.example.test', r.salida])
     expect(existsSync(r.salida)).toBe(false)
   })
-  it('un fallo pasajero no bloquea', () => {
+  it('un fallo pasajero no bloquea y deja el informe de la repetición', () => {
     prepara(cambio, 'ok-a-la-segunda'); prepara(web, 'ok')
     const r = ejecuta()
-    expect(r.codigo).toBe(0)
+    expect(r).toMatchObject({ codigo: 0, fallo: 'fallo=true' })
     expect(r.texto).toContain('::warning::prueba: La fuente falló una vez')
     expect(r.consultas).toHaveLength(3)
+    // La repetición vuelve a usar el respaldo y el informe del cambio.
+    expect(r.consultas[2].slice(1)).toEqual(['https://preview.example.test', r.salida])
+    expect(existsSync(join(r.salida, 'x.json'))).toBe(true)
+  })
+  it('la web actual usa sus propias dependencias si las tiene instaladas', () => {
+    // Como en el flujo: la web actual dentro de la carpeta del cambio.
+    const dentro = join(cambio, '.tmp', 'web-actual')
+    const fuente = (dir: string) => { mkdirSync(join(dir, 'scripts'), { recursive: true }); writeFileSync(join(dir, 'scripts', 'fetch-guardias-prueba.mjs'), "import('dep').then(m => process.exit(m.default), () => process.exit(1))\n") }
+    const dependencia = (dir: string, codigo: string) => { mkdirSync(join(dir, 'node_modules', 'dep'), { recursive: true }); writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), '{"name":"dep","type":"module","main":"index.js"}'); writeFileSync(join(dir, 'node_modules', 'dep', 'index.js'), codigo) }
+    rmSync(cambio, { recursive: true, force: true }); fuente(cambio); fuente(dentro)
+    dependencia(cambio, 'throw Error("dependencia rota por el cambio")')
+    const consultaReal = (extra: Record<string, string>) => verifica('prueba', { cwd: cambio, env: { ...entorno, WEB_ACTUAL: '.tmp/web-actual', GUARDIAS_OUT_DIR: join(raiz, 'salida'), ...extra } })
+    // Sin instalar las suyas, la web actual carga la dependencia rota del cambio y parece un fallo antiguo…
+    expect(consultaReal({}).resultado).toBe('ya-fallaba')
+    // …con las suyas responde, y el cambio queda señalado.
+    dependencia(dentro, 'export default 0')
+    expect(consultaReal({}).resultado).toBe('estropeada')
+  })
+  it('una consulta que no llega a ejecutarse o se corta es un error, no un «ya fallaba»', () => {
+    expect(() => consulta('.', 'x.mjs', {}, () => ({ error: Object.assign(Error('spawn'), { code: 'ENOENT' }), status: null, signal: null }))).toThrow('No se pudo ejecutar x.mjs: ENOENT')
+    expect(() => consulta('.', 'x.mjs', {}, () => ({ status: null, signal: 'SIGTERM' }))).toThrow('x.mjs terminó de forma anómala (SIGTERM)')
+    expect(() => consulta('.', 'x.mjs', {}, () => ({ status: null, signal: null }))).toThrow('sin código de salida')
+    expect(consulta('.', 'x.mjs', {}, () => ({ status: 0, signal: null }))).toBe(true)
+    expect(consulta('.', 'x.mjs', {}, () => ({ status: 3, signal: null }))).toBe(false)
+    // El error corta la comprobación entera: la segunda consulta no decide nada.
+    prepara(cambio, 'falla'); prepara(web, 'falla')
+    let veces = 0
+    expect(() => verifica('prueba', { cwd: cambio, env: { WEB_ACTUAL: web }, ejecuta: () => { if (++veces === 2) throw Error('No se pudo ejecutar'); return false } })).toThrow('No se pudo ejecutar')
+    expect(veces).toBe(2)
   })
   it('una fuente nueva que no responde bloquea', () => {
     prepara(cambio, 'falla'); prepara(web, 'sin-fuente')
@@ -108,5 +137,11 @@ describe('comprobación de una fuente de guardias', () => {
     expect(flujo).toContain('node scripts/verifica-fuente-guardias.mjs ${{ matrix.territorio }}')
     expect(flujo).toContain("- 'scripts/verifica-fuente-guardias.mjs'")
     expect(flujo).not.toContain('node scripts/fetch-guardias-${{ matrix.territorio }}.mjs')
+    // Si el cambio toca las dependencias, la web actual instala las suyas; si falla, se bloquea.
+    const n = flujo.replaceAll('\r\n', '\n')
+    expect(n).toContain("          set -euo pipefail\n          git worktree add --detach .tmp/web-actual HEAD^1\n")
+    expect(n).toContain("          if ! git diff --quiet HEAD^1 HEAD -- package.json package-lock.json; then\n            (cd .tmp/web-actual && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)\n          fi\n")
+    // Sin preview solo se sigue si el cambio no toca el respaldo.
+    expect(n).toContain("          if [ \"$CON_PREVIEW\" != 'true' ]; then\n            if ! git diff --quiet HEAD^1 HEAD -- $RESPALDO; then\n")
   })
 })

@@ -33,14 +33,35 @@ jobs:
       - name: Preparar la web actual para comparar
         if: github.event_name == 'pull_request'
         run: |
+          set -euo pipefail
           git worktree add --detach .tmp/web-actual HEAD^1
+          # Si el cambio toca las dependencias, la web actual se consulta con las suyas:
+          # sin esto usaría las del cambio y una dependencia rota parecería un fallo antiguo.
+          if ! git diff --quiet HEAD^1 HEAD -- package.json package-lock.json; then
+            (cd .tmp/web-actual && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+          fi
           echo 'WEB_ACTUAL=.tmp/web-actual' >> "$GITHUB_ENV"
       - name: Esperar al respaldo del preview para las fuentes con problemas de red
         if: github.event_name == 'pull_request' && contains(fromJSON('["asturias","ceuta","almeria","avila"]'), matrix.territorio)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_SHA: ${{ github.event.pull_request.head.sha }}
+          RESPALDO: workers/guardias.mjs src/lib/guardias-relay.ts scripts/lib/guardias-almeria.mjs scripts/lib/guardias-vcomm.mjs wrangler.guardias.jsonc
+          # Mismas condiciones que deploy-preview.yml: sin ellas no se crea ningún preview.
+          CON_PREVIEW: >-
+            ${{ github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.login != 'dependabot[bot]' &&
+            github.event.pull_request.draft == false }}
         run: |
+          set -euo pipefail
+          if [ "$CON_PREVIEW" != 'true' ]; then
+            if ! git diff --quiet HEAD^1 HEAD -- $RESPALDO; then
+              echo '::error::Este cambio toca el respaldo de guardias y necesita su propio preview: quita el borrador y sube un commit.'
+              exit 1
+            fi
+            echo 'Este cambio no tiene preview ni toca el respaldo: se usa el de producción.'
+            exit 0
+          fi
           for ATTEMPT in $(seq 1 24); do
             RESULT=$(gh run list --workflow=deploy-preview.yml --commit="$PR_SHA" --limit=1 --json status,conclusion --repo "$GITHUB_REPOSITORY")
             if echo "$RESULT" | jq -e '.[0].status == "completed" and .[0].conclusion == "success"' >/dev/null; then

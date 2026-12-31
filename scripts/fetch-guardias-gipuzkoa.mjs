@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { descargar, descargarJSON, desplazaFecha, fechaMadrid, guardarGuardias, rangoGuardia, texto } from './lib/guardias-fetch.mjs'
+import { festivosPorZona } from './lib/guardias-gipuzkoa.mjs'
 
 const web = 'https://www.cofgipuzkoa.eus/ciudadano/farmacias-gipuzkoa/farmacias-de-guardia-2/'
 const api = 'https://cofgipuzkoa.pretools.net/'
@@ -17,14 +18,11 @@ const filas = new Map()
 function consultar(endpoint, params) {
   return descargarJSON(api + endpoint, {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(params)})
 }
+const festivosLocales = festivosPorZona(consultar, error =>
+  console.warn(`gipuzkoa: la consulta de festivos locales no responde (${error.message}); se buscan las guardias sin ellos`))
 for (const dia of [desplazaFecha(fecha, -1), fecha]) {
-  const festivosZona = new Map()
   for (const municipio of zonas) {
-    const festivos = []
-    for (const zona of new Set(municipio.split(','))) {
-      if (!festivosZona.has(zona)) festivosZona.set(zona, await consultar('festivos/' + zona, {fechaInicio: dia, fechaFin: dia}))
-      festivos.push(...festivosZona.get(zona))
-    }
+    const festivos = await festivosLocales.deMunicipio(municipio, dia)
     const data = await consultar('buscarFarmaciasGuardia', {municipio, fecha: dia, festivos})
     if (!Array.isArray(data)) throw new Error('Zona de guardia sin respuesta ' + municipio)
     for (const f of data) {

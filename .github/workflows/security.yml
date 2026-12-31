@@ -85,22 +85,6 @@ jobs:
           fi
           exit 1
 
-      - name: Avisar por Telegram si la revisión diaria encuentra una vulnerabilidad
-        if: failure() && github.event_name == 'schedule'
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
-            echo '::warning::TELEGRAM_* no configurado: no se envía el aviso'
-            exit 0
-          fi
-          MSG=$(printf '%s\n%s\n%s' '⚠️ España Útil: aviso de seguridad en una dependencia.' 'Los datos se siguen publicando. Los cambios de código están parados hasta actualizarla.' "$RUN_URL")
-          curl -sS --max-time 15 -o /dev/null -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=${MSG}" --data-urlencode 'disable_web_page_preview=true' ||
-            echo '::warning::No se pudo enviar el aviso por Telegram'
-
   gitleaks:
     name: gitleaks (secret scan)
     runs-on: ubuntu-latest
@@ -183,3 +167,26 @@ jobs:
         if: always() && hashFiles('osv-results.sarif') != ''
         with:
           sarif_file: osv-results.sarif
+
+  avisar:
+    name: Aviso de la revisión diaria
+    # Un solo mensaje con los controles que han fallado, sea cual sea.
+    needs: [npm-audit, gitleaks, osv-scan]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Avisar por Telegram si algún control ha fallado
+        env:
+          RESULTADOS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node scripts/aviso-seguridad.mjs

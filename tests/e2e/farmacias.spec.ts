@@ -13,8 +13,13 @@
 
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { aislarVisitante, consulta } from './visitante-local'
 
 test.describe('Farmacias de guardia (/farmacias/)', () => {
+  // Un visitante por prueba: las consultas de las pruebas anteriores agotaban el
+  // límite por minuto del servidor local y el índice respondía 429.
+  test.beforeEach(async ({ page }) => { await aislarVisitante(page) })
+
   test('carga el buscador (H1, input, enlace por provincia) y ya no hay mapa', async ({ page }) => {
     await page.goto('/farmacias/')
     await expect(page).toHaveTitle(/Farmacia de guardia.*España Útil/i)
@@ -44,7 +49,7 @@ test.describe('Farmacias de guardia (/farmacias/)', () => {
   })
 
   test('/api/guardias/municipios devuelve el indice de municipios', async ({ request }) => {
-    const res = await request.get('/api/guardias/municipios')
+    const res = await consulta(request, '/api/guardias/municipios')
     expect(res.status()).toBe(200)
     const body = await res.json()
     expect(Array.isArray(body)).toBe(true)

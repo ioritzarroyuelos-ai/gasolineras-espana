@@ -158,3 +158,79 @@ export function copiaConIncidencia(file, texto) {
   const causa = textoIncidencia(texto)
   return { ...file, incidencias: [causa] }
 }
+
+// --- Barrido por zonas -------------------------------------------------
+// El servicio entrega las 500 farmacias más cercanas al punto pedido, con su
+// distancia. Una respuesta completa (500) demuestra todo lo que hay dentro
+// del radio de la más lejana; una más corta, el directorio entero. Se pide
+// por puntos hasta que esos círculos cubren la provincia. Si no se cubre
+// dentro del tope de consultas, no se publica nada.
+export const TOPE_RESPUESTA = 500
+export const MAX_CONSULTAS = 55
+const PASO_LAT = 0.005
+// Media diagonal de una celda de la rejilla, más un margen para redondeos.
+const MARGEN_M = 450
+
+export function distanciaM(lat1, lng1, lat2, lng2) {
+  const rad = g => g * Math.PI / 180
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2
+  return 2 * 6371008.8 * Math.asin(Math.sqrt(a))
+}
+
+export function rejillaProvincia(bbox = BBOX) {
+  const pasoLng = PASO_LAT / Math.cos((bbox.minLat + bbox.maxLat) / 2 * Math.PI / 180)
+  const puntos = []
+  for (let lat = bbox.minLat; lat <= bbox.maxLat + 1e-9; lat += PASO_LAT) {
+    for (let lng = bbox.minLng; lng <= bbox.maxLng + 1e-9; lng += pasoLng) puntos.push([Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5])
+  }
+  return puntos
+}
+
+export async function barrerDirectorio(consulta, { maxConsultas = MAX_CONSULTAS, puntos = rejillaProvincia() } = {}) {
+  const fichas = new Map()
+  let pendientes = puntos, consultas = 0
+  while (pendientes.length) {
+    if (consultas >= maxConsultas) throw new Error(`El barrido no ha cubierto la provincia en ${maxConsultas} consultas.`)
+    // Se empieza por una esquina y se sigue por el centro de lo que queda sin cubrir.
+    const [lat, lng] = pendientes[consultas ? pendientes.length >> 1 : 0]
+    const payload = await consulta(lat, lng), lista = farmaciasDelPayload(payload)
+    consultas++
+    if (!lista) throw new Error('La respuesta no trae el directorio de farmacias.')
+    if (lista.length > TOPE_RESPUESTA) throw new Error(`Respuesta inesperada: ${lista.length} farmacias en una consulta.`)
+    if (typeof payload.total === 'number' && payload.total !== lista.length) throw new Error(`El listado viene cortado: declara total ${payload.total} y trae ${lista.length}.`)
+    // Solo la primera respuesta puede ser el directorio entero: una corta después
+    // de una completa contradice que el servicio entregue siempre las más cercanas.
+    if (lista.length < TOPE_RESPUESTA && consultas > 1) throw new Error(`Respuesta corta inesperada: ${lista.length} farmacias tras una consulta completa.`)
+    let lejana = 0
+    for (const f of lista) {
+      const numero = campo(f, 'numeroFarmacia', 'NumeroFarmacia')
+      fichas.set(String(numero || `${campo(f, 'nom', 'Nom')}|${campo(f, 'adreca', 'Adreca')}`), f)
+      const dicha = Number(campo(f, 'distancia', 'Distancia'))
+      const medida = distanciaM(lat, lng, Number(campo(f, 'latitud', 'Latitud')), Number(campo(f, 'longitud', 'Longitud')))
+      // La distancia declarada tiene que ser la real desde el punto pedido.
+      if (!Number.isFinite(dicha) || !Number.isFinite(medida) || Math.abs(dicha - medida) > 50) throw new Error('El servicio no confirma la distancia de sus resultados; no se puede demostrar la cobertura.')
+      // El radio solo demuestra la cobertura si la lista llega de cerca a lejos.
+      if (dicha < lejana) throw new Error('El servicio no entrega los resultados por cercanía; no se puede demostrar la cobertura.')
+      lejana = dicha
+    }
+    // Menos del tope: el servicio ha entregado todo lo que tiene.
+    if (lista.length < TOPE_RESPUESTA) break
+    const radio = lejana - MARGEN_M
+    if (!(radio > 0)) throw new Error('Zona demasiado densa para demostrar la cobertura.')
+    pendientes = pendientes.filter(p => distanciaM(lat, lng, p[0], p[1]) > radio)
+  }
+  return { data: [...fichas.values()], total: fichas.size, consultas }
+}
+
+// Ritmo de las consultas: una pausa entre peticiones y otra más larga si el
+// cupo por minuto que anuncia el servicio está bajo. La espera va antes de la
+// siguiente petición, con la respuesta anterior ya leída.
+export function consultaPausada(pedir, { espera, pausaMs = 4000, cupoMinimo = 20, esperaCupoMs = 45_000 } = {}) {
+  let siguiente = 0
+  return async (lat, lng) => {
+    if (siguiente) await espera(siguiente)
+    const { payload, restante } = await pedir(lat, lng)
+    siguiente = restante !== null && restante !== undefined && Number(restante) < cupoMinimo ? esperaCupoMs : pausaMs
+    return payload
+  }
+}

@@ -214,7 +214,7 @@ export async function barrerDirectorio(consulta, { maxConsultas = MAX_CONSULTAS,
       lejana = dicha
     }
     // Menos del tope: el servicio ha entregado todo lo que tiene.
-    if (lista.length < TOPE_RESPUESTA) { pendientes = []; break }
+    if (lista.length < TOPE_RESPUESTA) break
     const radio = lejana - MARGEN_M
     if (!(radio > 0)) throw new Error('Zona demasiado densa para demostrar la cobertura.')
     pendientes = pendientes.filter(p => distanciaM(lat, lng, p[0], p[1]) > radio)

@@ -23,6 +23,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # El commit anterior permite saber qué ficheros trae este cambio.
+          fetch-depth: 2
 
       - uses: actions/setup-node@v7
         with:
@@ -35,8 +38,25 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: ¿Este cambio solo trae datos?
+        id: cambio
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.before }}
+        run: node scripts/solo-datos.mjs >> "$GITHUB_OUTPUT"
+
       - name: Comprobar dependencias de producción
-        run: npm audit --omit=dev --audit-level=moderate
+        # Un aviso nuevo para una dependencia ya publicada no lo trae una
+        # actualización de datos: no debe dejar la web con los datos de ayer.
+        env:
+          SOLO_DATOS: ${{ steps.cambio.outputs.solo_datos }}
+        run: |
+          if npm audit --omit=dev --audit-level=moderate; then exit 0; fi
+          if [ "$SOLO_DATOS" = 'true' ]; then
+            echo '::warning::Hay un aviso de seguridad en una dependencia. Este cambio solo trae datos y no lo introduce: los datos se publican y el código queda parado hasta actualizarla.'
+            exit 0
+          fi
+          exit 1
 
       - name: Tests (Vitest)
         run: npm test -- --reporter=verbose

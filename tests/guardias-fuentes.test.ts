@@ -5,7 +5,7 @@ import ceutaHTML from './fixtures/guardias/ceuta.html?raw'
 import { parseAlicante, parseCLM, parseCantabria, parseAlmeria } from '../scripts/lib/guardias-fuentes.mjs'
 import { parseAsturias, parseAvila, parseCeuta, fechaAvilaPublicada } from '../scripts/lib/guardias-html.mjs'
 import { fechaMadrid, rangoGuardia } from '../scripts/lib/guardias-fetch.mjs'
-import { parseGuardias, guardiasForProvincia } from '../src/lib/guardias'
+import { fuenteGuardia, parseGuardias, guardiasForProvincia } from '../src/lib/guardias'
 import alicante from './fixtures/guardias/alicante.json'
 import clm from './fixtures/guardias/clm.json'
 import calendario from './fixtures/guardias/cantabria-calendario.json'
@@ -16,6 +16,31 @@ import almeria from './fixtures/guardias/almeria.json'
 const fecha = '2026-11-03'
 const html = (n: 'asturias' | 'avila' | 'ceuta') => ({ asturias: asturiasHTML, avila: avilaHTML, ceuta: ceutaHTML })[n]
 describe('fuentes oficiales de guardias', () => {
+  it('ofrece la consulta pública aunque la copia apunte a una descarga', () => {
+    const enlaces = {
+      navarra: 'https://administracionelectronica.navarra.es/FarmaciasGuardia/',
+      cadiz: 'https://www.cofcadiz.es/farmacias-de-guardia/',
+      ourense: 'https://www.cofourense.es/buscador-de-farmacias-de-guardia/',
+      castellon: 'https://www.cofcastellon.org/farmaciasGuardia.jsp',
+      granada: 'https://www.cofgranada.com/Paginas/Farmacias_Guardia.asp',
+      murcia: 'https://guardias.cofrm.com/',
+      teruel: 'https://www.cofteruel.org/ciudadanos/listado-de-farmacias/?gl=0&guardia=1&localidad=all',
+    }
+    for (const [provincia, enlace] of Object.entries(enlaces)) {
+      expect(fuenteGuardia(provincia, { sourceUrl: 'https://example.org/datos.json' })).toBe(enlace)
+    }
+  })
+
+  it('CLM descarta puntos compartidos por calles distintas incluso al leer copias anteriores', () => {
+    const data = ['Río Alberche, 1', 'Río Valdemarías, 1'].map(domicilio => ({
+      ...clm.data[0], localidad: 'Toledo', provincia: 'Toledo', domicilio, lat: 39.86, lng: -3.93,
+    }))
+    expect(parseCLM({ ...clm, data }, fecha).map(f => f.slice(0, 2))).toEqual([[0, 0], [0, 0]])
+    const guardias = data.map(f => [f.lat, f.lng, f.domicilio, 'Toledo', '', '', '09:00-21:00', '', '45'])
+    const anteriores = parseGuardias({ guardias, fecha, territorio: 'clm', coordenadasOficiales: true, guardiasVerificadas: true }, new Date(fecha + 'T12:00Z'))
+    expect(anteriores.map(g => g.coordenadasFiables)).toEqual([false, false])
+  })
+
   it('Almería conserva las fichas con intervalo cero sin afirmar que están abiertas', () => {
     const { rows } = parseAlmeria(almeria, fecha)
     expect(rows).toHaveLength(5) // Cuatro farmacias; una publica dos turnos.

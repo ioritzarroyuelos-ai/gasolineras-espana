@@ -84,6 +84,30 @@ test('denegar ubicación conserva la lista y permite reintentar', async ({ page,
 })
 })
 
+test('Palomarejos conserva el turno completo al filtrar después de medianoche', async ({ page }) => {
+  const ahora = new Date('2026-12-29T01:00Z')
+  const datos = {
+    fecha: '2026-12-28', ts: '2026-12-28T09:00Z', territorio: 'clm', guardiasVerificadas: true,
+    guardias: ['2026-12-28 09:30-2026-12-28 21:30', '2026-12-28 21:30-2026-12-29 09:30']
+      .map(h => [0, 0, 'Avda. Europa, 12', 'TOLEDO (PALOMAREJOS)', '925229031', '', h, '', '45']),
+  }
+  await page.route(/\/farmacias\/toledo\/toledo(?:\?.*)?$/, async route => {
+    const url = new URL(route.request().url()), nonce = 'guardias-toledo'
+    const body = buildGuardiaMunicipioPage(nonce, {
+      provinciaSlug: 'toledo', provinciaName: 'Toledo', municipioSlug: 'toledo', municipioName: 'Toledo',
+      guardias: parseGuardias(datos, ahora), otrosMunicipios: [], actualizado: datos.ts, metadatos: datos,
+      canonical: url.origin + url.pathname, turno: url.searchParams.get('turno') === '24h' ? '24h' : 'todas', ahora,
+    })
+    await route.fulfill({ status: 200, headers: guardiaHeaders(nonce), body })
+  })
+  await page.goto('/farmacias/toledo/toledo')
+  await page.getByRole('link', { name: 'Turno de 24 h', exact: true }).click()
+  await expect(page.locator('.g-card')).toHaveCount(1)
+  await expect(page.locator('.g-card')).toContainText('PALOMAREJOS')
+  await expect(page.locator('.g-hora')).toContainText('28/12/2026 de 09:30 a 09:30 del 29/12/2026')
+  await expect(page.locator('.g-card a[href="tel:+34925229031"]')).toBeVisible()
+})
+
 test('Madrid con datos publicados: muestra turnos vigentes o avisa de que no hay un turno confirmado', async ({ page }, info) => {
   const respuesta = await page.goto('/farmacias/madrid/madrid')
   expect(respuesta?.status()).toBe(200)
@@ -93,7 +117,7 @@ test('Madrid con datos publicados: muestra turnos vigentes o avisa de que no hay
   )
   const total = await page.locator('.g-card').count()
   if (total === 0) {
-    await expect(page.getByText('Hoy no tenemos un turno confirmado en Madrid.', { exact: true })).toBeVisible()
+    await expect(page.locator('main')).toContainText(/Hoy no tenemos un turno confirmado en Madrid\.|(?:Los datos de Madrid están atrasados|No tenemos el turno de hoy en Madrid)\. Los últimos datos son del \d+ de /)
     await expect(page.getByRole('link', { name: 'Abierta ahora', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Ordenar por cercanía' })).toHaveCount(0)
     info.annotations.push({ type: 'datos publicados', description: 'Sin turnos vigentes: se ha validado el aviso y el enlace oficial, no la disponibilidad de guardias.' })

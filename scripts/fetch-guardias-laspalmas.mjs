@@ -10,13 +10,10 @@
 //      Body: action=bearer_authentication_with_params&nonce=X
 //            &vbf_req_endpoint=/farmacias-abiertas
 //            &vbf_req_es_listado_geo=false
-//            &vbf_req_solo_guardias=on
+//            &vbf_req_solo_guardias=true&vbf_req_aplica_filtro_fecha=true&vbf_req_fecha=AAAA-MM-DD
 //      Devuelve un JSON con TODAS las guardias del dia con coordenadas
 //      nativas (lat, lng), direccion, telefono, municipio, CP, tipo y
 //      ventana horaria ISO. Tipico: ~28 farmacias/dia para los 3 archipielagos.
-//
-// VENTAJA: una sola peticion POST, sin paginacion, sin geocoding, sin
-// captcha, sin auth. Mismo tier que Cantabria/Pontevedra.
 //
 // Schema input (campos relevantes):
 //   { uuid, nombre, coordenadas:[lat,lng], telefono, direccion,
@@ -33,7 +30,10 @@
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { turnosLasPalmas } from './lib/guardias-fuentes.mjs'
+import { fechaHoraLocal } from './lib/fechas.mjs'
+import { desplazaFecha } from './lib/guardias-fetch.mjs'
+import { parametrosGuardias } from './lib/guardias-vcomm.mjs'
+import { compruebaRelevoLasPalmas, filasLasPalmas, turnosLasPalmas } from './lib/guardias-fuentes.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(__dirname, '..')
@@ -70,17 +70,11 @@ async function fetchNonceAndCookies() {
 
 // Step 2: POST al endpoint AJAX con el nonce y la sesion. Reintentos por si
 // el nonce caduca o la sesion se pierde (raro).
-async function fetchGuardias(nonce, cookie, attempts = 4) {
+async function fetchGuardias(nonce, cookie, fecha, attempts = 4) {
   let lastErr
   for (let i = 1; i <= attempts; i++) {
     try {
-      const body = new URLSearchParams({
-        action: 'bearer_authentication_with_params',
-        nonce,
-        vbf_req_endpoint: '/farmacias-abiertas',
-        vbf_req_es_listado_geo: 'false',
-        vbf_req_solo_guardias: 'on',
-      }).toString()
+      const body = parametrosGuardias(nonce, fecha).toString()
       const headers = {
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent': USER_AGENT,
@@ -131,30 +125,21 @@ async function main() {
   const { nonce, cookie } = await fetchNonceAndCookies()
 
   console.log('Descargando guardias Las Palmas (POST admin-ajax.php)...')
-  const data = await fetchGuardias(nonce, cookie)
-
-  // Estructura: data.data.informacion[0].contenido = [...farmacias]
-  const informacion = data?.data?.informacion || []
-  const farmaciasBlock = informacion.find(b =>
-    /abiertas/i.test(b.titulo || '') || /guardia/i.test(b.titulo || '')
-  )
-  const lista = farmaciasBlock?.contenido || []
-  console.log(`  ${lista.length} registros recibidos`)
-
-  if (lista.length < 5) {
-    throw new Error(`Solo ${lista.length} registros. Esperado >20. La API cambio?`)
-  }
-  if (lista.length > 200) {
-    throw new Error(`Sospechoso: ${lista.length} registros. Max razonable ~80. Abortamos.`)
+  const local = () => fechaHoraLocal(new Date(), 'Atlantic/Canary')
+  const ahora = local(), fecha = ahora.slice(0, 10)
+  const lista = []
+  const dias = ahora.slice(11) < '09:00' ? [fecha, desplazaFecha(fecha, -1)] : [fecha]
+  for (const dia of dias) {
+    lista.push(...filasLasPalmas(await fetchGuardias(nonce, cookie, dia), dia))
   }
 
   // Dedupe por uuid (cada uuid puede aparecer 1+ veces si hay multiples
   // ventanas horarias el mismo dia).
   const dedupe = new Map()
   for (const f of lista) {
-    if (!f.uuid) continue
+    if (!f.uuid || !f.direccion || !f.municipio) throw new Error('Las Palmas: ficha incompleta')
     const coord = parseCoord(f.coordenadas)
-    if (!coord) continue
+    if (!coord) throw new Error('Las Palmas: ubicación sin comprobar')
     for (const { horario, nota } of turnosLasPalmas(f.guardias)) {
       const key = String(f.uuid) + '|' + nota
       if (!dedupe.has(key)) dedupe.set(key, {
@@ -176,11 +161,11 @@ async function main() {
     throw new Error(`Solo ${dedupe.size} farmacias con coord validas. Abortamos.`)
   }
 
-  const guardias = []
+  const filas = []
   for (const f of dedupe.values()) {
     const dirFinal = `${f.nombre} · ${f.direccion}`
     const horarioGuardia = Array.from(f.horarios).sort().join(' / ')
-    guardias.push([
+    filas.push([
       f.coord[0],
       f.coord[1],
       dirFinal.slice(0, 140),
@@ -192,7 +177,11 @@ async function main() {
     ])
   }
 
+  const fin = local()
+  if (!fin.startsWith(fecha)) throw new Error('Cambió el día durante la consulta de Las Palmas')
+  const guardias = compruebaRelevoLasPalmas(filas, fin)
   const out = {
+    fecha, guardiasVerificadas: true,
     ts: new Date().toISOString(),
     source: 'coflaspalmas.es',
     sourceUrl: PAGE_URL,

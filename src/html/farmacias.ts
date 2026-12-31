@@ -12,6 +12,7 @@
 // Sin mapa, sin geolocalizacion, sin cargar farmacias.json ni los 47 snapshots
 // de guardias en el cliente: solo un indice pequeno de municipios.
 
+import { aliasProvincias } from '../lib/guardias-municipios-ine'
 import { APP_VERSION } from '../lib/version'
 import { withAccountHeaders } from '../lib/runtime'
 import { mastheadHtml, MASTHEAD_CSS } from './masthead'
@@ -28,7 +29,7 @@ export function buildFarmaciasPage(
   const canonical = origin + '/farmacias/'
   const title = 'Farmacia de guardia en España · España Útil'
   const desc = 'Busca la farmacia de guardia de tu municipio: dirección, teléfono y horario. '
-    + 'Datos de los Colegios Oficiales de Farmacéuticos, sin registro.'
+    + 'Datos de los Colegios Oficiales de Farmacéuticos y las administraciones públicas, sin registro.'
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -126,7 +127,7 @@ export function buildFarmaciasPage(
 
   <main>
     <h1>Farmacia de guardia en España</h1>
-    <p class="lead">Busca los turnos publicados para tu municipio o consulta el colegio de tu provincia.</p>
+    <p class="lead">Busca los turnos publicados para tu municipio o consulta la fuente oficial de tu provincia.</p>
 
     <form class="search" id="busca-guardias" role="search" action="/farmacias/buscar" method="get">
       <label for="q">¿En qué municipio?</label>
@@ -144,13 +145,13 @@ export function buildFarmaciasPage(
       <a href="/farmacias/guardia">O consulta provincia por provincia &rarr;</a>
     </div>
 
-    <p class="aviso">Los turnos los publica cada Colegio Oficial de Farmacéuticos y pueden cambiar.
+    <p class="aviso">Los colegios y las administraciones públicas publican los turnos, que pueden cambiar.
       Algunas farmacias de guardia atienden a puerta cerrada: llama al timbre. Si vas a desplazarte,
       confirma antes por teléfono. En una urgencia grave, llama al 112.</p>
   </main>
 
   <footer>
-    <div>Datos de los Colegios Oficiales de Farmacéuticos · <a href="/">España Útil</a> · <a href="/privacidad">Privacidad</a> · v${APP_VERSION}</div>
+    <div>Datos de los Colegios Oficiales de Farmacéuticos y las administraciones públicas · <a href="/">España Útil</a> · <a href="/privacidad">Privacidad</a> · v${APP_VERSION}</div>
   </footer>
 
   <script nonce="${nonce}">
@@ -173,13 +174,7 @@ export function buildFarmaciasPage(
     function norm(s) {
       return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
     }
-    var aliasProvincias = {
-      'guipuzcoa': 'gipuzkoa', 'alava': 'araba', 'bizkaia': 'vizcaya',
-      'girona': 'gerona', 'lleida': 'lerida', 'ourense': 'orense',
-      'a coruna': 'la coruna coruna', 'islas baleares': 'illes balears baleares',
-      'santa cruz de tenerife': 'tenerife', 'navarra': 'nafarroa',
-      'alicante': 'alacant', 'castellon': 'castello'
-    };
+    var aliasProvincias = ${JSON.stringify(aliasProvincias)};
     function cerrar() {
       box.hidden = true;
       box.replaceChildren();
@@ -190,16 +185,16 @@ export function buildFarmaciasPage(
     }
     function render() {
       cerrar();
-      var q = norm(input.value);
+      var q = norm(input.value).replace(/[^a-z0-9]+/g, ' ').trim();
       if (q.length < 2) { status.textContent = ''; return; }
       if (estado === 'error') {
         status.textContent = 'No se han cargado las sugerencias. Puedes pulsar Buscar o reintentarlo.';
         return;
       }
       if (estado !== 'listo') { status.textContent = 'Buscando sugerencias…'; return; }
-      var exactos = municipios.filter(function(m) { return m.clave === q; });
+      var exactos = municipios.filter(function(m) { return m.claves.includes(q); });
       var porProvincia = provincias.filter(function(p) { return p.clave.includes(q); }).slice(0, 3);
-      var otros = municipios.filter(function(m) { return m.clave !== q && m.clave.includes(q); });
+      var otros = municipios.filter(function(m) { return !m.claves.includes(q) && m.claves.some(function(c) { return c.includes(q); }); });
       mostrados = exactos.concat(porProvincia, otros).slice(0, 12);
       if (!mostrados.length) {
         status.textContent = 'Pulsa Buscar para consultar ese municipio en el directorio.';
@@ -242,8 +237,8 @@ export function buildFarmaciasPage(
             var urlProvincia = '/farmacias/' + ruta[1];
             var nombre = norm(m.p);
             zonas.set(urlProvincia, { n: 'Toda la provincia: ' + m.p, p: ruta[1] === 'lugo' ? 'Consultar el colegio' : 'Ver la provincia',
-              u: urlProvincia, clave: nombre + ' ' + (aliasProvincias[nombre] || '') });
-            if (m.u !== urlProvincia) pueblos.push({ n: m.n, p: m.p, u: m.u, clave: norm(m.n) });
+              u: urlProvincia, clave: nombre + ' ' + (aliasProvincias[ruta[1]] || []).join(' ').replace(/-/g, ' ') });
+            if (m.u !== urlProvincia) pueblos.push({ n: m.n, p: m.p, u: m.u, claves: [norm(m.n).replace(/[^a-z0-9]+/g, ' ').trim()].concat((m.alias || []).map(function(a) { return a.replace(/-/g, ' '); })) });
           });
           if (!zonas.size) throw Error();
           municipios = pueblos;

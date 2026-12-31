@@ -88,7 +88,7 @@ describe('renovación diaria de los grupos FFCV publicados', () => {
     if (cantidad < 667) expect(estado.cursor).not.toBe(600)
     expect(capacidadActualizacionFFCV(publicados(cantidad), estado.catalogo)).toMatchObject({ pasadasNecesarias: pasadas, margenHoras: 24 - pasadas })
     expect(capacidadActualizacionFFCV(publicados(697), semilla(697).catalogo).margenHoras).toBeLessThan(0)
-  }, 45000) // Ronda diaria simulada: hasta30s de CPU local en Windows; sin red ni esperas reales. Mantiene todos los asertos y el presupuesto120.
+  }, 120_000) // En Windows la ronda simulada de 667 grupos tardó 71 segundos, sin red ni esperas reales.
 
   it('no consulta otra vez grupos recién comprobados por el cursor cuando todo el catálogo está publicado', async () => {
     let estado = semilla(35), reloj = ahora

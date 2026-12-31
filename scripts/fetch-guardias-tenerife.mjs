@@ -138,7 +138,7 @@ async function main() {
   const calendario = await consultarCalendarios(fecha, [...directorio.values()].flatMap(oficinas => [...oficinas.values()]))
   const guardias = [], conGuardiaHoy = new Set(), vistos = new Set()
   const pendientes = new Set(calendario.pendientes)
-  const avisosMunicipales = {}
+  const avisosMunicipales = {}, horariosAvisos = {}
   const slug = s => String(s).toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
   for (const turno of calendario.turnos) {
     let farmacias = directorio.get(telefonoColegioTenerife(turno.telefono))
@@ -170,7 +170,8 @@ async function main() {
     if (!f) { pendientes.add(turno.zona); continue }
     const ubicacion = ubicacionGuardiaTenerife(turno, f)
     const nota = [turno.nota, ubicacion.nota].filter(Boolean).join(' · ')
-    if (turno.dia === fecha && /^\d{4}-\d\d-\d\d /.test(turno.horario)) {
+    // La consulta de ayer también puede aportar la remisión de esta madrugada.
+    if (/^\d{4}-\d\d-\d\d /.test(turno.horario) && turno.horario.slice(17) > fecha + ' 00:00') {
       const hora = instante => instante.slice(8,10)+'/'+instante.slice(5,7)+' a las '+instante.slice(-5)
       const desde = turno.horario.slice(0,16), hasta = turno.horario.slice(17)
       const zona = '-'+slug(turno.zona)+'-'
@@ -179,7 +180,11 @@ async function main() {
         if (!lugar || !zona.includes('-'+lugar+'-') || lugar===slug(f.municipio)) continue
         const aviso = 'El turno de la zona se atiende en '+titleCase(f.municipio)+', en '+ubicacion.direccion+'. Del '+hora(desde)+' al '+hora(hasta)+'. '+(nota ? nota+'. ' : '')+'Teléfono '+turno.telefono+'.'
         const avisos = avisosMunicipales[lugar] ??= []
-        if (!avisos.includes(aviso)) avisos.push(aviso)
+        if (!avisos.includes(aviso)) {
+          avisos.push(aviso)
+          const horarios = horariosAvisos[lugar] ??= []
+          horarios.push({ inicio: desde, fin: hasta })
+        }
       }
     }
     const etiqueta = ['Calendario de guardias del colegio',nota].filter(Boolean).join(' · ')
@@ -213,7 +218,7 @@ async function main() {
   if (fechaLocal() !== fecha) throw new Error('Cambio de día durante la consulta; se conserva el último fichero')
   guardarGuardias('tenerife', 'coftenerife.es', guardias, {
     min: 5, sourceUrl: calendarioTenerife, horariosCompletos: true, guardiasVerificadas: true,
-    fecha, avisosMunicipales,
+    fecha, avisosMunicipales, horariosAvisos,
     cobertura: 'Las guardias proceden del calendario del colegio. Las demás fichas muestran horarios de apertura.',
     incidencias: [
       ...(pendientes.size ? ['Consulta el calendario original para los turnos sin verificar en '+[...pendientes].join(', ')+'.'] : []),

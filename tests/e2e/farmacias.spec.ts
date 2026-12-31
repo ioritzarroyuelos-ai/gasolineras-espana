@@ -123,6 +123,23 @@ test.describe('Farmacias de guardia (/farmacias/)', () => {
     expect(peticiones).toBe(2)
   })
 
+  test('Las Rozas tiene un único destino y Buscar funciona si fallan las sugerencias', async ({ page }) => {
+    await page.goto('/farmacias/')
+    const q = page.getByLabel('¿En qué municipio?')
+    for (const nombre of ['Las Rozas', 'Rozas de Madrid']) {
+      await q.fill(nombre)
+      await expect(page.locator('#sugs a[href^="/farmacias/madrid/"]')).toHaveCount(1)
+    }
+    await q.fill('Vizcaya')
+    await expect(page.locator('#sugs a[href="/farmacias/bizkaia"]')).toBeVisible()
+    await page.route('**/api/guardias/municipios', route => route.fulfill({ status: 503 }))
+    await page.reload()
+    await q.fill('Vizcaya')
+    await expect(page.getByRole('status')).toContainText('Puedes pulsar Buscar')
+    await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+    await expect(page).toHaveURL(/\/farmacias\/bizkaia$/)
+  })
+
   test('se puede buscar un municipio sin JavaScript', async ({ browser, baseURL }) => {
     const contexto = await browser.newContext({ baseURL, javaScriptEnabled: false })
     try {

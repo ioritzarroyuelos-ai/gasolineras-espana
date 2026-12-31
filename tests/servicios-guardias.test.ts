@@ -37,6 +37,13 @@ describe('Guardias oficiales en el mapa', () => {
     expect(result.items[0].id).toMatch(/^guardia-madrid-[0-9a-f]{32}$/)
     expect(result.items[0].fuenteUrl).toBe('https://www.cofm.es/es/buscador-de-farmacias/')
   })
+  it('el punto de Otxandio enlaza a Bizkaia y conserva el colegio de Álava como fuente', async () => {
+    const data = file('alava', [[43.041, -2.655, 'Plaza Mainerrota, 5', 'Otxandio', '945450027', '',
+      '2026-12-28 09:00-2026-12-29 09:00', 'Álava Norte']], { fecha: '2026-12-28', ts: '2026-12-28T09:00Z' })
+    const resultado = await load(data, servicioTileId(43.041, -2.655), '24h', Date.parse('2026-12-28T11:00Z'))
+    expect(resultado.items).toHaveLength(1)
+    expect(resultado.items[0]).toMatchObject({ directorioUrl: '/farmacias/bizkaia/otxandio', fuenteUrl: 'https://cofalava.org/farmacias-de-guardia/' })
+  })
   it('no transforma coordenadas sin marca oficial, falsas o ausentes en puntos fiables', async () => {
     for (const flag of [undefined, false]) {
       const data = file('barcelona', [[41.4, 2.15, 'Farmacia', 'Barcelona', '', '', '00:00 - 24:00', '']], { coordenadasOficiales: flag })
@@ -162,11 +169,18 @@ describe('Consulta acotada de fuentes y API de guardias', () => {
   })
   it('comparte una lectura de Castilla-La Mancha y conserva la provincia explícita de cada fila', async () => {
     const a = row(['45']); a[2] = 'Farmacia Toledo'; a[3] = 'Toledo'; a[5] = '45001'
-    const b = row(['19']); b[2] = 'Farmacia Guadalajara'; b[3] = 'Guadalajara'; b[5] = '19001'
+    const b = row(['19']); b[0] = 40.43; b[2] = 'Farmacia Guadalajara'; b[3] = 'Guadalajara'; b[5] = '19001'
     const assets = binding({ 'guardias-clm.json': file('clm', [a, b]) })
     const result = await cargaGuardiasServicios(assets, { zona: madrid, turno: 'todas', pagina: 0 }, now)
     expect(assets.fetch.mock.calls.map(([r]) => new URL(r.url).pathname).filter(p => p.endsWith('guardias-clm.json'))).toHaveLength(1)
     expect(result.items.map(i => i.directorioUrl).sort()).toEqual(['/farmacias/guadalajara/guadalajara', '/farmacias/toledo/toledo'])
+  })
+  it('no sitúa en el mapa dos calles distintas de Toledo que comparten el mismo punto', async () => {
+    const zona = servicioTileId(39.86, -3.93)
+    const filas = ['Calle Río Alberche, 1', 'Calle Río Valdemarías, 1'].map(calle =>
+      [39.86, -3.93, calle, 'Toledo', '', '45007', '09:00 - 21:00', '', '45'])
+    expect((await load(file('clm', filas), zona)).items).toEqual([])
+    expect((await load(file('clm', filas.slice(0, 1)), zona)).items).toHaveLength(1)
   })
   it('cachea sólo datos originales por binding, agrupa peticiones y recalcula el turno cada vez', async () => {
     const a = binding({ 'guardias-madrid.json': file() }), query = { zona: madrid, turno: 'ahora' as const, pagina: 0 }

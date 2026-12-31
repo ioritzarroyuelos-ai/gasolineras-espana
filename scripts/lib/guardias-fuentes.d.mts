@@ -4,3 +4,7 @@ export function parseCantabria(calendario: unknown, listado: unknown, fecha: str
 export function parseAlmeria(response: unknown, fecha: string): { rows: unknown[][]; omitidas: number }
 
 export function turnosLasPalmas(guardias: unknown): Array<{ horario: string; nota: string }>
+
+export function filasLasPalmas(data: unknown, dia: string): Array<Record<string, unknown>>
+
+export function compruebaRelevoLasPalmas(guardias: unknown[][], ahora: string): unknown[][]

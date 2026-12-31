@@ -1,6 +1,7 @@
 // Estas indicaciones también aparecen en las copias anteriores a la separación de avisos.
 export function avisoExencion(horario) {
   if (!/\b(?:exent[ao] (?:de (?:la )?)?guardia|sin guardia|no (?:hace|realiza|presta) guardia)\b/i.test(horario)) return ''
+  if (/\bacuda a (?:la )?farmacia o (?:al )?PAC\b/i.test(horario)) return 'La farmacia está exenta de guardia. El colegio indica que acudas a la farmacia o al punto de atención continuada (PAC) más cercano.'
   return 'La farmacia está exenta de guardia.' + (/\bacuda a(?:l)? PAC\b/i.test(horario)
     ? ' El colegio indica que acudas al punto de atención continuada (PAC).' : '')
 }

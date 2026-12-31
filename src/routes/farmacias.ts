@@ -202,11 +202,6 @@ export function registerFarmaciasRoutes(app: Hono<{ Bindings: Env }>): void {
     if (clave.length < 2) return c.redirect('/farmacias/', 302)
     const alternativa = PROVINCIAS.find(p => aliasProvincias[p.slug]?.includes(clave))
     const localidades = await loadSnapshot<LocalidadIndex[]>(c.req.url, 'localidades-index.json', c.env.ASSETS)
-    if (alternativa) {
-      // «Alacant» es también el nombre de la ciudad, que va por delante como en las sugerencias.
-      const ciudad = municipiosFarmacia(localidades || []).find(m => m.ine.startsWith(alternativa.id) && nombresBuscador(m).includes(clave))
-      return c.redirect('/farmacias/' + alternativa.slug + (ciudad ? '/' + nombresBuscador(ciudad)[0] : ''), 302)
-    }
     const exactas: LugarGuardia[] = [], parciales: LugarGuardia[] = []
     const provincias = new Map(PROVINCIAS.map(p => [p.id, p]))
     for (const m of localidades ? municipiosFarmacia(localidades) : []) {
@@ -217,6 +212,14 @@ export function registerFarmaciasRoutes(app: Hono<{ Bindings: Env }>): void {
       if (!exacta && (parciales.length >= 20 || !nombres.some(n => n.includes(clave)))) continue
       const lista = exacta ? exactas : parciales
       lista.push({ nombre: m.nombre, provincia: prov.name, ruta: '/farmacias/' + prov.slug + '/' + nombres[0] })
+    }
+    if (alternativa) {
+      // «Alacant» es también el nombre de la ciudad, que va por delante como en las sugerencias.
+      const base = '/farmacias/' + alternativa.slug
+      const ciudad = exactas.find(l => l.ruta.startsWith(base + '/'))
+      if (ciudad || !exactas.length) return c.redirect(ciudad ? ciudad.ruta : base, 302)
+      // «Castelló» es un municipio de Valencia y también la provincia: se ofrecen los dos.
+      exactas.push({ nombre: 'Toda la provincia', provincia: alternativa.name, ruta: base })
     }
     // Los colegios también distinguen pedanías y barrios que no figuran como municipios en el INE.
     if (!exactas.length) {

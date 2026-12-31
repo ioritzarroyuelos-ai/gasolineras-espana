@@ -1,3 +1,7 @@
+// @ts-expect-error El proyecto no declara los tipos de Node; la prueba lee el catálogo real.
+import { readFileSync } from 'node:fs'
+// @ts-expect-error Igual que la línea anterior.
+import { resolve } from 'node:path'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { Hono } from 'hono'
 import servidor from '../src/index'
@@ -240,12 +244,24 @@ describe('rutas /farmacias/* tras extraer a src/routes/farmacias.ts (B1)', () =>
   it('Buscar lleva a la ciudad cuando su nombre también es el de la provincia', async () => {
     const { ASSETS } = sitio()
     const datos = { fetch: async (req: Request) => req.url.endsWith('/localidades-index.json')
-      ? Response.json([{ ine: '03014', nombre: 'Alacant/Alicante', provinciaNombre: 'Alicante' }, { ine: '46083', nombre: 'Castelló', provinciaNombre: 'Valencia' }])
+      ? Response.json([{ ine: '03014', nombre: 'Alacant/Alicante', provinciaNombre: 'Alicante' }, { ine: '46257', nombre: 'Castelló', provinciaNombre: 'Valencia' }])
       : ASSETS.fetch(req) }
-    for (const [q, ruta] of [['Alacant', 'alicante/alacant-alicante'], ['Castelló', 'castellon']]) {
-      const res = await app.request('/farmacias/buscar?q=' + encodeURIComponent(q), {}, { ASSETS: datos })
-      expect(res.headers.get('location')).toBe('/farmacias/' + ruta)
-    }
+    const res = await app.request('/farmacias/buscar?q=Alacant', {}, { ASSETS: datos })
+    expect(res.headers.get('location')).toBe('/farmacias/alicante/alacant-alicante')
+  })
+
+  it('Buscar ofrece el municipio y la provincia cuando el nombre vale para los dos', async () => {
+    // Con el catálogo real: Castelló es un municipio de Valencia y el nombre cooficial de Castellón.
+    const real = JSON.parse(readFileSync(resolve('public/data/localidades-index.json'), 'utf8'))
+    const datos = { ASSETS: { fetch: async (req: Request) => req.url.endsWith('/localidades-index.json') ? Response.json(real) : new Response(null, { status: 404 }) } }
+    const res = await app.request('/farmacias/buscar?q=' + encodeURIComponent('Castelló'), {}, datos)
+    expect(res.status).toBe(200)
+    const html = await res.text()
+    expect(html).toContain('href="/farmacias/valencia/castello"')
+    expect(html).toContain('href="/farmacias/castellon"')
+    // Sin municipio con ese nombre, el nombre cooficial lleva a la provincia.
+    const provincia = await app.request('/farmacias/buscar?q=Araba', {}, datos)
+    expect(provincia.headers.get('location')).toBe('/farmacias/alava')
   })
 
   it('las fichas que cambian de provincia conservan su dirección antigua', async () => {
@@ -359,5 +375,15 @@ describe('guardias del 28 de diciembre', () => {
     expect(html).toContain('punto de atención continuada')
     expect(html).not.toMatch(/Oficina exenta|964370054|Guardia publicada|"Pharmacy"/)
     expect(await pagina('castellon')).not.toContain('/farmacias/castellon/atzeneta-del-maestrat')
+  })
+
+  it('Atzeneta conserva las dos alternativas que indica hoy el colegio', async () => {
+    // Redacción real de la copia del 31 de diciembre de 2026, con la fecha de esta prueba.
+    const guardias = [[0, 0, 'Oficina exenta', 'Atzeneta del Maestrat', '964370054', '12132', '28/12/2026 Exenta Guardia. Acuda a la Farmacia o PAC más cercano', '']]
+    const pagina = paginas({ 'guardias-castellon.json': { fecha, ts, territorio: 'castellon', guardias },
+      'localidades/12.json': [{ ine: '12001', nombre: 'Atzeneta del Maestrat' }] })
+    const html = await pagina('castellon/atzeneta-del-maestrat')
+    expect(html).toContain('exenta de guardia. El colegio indica que acudas a la farmacia o al punto de atención continuada (PAC) más cercano.')
+    expect(html).not.toMatch(/Oficina exenta|964370054|Guardia publicada|"Pharmacy"/)
   })
 })

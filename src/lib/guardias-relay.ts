@@ -6,6 +6,7 @@ export const GUARDIAS_PUBLIC_SOURCES: Readonly<Record<string, string>> = {
   ceuta: 'https://ipsi.ceuta.es:8443/sanidad/farmacia/controlfarmacia?cmd=guardias-nuevo',
   almeria: ALMERIA_SOURCE,
   avila: 'https://www.cofavila.com/index.php/servicio-de-guardia-nocturno/',
+  navarra: 'https://datosabiertos.navarra.es/es/datastore/dump/e309e89e-d62e-4222-b6fa-e81d0924a086?format=json',
 }
 interface PublicGuardiasResponse { source: string; fetchedAt: string; html?: string; fecha?: string; data?: unknown }
 async function leerFuente(url: string, request: typeof fetch, encoding: string, init: RequestInit = {}) {
@@ -36,6 +37,8 @@ export async function publicGuardiasSource(territorio: string, request = fetch, 
     })
     return { source: url, fetchedAt: new Date().toISOString(), fecha, data }
   }
+  // Navarra publica un calendario en JSON: se entrega tal cual, sin interpretarlo aquí.
+  if (territorio === 'navarra') return { source: url, fetchedAt: new Date().toISOString(), data: JSON.parse(await leerFuente(url, request, 'utf-8')) }
   const html = await leerFuente(url, request, territorio === 'ceuta' ? 'windows-1252' : 'utf-8')
   return { source: url, fetchedAt: new Date().toISOString(), html }
 }

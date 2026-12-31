@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import { descargarJSON, desplazaFecha, fechaMadrid, guardarGuardias, rangoGuardia, texto } from './lib/guardias-fetch.mjs'
+import { descargarJSONConRespaldo, desplazaFecha, fechaMadrid, guardarGuardias, rangoGuardia, texto } from './lib/guardias-fetch.mjs'
 
 const url = 'https://datosabiertos.navarra.es/es/datastore/dump/e309e89e-d62e-4222-b6fa-e81d0924a086?format=json'
 const fecha = fechaMadrid()
 const ayer = desplazaFecha(fecha,-1)
-const data = await descargarJSON(url)
+const data = await descargarJSONConRespaldo('navarra', url)
 const titulos = data.fields?.map(f=>f.id)
 if (!['fecha','desde','hasta','localidad','grupo','direccion','farmacia','cod_Farmacia','telefono'].every(k=>titulos?.includes(k)))
   throw new Error('Navarra ha cambiado los campos de las guardias')

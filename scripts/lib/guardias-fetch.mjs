@@ -62,13 +62,24 @@ export async function descargarGuardiaHTML(territorio, url, encoding = 'utf-8') 
   }
 }
 export async function descargarRespaldo(territorio, source) {
-  if (!['asturias', 'ceuta', 'almeria', 'avila'].includes(territorio)) throw new Error('Territorio de respaldo no permitido')
+  if (!['asturias', 'ceuta', 'almeria', 'avila', 'navarra'].includes(territorio)) throw new Error('Territorio de respaldo no permitido')
   const origin = process.env.GUARDIAS_RELAY_ORIGIN || 'https://espana-util-guardias.ioritz-arroyuelos.workers.dev'
   if (!/^https:\/\/espana-util-guardias(?:-pr-\d+|-preview)?\.ioritz-arroyuelos\.workers\.dev$/.test(origin)) throw new Error('Origen de respaldo no permitido')
   const data = await descargarJSON(origin + '/' + territorio)
   const age = Date.now() - Date.parse(data?.fetchedAt)
   if (data?.source !== source || !Number.isFinite(age) || age < -300000 || age > 900000) throw new Error('Respaldo sin origen o fecha válidos')
   return data
+}
+// Datos abiertos que no siempre aceptan conexiones desde GitHub: si la consulta
+// directa falla, se lee el mismo documento oficial a través del respaldo.
+export async function descargarJSONConRespaldo(territorio, url) {
+  try { return await descargarJSON(url) }
+  catch (directo) {
+    console.warn(`${territorio}: la conexión directa falla (${directo.message}); comprobamos el respaldo de Cloudflare`)
+    const { data } = await descargarRespaldo(territorio, url)
+    if (!data || typeof data !== 'object') throw new Error('Respaldo sin datos')
+    return data
+  }
 }
 export function guardarGuardias(territorio, source, guardias, { fecha = fechaMadrid(), min = 1, max = 1000, sourceUrl, incidencias = [], cobertura, avisosMunicipales, horariosAvisos, consultadoFuente, horariosCompletos = false, coordenadasOficiales = false, guardiasVerificadas = false } = {}) {
   if (guardias.length < min || guardias.length > max || guardias.some(r => !r[2] || !r[3])) {

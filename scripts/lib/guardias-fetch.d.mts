@@ -5,3 +5,4 @@ export function texto(value: unknown): string
 export function coordenadas(lat: unknown, lng: unknown, bbox: number[]): number[]
 export function descargarJSON(url: string, options?: RequestInit): Promise<unknown>
 export function descargarRespaldo(territorio: string, source: string): Promise<unknown>
+export function descargarJSONConRespaldo(territorio: string, url: string): Promise<any>

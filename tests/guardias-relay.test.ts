@@ -12,6 +12,17 @@ describe('respaldo de fuentes públicas', () => {
     await expect(publicGuardiasSource('ceuta', vi.fn().mockResolvedValue(new Response('', { status: 500 })))).rejects.toThrow()
     await expect(publicGuardiasSource('ceuta', vi.fn().mockResolvedValue(new Response(new Uint8Array(1024*1024+1))))).rejects.toThrow('grande')
   })
+  it('Navarra entrega el calendario oficial en JSON y rechaza una respuesta que no lo sea', async () => {
+    const calendario = { fields: [{ id: 'fecha' }], records: [['31/12/2026']] }
+    const request = vi.fn().mockResolvedValue(Response.json(calendario))
+    const result = await publicGuardiasSource('navarra', request)
+    expect(result?.data).toEqual(calendario)
+    expect(result?.html).toBeUndefined()
+    expect(result?.source).toBe('https://datosabiertos.navarra.es/es/datastore/dump/e309e89e-d62e-4222-b6fa-e81d0924a086?format=json')
+    expect(request.mock.calls[0][0]).toBe(result?.source)
+    expect(request.mock.calls[0][1].redirect).toBe('manual')
+    await expect(publicGuardiasSource('navarra', vi.fn().mockResolvedValue(new Response('<html>Mantenimiento</html>')))).rejects.toThrow()
+  })
   it('Almería usa el nonce público, la fecha de Madrid y el único destino permitido', async () => {
     const data = { success: true, data: { data: { informacion: [] } } }
     const request = vi.fn()

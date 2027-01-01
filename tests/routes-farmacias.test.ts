@@ -294,7 +294,7 @@ describe('guardias del 28 de diciembre', () => {
 
   it.each([
     ['barcelona', '08', 'Barcelona', '03', '500 farmacias', 'www.farmaguia.net'],
-    ['valencia', '46', 'Valencia', '05', 'ha retirado de su web el buscador de guardias', 'href="https://www.micof.es/">Ir a la web del colegio'],
+    ['valencia', '46', 'Valencia', '05', 'No hemos podido actualizar las guardias desde la web del colegio', 'href="https://www.micof.es/">Ir a la web del colegio'],
     ['navarra', '31', 'Pamplona', '23', 'no respondió', 'administracionelectronica.navarra.es/FarmaciasGuardia/'],
   ])('explica el atraso de %s en la provincia y el municipio', async (provincia, id, nombre, dia, motivo, enlace) => {
     const fecha = '2026-12-' + dia

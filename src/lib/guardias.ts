@@ -275,7 +275,7 @@ const FUENTES_RECUPERADAS: Record<string, string> = {
   murcia: 'https://guardias.cofrm.com/',
   teruel: 'https://www.cofteruel.org/ciudadanos/listado-de-farmacias/?gl=0&guardia=1&localidad=all',
   laspalmas: 'https://www.coflaspalmas.es/es/buscador-de-farmacias/',
-  // El colegio retiró de su web el buscador de guardias (/ver/124/ redirige a la portada).
+  // /ver/124/ redirige a la portada, que es donde el colegio tiene su buscador de farmacias de urgencia.
   valencia: 'https://www.micof.es/',
   alava: 'https://cofalava.org/farmacias-de-guardia/',
   lugo: 'https://www.coflugo.org/farmacia-guardia',

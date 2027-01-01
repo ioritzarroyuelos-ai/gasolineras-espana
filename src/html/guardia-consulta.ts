@@ -22,7 +22,7 @@ function enlacesMunicipalesSabadell(provincia: string, municipio?: string): stri
 // El parte de descarga del 28 de diciembre sólo describe estas copias.
 const motivos: Record<string, string> = {
   'barcelona/2026-12-03': 'La consulta solo devolvió 500 farmacias y el listado estaba incompleto.',
-  'valencia/2026-12-05': 'El colegio ha retirado de su web el buscador de guardias.',
+  'valencia/2026-12-05': 'No hemos podido actualizar las guardias desde la web del colegio.',
   'navarra/2026-12-23': 'El buscador público no respondió.',
   'palencia/2026-12-27': 'No se pudo comprobar el calendario de la semana siguiente.',
 }
@@ -76,7 +76,7 @@ export function paginaSinTurno(nonce: string, canonical: string, provincia: Prov
   const titulo = 'Farmacias de guardia en ' + lugar
   const fuente = fuenteGuardia(provincia.slug, datos ?? undefined)
   const enlace = fuente || 'https://www.farmaceuticos.com/farmacias-de-guardia/'
-  // La web del colegio de Valencia ya no tiene buscador de guardias: el enlace lleva a su portada.
+  // En Valencia el enlace lleva a la portada del colegio, donde está su buscador.
   const accion = !fuente ? 'Buscar el colegio farmacéutico de la provincia'
     : provincia.slug === 'valencia' ? 'Ir a la web del colegio' : 'Consultar las guardias en la fuente oficial'
   const mensaje = avisoSinTurno(provincia.slug, lugar, datos, temporal, !!municipio)

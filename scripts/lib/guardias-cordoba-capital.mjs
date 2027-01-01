@@ -3,6 +3,14 @@ import { rangoGuardia, texto, desplazaFecha } from './guardias-fetch.mjs'
 const MONTHS = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE']
 const plain = value => texto(value).normalize('NFD').replace(/\p{M}/gu, '').toUpperCase()
 const fail = () => { throw Error('COFCO: calendario mensual de capital no verificable') }
+// El buscador diario escribe el mes sin cero inicial («CORDOBA 01-1-2027»).
+// Comparamos día, mes y año como números, no como texto.
+export function cabeceraEsDeFechaCordoba(cabecera, fecha) {
+  const partes = /\s(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(cabecera)
+  if (!partes) return false
+  const [ano, mes, dia] = fecha.split('-').map(Number)
+  return Number(partes[1]) === dia && Number(partes[2]) === mes && Number(partes[3]) === ano
+}
 export function calendarioCapitalUrl(html, periodo) {
   if (!/^20\d\d-(?:0[1-9]|1[0-2])$/.test(periodo)) return fail()
   const [year, month] = periodo.split('-'), name = MONTHS[Number(month) - 1]

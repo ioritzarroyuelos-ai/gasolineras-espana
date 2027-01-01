@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parse } from 'node-html-parser'
 import { descargar, fechaMadrid, guardarGuardias, texto } from './lib/guardias-fetch.mjs'
-import { consultaCapitalCordoba } from './lib/guardias-cordoba-capital.mjs'
+import { cabeceraEsDeFechaCordoba, consultaCapitalCordoba } from './lib/guardias-cordoba-capital.mjs'
 import { paginasConPosicion } from './lib/guardias-pdf-posicion.mjs'
 import { omiteZonaDuplicadaCordoba } from './lib/guardias-cordoba-zonas.mjs'
 
@@ -31,7 +31,7 @@ for (const ciudad of ciudades) {
   try { listado = parse(await (await descargar(url)).text()) }
   catch { sinTurno.add(texto(ciudad.text)); continue }
   const fechas = listado.querySelectorAll('.fecha').map(n => texto(n.text))
-  if (!fechas.length || fechas.some(f => !f.endsWith(' ' + [dia, mes, ano].join('-')))) {
+  if (!fechas.length || fechas.some(f => !cabeceraEsDeFechaCordoba(f, fecha))) {
     incidencias.push('El colegio no devolvió la fecha solicitada para ' + texto(ciudad.text))
     sinTurno.add(texto(ciudad.text))
     continue

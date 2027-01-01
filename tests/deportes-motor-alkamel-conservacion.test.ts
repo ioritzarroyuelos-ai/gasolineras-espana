@@ -50,7 +50,11 @@ describe('Alkamel: aislamiento y conservación de la tabla completa', () => {
     expect(guardada.agenda.eventos[0].resultados?.[0]).toEqual(tabla)
     expect(tabla.filas.length).toBeGreaterThan(1)
     const otraTemporada = { ...anterior, temporada: '2025' }
-    expect(conservaCompeticionDeportiva(actual, otraTemporada).agenda.eventos).toEqual([])
+    // Sin nada comprobado de la temporada pedida, se conserva entera la anterior: nunca se mezclan.
+    const deOtra = conservaCompeticionDeportiva(actual, otraTemporada)
+    expect(deOtra.temporada).toBe('2025')
+    expect(deOtra.agenda).toMatchObject({ estado: 'conservado', verificadoEn: anteriorSello, consultado: actual.agenda.consultado })
+    expect(deOtra.agenda.eventos).toEqual(anterior.agenda.eventos)
     expect(actual.clasificacion).toEqual(competicion().clasificacion)
   })
   it('una lectura válida sustituye el resumen de un piloto por toda la tabla verificada', async () => {

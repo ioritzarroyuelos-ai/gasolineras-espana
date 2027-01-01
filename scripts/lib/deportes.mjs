@@ -116,7 +116,29 @@ export function validarCompeticionDeportiva(valor, ahora = Date.now()) {
 export function conservaCompeticionDeportiva(actual, anterior) {
   if (!anterior || anterior.id !== actual.id) return actual
   const sinIdentidadTemporal = actual.temporada === 'Por confirmar' && actual.agenda.estado === 'no_disponible' && actual.clasificacion.estado === 'no_disponible'
-  if (!sinIdentidadTemporal && anterior.temporada !== actual.temporada) return actual
+  if (!sinIdentidadTemporal && anterior.temporada !== actual.temporada) {
+    // Cambio de temporada sin nada comprobado todavía (el 1 de enero en motor,
+    // el verano en las ligas): la competición no desaparece. Se conserva entera
+    // la última temporada comprobada, con su nombre y sus fechas originales,
+    // hasta que la fuente publique algo de la nueva. Nunca se mezclan temporadas.
+    const nadaNuevo = actual.agenda.estado === 'no_disponible' && actual.clasificacion.estado === 'no_disponible'
+    if (!nadaNuevo || !(anterior.agenda.verificadoEn || anterior.clasificacion.verificadoEn)) return actual
+    const salida = { ...anterior, comprobadoEn: actual.comprobadoEn }
+    // No se afirma por qué falta la temporada nueva: puede no estar publicada o
+    // haber fallado la consulta. El aviso propio de la copia (sus límites) se mantiene.
+    const breve = 'No hemos podido comprobar la temporada nueva. Mostramos la última copia comprobada, con su fecha original.'
+    const largo = `No hemos podido comprobar la temporada ${actual.temporada}. Mostramos la última copia comprobada de la temporada ${anterior.temporada}, con su fecha original.`
+    for (const k of ['agenda', 'clasificacion']) {
+      if (!anterior[k].verificadoEn) { salida[k] = { ...anterior[k], consultado: actual[k].consultado }; continue }
+      // El aviso propio se separa del mensaje de conservación de pasadas anteriores
+      // para mantenerlo pasada tras pasada sin repetirlo.
+      const resto = (anterior[k].aviso || '').replace(/^No hemos podido (?:comprobar la temporada [\s\S]*?|actualizar este apartado\. Mostramos la última copia comprobada), con su fecha original\.\s*/, '')
+      const propio = resto ? ' ' + resto : ''
+      const aviso = [largo + propio, breve + propio, largo, breve].find(a => a.length <= 500)
+      salida[k] = { ...anterior[k], estado: 'conservado', consultado: actual[k].consultado, aviso }
+    }
+    return salida
+  }
   const salida = { ...actual, temporada: sinIdentidadTemporal ? anterior.temporada : actual.temporada }
   for (const k of ['agenda', 'clasificacion']) {
     if (actual[k].estado === 'no_disponible' && anterior[k].verificadoEn) salida[k] = {

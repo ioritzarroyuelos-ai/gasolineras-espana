@@ -9,7 +9,7 @@ import { COMPROBACIONES_TARIFAS } from '../scripts/lib/itv-tarifas-check.mjs'
 // @ts-expect-error Lógica del robot, sin API TypeScript pública.
 import { comparaItv, definicionesItv } from '../scripts/lib/itv-comparacion.mjs'
 
-const AHORA = Date.parse('2026-12-29T08:00:00Z')
+const AHORA = Date.parse('2027-01-20T08:00:00Z')
 const WEB = { ...tarifas, ...estados }
 const definiciones = (informe: any = null, ahora = AHORA) => definicionesItv(WEB, COMPROBACIONES_TARIFAS, informe, ahora)
 type Fallos = Record<string, string>
@@ -28,8 +28,8 @@ const con = (cambia: (informe: any) => void, fallos: Fallos = {}, ahora = AHORA)
 const caidas = { 'tasa-dgt': 'no_disponible', 'comunitat-valenciana': 'cambiada' }
 
 describe('un cambio frente a la web actual', () => {
-  it('contrasta los 17 documentos y todos los importes actuales', () => {
-    expect(Object.keys(definiciones().fuentes)).toHaveLength(17)
+  it('contrasta los 16 documentos y todos los importes actuales', () => {
+    expect(Object.keys(definiciones().fuentes)).toHaveLength(16)
     expect(Object.values(definiciones().tarifas).every((t: any) => t.correcta)).toBe(true)
   })
   it('pasa sin avisos cuando todo funciona', () => {
@@ -103,8 +103,8 @@ describe('un cambio frente a la web actual', () => {
     expect(comparaItv(parcial, sin).bloqueos).toHaveLength(1)
   })
   it.each([['todo funciona', {}], ['un portal ya está caído', caidas]])('bloquea un informe que la web no sabría leer cuando %s', (_, fallos) => {
-    // Las 15 tarifas y el informe en sí.
-    for (const cambia of [(i: any) => { delete i.checkedAt }, (i: any) => { i.v = 2 }]) expect(comparaItv(web(fallos), con(cambia, fallos)).bloqueos).toHaveLength(16)
+    // Las 14 tarifas y el informe en sí.
+    for (const cambia of [(i: any) => { delete i.checkedAt }, (i: any) => { i.v = 2 }]) expect(comparaItv(web(fallos), con(cambia, fallos)).bloqueos).toHaveLength(15)
     const vieja = con(i => { i.fuentes.find((f: any) => f.id === 'galicia').checkedAt = '2026-12-01T00:00:00Z' }, fallos)
     expect(comparaItv(web(fallos), vieja).bloqueos).toEqual([expect.stringMatching(/^galicia: la web no podría leer/)])
   })
@@ -139,13 +139,13 @@ describe('un cambio frente a la web actual', () => {
     const solo = { 'comunitat-valenciana': 'cambiada' }, cambio = web(solo)
     const todoONada = (slug: string, i: any, ahora: number) => i?.fuentes.every((f: any) => f.estado === 'verificada') && estados.tarifaComprobadaHoy(slug, i, ahora)
     cambio.definiciones = definicionesItv({ ...WEB, tarifaComprobadaHoy: todoONada }, COMPROBACIONES_TARIFAS, cambio.tarifas, AHORA)
-    expect(comparaItv(web(solo), cambio).bloqueos).toHaveLength(14)
+    expect(comparaItv(web(solo), cambio).bloqueos).toHaveLength(13)
     expect(comparaItv(web(solo), web(solo)).bloqueos).toEqual([])
   })
   it.each([['todo funciona', {}], ['un portal ya está caído', caidas]])('bloquea si la web pasara a enseñar precios sin comprobar cuando %s', (_, fallos) => {
     const cambio = web(fallos)
     cambio.definiciones = definicionesItv({ ...WEB, tarifaComprobadaHoy: () => true }, COMPROBACIONES_TARIFAS, cambio.tarifas, AHORA)
-    expect(comparaItv(web(fallos), cambio).bloqueos).toHaveLength(15)
+    expect(comparaItv(web(fallos), cambio).bloqueos).toHaveLength(14)
   })
   it('reordenar comprobaciones o propiedades no cuenta como cambio', () => {
     const vuelta = (o: any): any => Object.fromEntries(Object.entries(o).reverse())
@@ -158,11 +158,15 @@ describe('un cambio frente a la web actual', () => {
     expect(comparaItv(web(), con(i => i.tarifas.forEach((t: any) => t.fuentes.reverse())))).toEqual({ bloqueos: [], avisos: [] })
   })
   it('el vencimiento de fin de año en Madrid no parece culpa del cambio', () => {
-    const despues = Date.parse('2026-12-31T23:01:00Z')
-    const reciente = (i: any) => { const f = '2026-12-31T22:59:00Z'; i.checkedAt = f; i.fuentes.forEach((x: any) => { x.checkedAt = f }) }
-    const resultado = comparaItv(con(reciente, {}, despues), con(reciente, {}, despues))
+    // Revisadas en diciembre: lo único que las retira es el cambio de año.
+    const diciembre = { ...WEB, TARIFAS: tarifas.TARIFAS.map(t => ({ ...t, revisada: '2027-12-01', ...(t.vigenteHasta ? { vigenteHasta: '2027-12-31' } : {}) })) }
+    const reciente = (i: any) => { const f = '2027-12-31T22:59:00Z'; i.checkedAt = f; i.fuentes.forEach((x: any) => { x.checkedAt = f }) }
+    const en = (ahora: number) => { const w = con(reciente, {}, ahora); w.definiciones = definicionesItv(diciembre, COMPROBACIONES_TARIFAS, w.tarifas, ahora); return w }
+    const antes = Date.parse('2027-12-31T22:59:30Z'), despues = Date.parse('2027-12-31T23:01:00Z')
+    expect(comparaItv(en(antes), en(antes))).toEqual({ bloqueos: [], avisos: [] })
+    const resultado = comparaItv(en(despues), en(despues))
     expect(resultado.bloqueos).toEqual([])
-    expect(resultado.avisos).toHaveLength(15)
+    expect(resultado.avisos).toHaveLength(14)
   })
   it('no deja cambiar la dirección de citas mientras no se pueda verificar', () => {
     const actual = web({}, 'conservada')

@@ -90,7 +90,7 @@ jobs:
           done
           echo '::error::El preview de este commit no estuvo listo para verificar las fuentes ITV'
           exit 1
-      - name: Comprobar los 17 documentos oficiales sin publicar datos
+      - name: Comprobar los documentos oficiales sin publicar datos
         id: tarifas
         continue-on-error: true
         env:

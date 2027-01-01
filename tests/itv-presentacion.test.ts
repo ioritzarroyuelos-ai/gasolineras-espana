@@ -176,7 +176,7 @@ describe('comparación de precios', () => {
   })
 
   it('ofrece Barbastro sólo como consulta sin trasladar sus precios a Aragón', () => {
-    vi.useFakeTimers().setSystemTime(new Date('2026-11-20T12:00:00Z'))
+    vi.useFakeTimers().setSystemTime(new Date('2027-01-20T12:00:00Z'))
     const estado=estadoTarifas(),aragon=TARIFAS.find(t=>t.slug==='aragon')!
     estado.tarifas.find(t=>t.slug==='aragon')!.estado='pendiente'
     estado.fuentes.find(f=>f.id==='aragon')!.estado='no_disponible'
@@ -190,12 +190,12 @@ describe('comparación de precios', () => {
       expect(card.querySelector('details a')?.getAttribute('href')).toBe(aragon.fuenteUrl)
       const cifras=root.querySelectorAll('.precio-linea b').map(el=>Number(el.text.replace(' €','').replace(',','.')))
       expect(cifras).toEqual([...cifras].sort((a,b)=>a-b))
-      expect(cifras).not.toContain(49.56);expect(cifras).not.toContain(60.76)
+      expect(cifras).not.toContain(51.78);expect(cifras).not.toContain(63.53)
     }
     for (const provincia of ['Huesca','Teruel','Zaragoza']) {
       const html=bloquePrecioProvincia(aragon,provincia,estado)
       expect(html).toContain('No confirma las tarifas de otras estaciones de Aragón')
-      expect(html).not.toContain('49,56');expect(html).not.toContain('60,76')
+      expect(html).not.toContain('51,78');expect(html).not.toContain('63,53')
     }
     expect(buildItvPreciosPage('n','https://example.com/itv/precios','gasolina',estadoTarifas())).not.toContain('Consultar precios de ITV Barbastro')
   })
@@ -205,7 +205,7 @@ describe('comparación de precios', () => {
     }
   })
   it.each(['gasolina', 'diesel'] as const)('ordena por %s y deja pendientes sin inventar importes', combustible => {
-    vi.useFakeTimers().setSystemTime(new Date('2026-11-07T12:00:00Z'))
+    vi.useFakeTimers().setSystemTime(new Date('2027-01-07T12:00:00Z'))
     const root = parse(buildItvPreciosPage('nonce', 'https://example.com/itv/precios', combustible, estadoTarifas()))
     expect(root.querySelector('option[selected]')?.getAttribute('value')).toBe(combustible)
     const cifras = root.querySelectorAll('.precios .precio-linea b').map(el => Number(el.textContent.replace(' €', '').replace(',', '.')))

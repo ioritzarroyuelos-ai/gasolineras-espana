@@ -261,7 +261,7 @@ function fichaTarifa(t: Tarifa, combustible?: Combustible, estado?: EstadoTarifa
     ? 'El precio necesita una nueva revisión. Consulta el total con la estación.'
     : t.estado === 'verificada' && !tarifaComprobadaHoy(t.slug, estado) ? '' : t.condiciones || ''
   return '<article class="precio-box"><h3>' + esc(t.nombre) + '</h3>'
-    + '<p class="etiqueta">' + (t.tipoPrecio === 'maximo' ? 'Tarifa máxima publicada' : 'Tarifa publicada') + ' · Inspección periódica de un turismo</p>'
+    + '<p class="etiqueta">' + (t.estado === 'pendiente' ? 'Tarifa pendiente de confirmar' : t.tipoPrecio === 'maximo' ? 'Tarifa máxima publicada' : 'Tarifa publicada') + ' · Inspección periódica de un turismo</p>'
     + lineas.map(c => {
       const total = totalTarifa(t, c, estado)
       const importe = t[c]

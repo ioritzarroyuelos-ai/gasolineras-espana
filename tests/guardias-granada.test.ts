@@ -40,6 +40,25 @@ describe('PDF oficial de Granada capital', () => {
   })
 })
 
+describe('hoja de festivos de Granada', () => {
+  // Hoja «MODIFICACIÓN 1/27» del 1 de enero de 2027: el año va tras «DE».
+  const hoja = ['MODIFICACIÓN 1/27', diurna, 'VIERNES 1 ENERO DE 2027', reyes, 'RECOGIDAS, 48. TLF.: 958251290',
+    '---------------------------------', nocturna, 'OVIDIO, 3 - LOCAL 5.', '(Detrás de Estación de Autobuses) TLF.: 958 887548'].join('\n')
+
+  it('reconoce la fecha escrita como «1 ENERO DE 2027»', () => {
+    expect(parseTurnosGranada(hoja, '2027-01-01')).toEqual([
+      { direccion: 'REYES CATÓLICOS, 5', telefono: '958262664', horario: '09:30-22:00' },
+      { direccion: 'RECOGIDAS, 48', telefono: '958251290', horario: '09:30-22:00' },
+      { direccion: 'OVIDIO, 3 - LOCAL 5', telefono: '958887548', horario: '22:00-09:30' }])
+  })
+
+  it('no la aplica a otro día, a otro año ni si el día de la semana no cuadra', () => {
+    expect(parseTurnosGranada(hoja, '2027-01-02')).toEqual([])
+    expect(parseTurnosGranada(hoja, '2026-01-01')).toEqual([])
+    expect(parseTurnosGranada(hoja.replace('VIERNES', 'JUEVES'), '2027-01-01')).toEqual([])
+  })
+})
+
 describe('excepciones de la hoja mensual de Granada', () => {
   const semanal = [
     diurna,

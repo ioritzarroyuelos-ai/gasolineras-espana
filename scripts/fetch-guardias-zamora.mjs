@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parse } from 'node-html-parser'
 import { descargar, fechaMadrid, guardarGuardias, texto } from './lib/guardias-fetch.mjs'
+import { patronTurnoZamora } from './lib/guardias-zamora.mjs'
 
 const fecha = fechaMadrid()
 const [anio,mes,dia] = fecha.split('-')
@@ -11,7 +12,7 @@ if (elegido('listaAnios') !== anio || elegido('listaMeses') !== mes || elegido('
   throw new Error('El calendario visible no corresponde a Zamora capital en el mes solicitado')
 const farmacias = new Map()
 for (const turno of ['fardiurna','farnoc']) {
-  const prefijo = new RegExp('^edit-' + Number(mes) + '-\\d+-\\d+-' + Number(dia) + '-' + turno + '-detalles(nombre|direccion|telefono)$')
+  const prefijo = patronTurnoZamora(mes, dia, turno)
   const campos = {}
   for (const label of pagina.querySelectorAll('table label[data-drupal-selector]')) {
     const campo = prefijo.exec(label.getAttribute('data-drupal-selector'))?.[1]

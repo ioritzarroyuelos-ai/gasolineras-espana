@@ -10,7 +10,8 @@ function diaAplicable(linea, fecha, mesDocumento) {
   const dia = d.getUTCDay(), numero = d.getUTCDate(), mes = MESES[d.getUTCMonth()], anio = String(d.getUTCFullYear())
   const semanal = /^DE LUNES A VIERNES MES DE ([A-Z]+) (\d{4})$/.exec(linea)
   if (semanal) return { coincide: dia >= 1 && dia <= 5 && mes === semanal[1] && anio === semanal[2], mes: semanal[1] }
-  const m = /^(?:SOLO )?([A-Z]+) (\d{1,2})(?: Y ([A-Z]+) (\d{1,2}))? (?:DE )?([A-Z]+) (\d{4})$/.exec(linea)
+  // El año llega como «DE NOVIEMBRE 2026» o, en las hojas de festivos, «ENERO DE 2027».
+  const m = /^(?:SOLO )?([A-Z]+) (\d{1,2})(?: Y ([A-Z]+) (\d{1,2}))? (?:DE )?([A-Z]+) (?:DE )?(\d{4})$/.exec(linea)
   if (!m || !DIAS.includes(m[1]) || (m[3] && !DIAS.includes(m[3]))) return { coincide: false, mes: '' }
   // El colegio a veces imprime «SOLO DOMINGO 8 DE MES 2026». Únicamente
   // resolvemos MES dentro de una cabecera anterior de ese mismo documento.

@@ -37,10 +37,12 @@ export function parsePontevedra(data, fecha) {
   const farmacias = new Map()
   for (const f of data) {
     if (f.fecha !== fecha) continue
-    if (!f.id || !f.municipio || !f.direccion || !['Diurno','Nocturno'].includes(f.tipo)) throw new Error('Turno desconocido en Pontevedra')
+    // En festivos el colegio anuncia también farmacias con turno de «24 Horas».
+    const turno = { Diurno: 'diurno', Nocturno: 'nocturno', '24 Horas': 'de 24 horas' }[f.tipo]
+    if (!f.id || !f.municipio || !f.direccion || !turno) throw new Error('Turno desconocido en Pontevedra')
     if (!farmacias.has(f.id)) farmacias.set(f.id, { f, tipos: new Set(), notas: new Set() })
     const grupo = farmacias.get(f.id)
-    grupo.tipos.add(f.tipo.toLowerCase())
+    grupo.tipos.add(turno)
     if (texto(f.observaciones)) grupo.notas.add(texto(f.observaciones))
   }
   return Array.from(farmacias.values(), ({f,tipos,notas}) => [

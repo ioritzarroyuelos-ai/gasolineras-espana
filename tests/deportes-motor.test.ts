@@ -32,6 +32,9 @@ describe('Fechas y sesiones de motor', () => {
   it('conserva los fines de semana que cambian de mes y rechaza fechas imposibles', () => {
     expect(interpretaRangoMotor('30 OCT - 01 NOV', 2026)).toEqual({ fecha: '2026-10-30', finFecha: '2026-11-01' })
     expect(interpretaRangoMotor('31 Julio – 2 Agosto', 2026)).toEqual({ fecha: '2026-07-31', finFecha: '2026-08-02' })
+    // formula1.com abrevia septiembre como «Sept» en el calendario de 2027.
+    expect(interpretaRangoMotor('03 - 05 Sept', 2027)).toEqual({ fecha: '2027-09-03', finFecha: '2027-09-05' })
+    expect(interpretaRangoMotor('24 - 26 SEP', 2027)).toEqual({ fecha: '2027-09-24', finFecha: '2027-09-26' })
     expect(interpretaRangoMotor('6-8 de Noviembre', 2026)).toEqual({ fecha: '2026-11-06', finFecha: '2026-11-08' })
     expect(() => interpretaRangoMotor('30-31 Feb', 2026)).toThrow()
     expect(() => interpretaRangoMotor('8-6 Nov', 2026)).toThrow()

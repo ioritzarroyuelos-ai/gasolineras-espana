@@ -20,16 +20,17 @@ describe('vigencia de la revisión y de la tarifa', () => {
   })
 
   it('retira antes una tarifa cuyo periodo oficial termina al cambiar el día en España', () => {
-    const t = { ...porSlug('aragon'), vigenteHasta: '2026-11-30' }
-    expect(tarifaVigente(t, Date.parse('2026-11-30T22:59:59Z'))).toBe(true)
-    expect(tarifaVigente(t, Date.parse('2026-11-30T23:00:00Z'))).toBe(false)
+    const t = { ...porSlug('aragon'), vigenteHasta: '2027-03-31' }
+    expect(tarifaVigente(t, Date.parse('2027-03-31T21:59:59Z'))).toBe(true)
+    expect(tarifaVigente(t, Date.parse('2027-03-31T22:00:00Z'))).toBe(false)
   })
 
   it('requiere revisar DGT en el nuevo año aunque la norma autonómica siga vigente', () => {
     for (const slug of ['illes-balears-eivissa', 'canarias']) {
-      const t = porSlug(slug)
-      expect(tarifaVigente(t, Date.parse('2026-12-31T22:59:59Z'))).toBe(true)
-      expect(tarifaVigente(t, Date.parse('2026-12-31T23:00:00Z'))).toBe(false)
+      // Revisada en diciembre y sin fecha de fin: lo único que la retira es el cambio de año.
+      const t = { ...porSlug(slug), revisada: '2027-12-01', vigenteHasta: undefined }
+      expect(tarifaVigente(t, Date.parse('2027-12-31T22:59:59Z'))).toBe(true)
+      expect(tarifaVigente(t, Date.parse('2027-12-31T23:00:00Z'))).toBe(false)
     }
     expect(porSlug('canarias').vigenteHasta).toBe('2027-01-31')
     expect(porSlug('illes-balears-eivissa').vigenteHasta).toBeUndefined()
@@ -98,10 +99,10 @@ describe('desglosa: fuentes que publican CON todo incluido', () => {
   })
 
   it('Melilla conserva el total oficial de emisiones y explica el posible suplemento OBD', () => {
-    const d = desglosa(porSlug('melilla'), 34.40)
-    expect(d.total).toBe(43.09)
-    expect(d.suplementos).toEqual([{ concepto: 'Control de emisiones, IPSI incluido', importe: 8.69 }])
-    expect(porSlug('melilla').condiciones).toContain('5,44')
+    const d = desglosa(porSlug('melilla'), 35.89)
+    expect(d.total).toBe(45)
+    expect(d.suplementos).toEqual([{ concepto: 'Control de emisiones, IPSI incluido', importe: 9.11 }])
+    expect(porSlug('melilla').condiciones).toContain('5,70')
     expect(porSlug('melilla').alcancePrecio).toContain('OBD')
     expect(porSlug('melilla').tipoPrecio).toBe('maximo')
   })
@@ -171,14 +172,14 @@ describe('invariantes del desglose', () => {
     for (const t of TARIFAS) {
       expect(t.norma.length).toBeGreaterThan(10)
       expect(t.vigencia.length).toBeGreaterThan(3)
-      expect(t.revisada).toBe('2026-11-07')
+      expect(t.revisada).toBe('2027-01-01')
       if (t.estado === 'verificada') expect(new URL(t.fuenteUrl!).protocol).toBe('https:')
     }
   })
   it('distingue máximos, condiciones de cilindrada y vigencias de duración limitada', () => {
     expect(porSlug('canarias').tipoPrecio).toBe('maximo')
     expect(porSlug('canarias').vigenteHasta).toBe('2027-01-31')
-    expect(porSlug('pais-vasco').vigenteHasta).toBe('2026-12-31')
+    expect(porSlug('pais-vasco').vigenteHasta).toBe('2027-12-31')
     expect(porSlug('andalucia').alcancePrecio).toContain('1.600')
     expect(porSlug('andalucia').condiciones).toContain('43,52')
     expect(porSlug('andalucia').condiciones).toContain('48,62')

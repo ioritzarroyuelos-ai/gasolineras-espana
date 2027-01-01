@@ -16,7 +16,7 @@ import { definicionesItv } from '../scripts/lib/itv-comparacion.mjs'
 // El comando real del flujo: la web actual aporta su código y los datos que publicó
 // el robot; el cambio, el informe de sus comprobaciones. La fecha va
 // fija porque las tarifas contrastadas vencen con el año.
-const AHORA = Date.parse('2026-12-29T08:00:00Z')
+const AHORA = Date.parse('2027-01-20T08:00:00Z')
 const reloj = '--import=data:text/javascript,' + encodeURIComponent('Date.now=()=>' + AHORA)
 declare const process: { cwd(): string; execPath: string; env: Record<string, string | undefined> }
 let carpeta = ''
@@ -57,7 +57,7 @@ const DIA = 86400000
 
 it.each([
   ['todo funciona', () => [webActual(), informe()], 0],
-  ['falla sólo con el cambio', () => [webActual(), informe({ asturias: 'cambiada' })], 1],
+  ['falla sólo con el cambio', () => [webActual(), informe({ cantabria: 'cambiada' })], 1],
   ['un portal ya caído según el último informe publicado', () => [webActual({ galicia: 'no_disponible' }, 'conservada'), informe({ galicia: 'no_disponible' }, 'conservada')], 0],
   ['un informe publicado hace más de tres días no excusa una caída', () => [webActual({ galicia: 'no_disponible' }, 'actualizada', 4 * DIA), informe({ galicia: 'no_disponible' })], 1],
   ['un informe publicado con fecha futura tampoco', () => [webActual({ galicia: 'no_disponible' }, 'actualizada', -30 * DIA), informe({ galicia: 'no_disponible' })], 1],

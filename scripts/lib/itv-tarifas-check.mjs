@@ -1,24 +1,23 @@
 import { descargarRespaldoItv, permiteRespaldoItv, codigoRespaldoItv } from './itv-respaldo.mjs'
 import { ITV_PUBLIC_SOURCES } from '../../src/lib/itv-relay.ts'
-// Revisión de los componentes contrastados el 10/11/2026. Nunca sustituye una
+// Revisión de los componentes contrastados el 01/01/2027. Nunca sustituye una
 // revisión normativa ni incorpora importes nuevos sin conocer sus condiciones.
 // Los patrones leen la fila/epígrafe aplicable, no un hash de menús o anuncios.
 export const COMPROBACIONES_TARIFAS = {
   andalucia: { total:[33.28,38.39], checks:[/turismos de menos de 1600cc\s*-?\s*29,11\s*€\s*gasolina\s*33,28\s*€\s*diesel.{0,18}38,39\s*€/, /iva\s*\(21%\)/, /trafico\s*\(4,18 euros\)/] },
-  aragon: { total:[49.56,60.76], checks:[/orden pej\/1853\/2025/, /1\.2\s+de turismo.{0,700}?37,50\s+1\.3/, /1\.5\s+de turismo.{0,700}?46,76\s+1\.6/] },
-  asturias: { total:[45.32,45.32], checks:[/servicios itvasa 2026/, /iva actualmente vigente del 21%/, /importe actual 4,18 euros/, /turismos \(incluido transporte escolar\)\s*34\s*€\s*\(51\s*€\)/] },
+  aragon: { total:[51.78,63.53], checks:[/orden ece\/1851\/2026/, /1\.2\s+de turismo.{0,700}?39,34\s+1\.3/, /1\.5\s+de turismo.{0,700}?49,05\s+1\.6/] },
   canarias: { total:[43.52,53.26], checks:[/2026/, /turismos.{0,150}gasolina catalizados\s*31,81\s*€\s*4,96\s*€\s*diesel.{0,30}31,81\s*€\s*14,06/] },
-  cantabria: { total:[55.25,61.98], checks:[/2026/, /33,77/, /catalizados:\s*8,44/, /compresion ligeros mma menor o igual a 3500 kg:\s*14 euros/] },
-  'castilla-la-mancha': { total:[44.50,57.23], checks:[/2026/, /24,24/, /8,22/, /18,74/, /cataliz/, /diesel/] },
-  'castilla-y-leon': { total:[51.18,60.51], checks:[/2026/, /vehiculos de hasta 3500 kg\.\s*30,95/, /catalizados\s*7,89/, /diesel de hasta 3500 kg\.\s*15,60/] },
+  cantabria: { total:[57.86,64.92], checks:[/efectos el 1 de enero de 2027/, /1\.1\. vehiculos ligeros mma menor o igual a 3500 kg:\s*35,49 euros/, /catalizados:\s*8,87 euros/, /compresion ligeros mma menor o igual a 3500 kg:\s*14,71 euros/, /incrementadas en 10,47 euros/] },
+  'castilla-la-mancha': { total:[46.07,59.31], checks:[/aplicables desde el 1 de enero de 2027/, /1 periodicas y para transferencias de propiedad\s*15,53\s*€\s*25,21\s*€/, /gasolina con catalizador matriculados despues del 1\s*-10-1994\s*----\s*8,55\s*€/, /diesel\s*----\s*19,49\s*€/] },
+  'castilla-y-leon': { total:[53.49,63.26], checks:[/entraran en vigor el 1 de enero de 2027/, /vehiculos de hasta 3500 kg\.\s*32,47/, /catalizados\s*8,28/, /diesel de hasta 3500 kg\.\s*16,36/] },
   cataluna: { total:[40.60,45.59], checks:[/precios itv cataluna/, /turismos particulares\s*descripcion\s*tarifa\s*no catalizados\s*39,58\s*€\s*catalizados\s*40,60\s*€\s*diesel\s*45,59\s*€/, /tarifas incorporan la tasa.{0,80}iva/] },
-  'comunitat-valenciana': { total:[41.47,56.15], checks:[/desde 01 enero 2023/, /turismos\s*-\s*furgonetas/, /catalizado\s*33,07\s*21,82\s*41,47\s*50,87\s*diesel\s*-\s*36,50\s*56,15\s*75,64/, /incluyen iva y tasa de trafico de 4,18/] },
+  'comunitat-valenciana': { total:[41.47,56.15], checks:[/desde 01 enero 2023/, /turismos\s*-\s*furgonetas/, /33,07\s*21,82\s*41,47\s*50,87/, /-\s*36,50\s*56,15\s*0\s*75,64/, /incluyen iva y tasa de trafico de 4,18/] },
   extremadura: { total:[33.43,33.43], pages:[1,67], checks:[/23 de septiembre de 2026/, /16009-0/, /1\.1\.1\.-\s*tasa inspeccion periodica vehiculos ligeros\s*\(mmta.{0,3}3\.500 kg\)\s*29,25\s*€/] },
   galicia: { total:[43.76,52.30], checks:[/tarifas vigentes/, /turismos particulares\s*gasolina \(sin catalizador\)\s*38,50\s*€\s*gasolina \(catalizados\)\s*43,76\s*€\s*diesel \(matriculado despues de 1980\)\s*52,30\s*€/, /trafico \(4,18€\) y el iva \(21%\)/] },
   'illes-balears-mallorca': { total:[21.19,35.10], checks:[/2020/, /17,01/, /13,91/, /turismes|turismos/, /gasos|gases/] },
   'illes-balears-eivissa': { total:[32.18,32.18], checks:[/2026/, /consell insular d.eivissa/, /vehicles 2.{0,12}categoria: inspeccio periodica de turismes, quadricicles i vehicles de mma fins a 3500 kg\s*28/] },
-  melilla: { total:[43.09,43.09], checks:[/para el ano 2026/, /turismos \(clasificaciones 6 y 10 del reglamento general de vehiculos\)\s*29,06\s*1,16\s*4,18\s*34,40/, /control de emisiones gaseosas\s*8,35\s*0,33\s*8,69/, /prueba de diagnosis via obd\s*5,23\s*0,21\s*5,44/] },
-  'pais-vasco': { total:[59.46,61.92], checks:[/2026/, /m1\s*47,72\s*57,74\s*45,69\s*55,28/, /iva \(21\s*%\)/] },
+  melilla: { total:[45.00,45.00], checks:[/para el ano 2027/, /turismos \(clasificaciones 6 y 10 del reglamento general de vehiculos\)\s*30,49\s*1,22\s*4,18\s*35,89/, /control de emisiones gaseosas\s*8,76\s*0,35\s*9,11/, /prueba de diagnosis via obd\s*5,48\s*0,22\s*5,70/] },
+  'pais-vasco': { total:[62.18,64.75], checks:[/para el ano 2027/, /m1\s*50,06\s*60,57\s*47,93\s*58,00\s*46,02\s*55,68/, /iva \(21\s*%\)/] },
   'tasa-dgt': { checks:[/4\.6\s+anotacion del resultado de la itv\s+anotacion del resultado de la inspeccion tecnica de vehiculos.{0,260}4,18\s*€/] },
   'tasa-clm': { checks:[/2026/, /inspecci[oó]n.{0,160}veh[ií]culos.{0,250}1,04/] },
 }
@@ -37,7 +36,7 @@ export function textoTarifas(raw) {
 
 export function compruebaTextoTarifa(id, raw, ahora = new Date()) {
   const spec = COMPROBACIONES_TARIFAS[id]
-  if (!spec || ahora.toISOString().slice(0,10) > '2026-12-31') return false
+  if (!spec || ahora.toISOString().slice(0,10) > '2027-12-31') return false
   const text = textoTarifas(raw)
   return spec.checks.every(r => r.test(text))
 }

@@ -52,6 +52,32 @@ describe('deportes: cambio de temporada', () => {
     expect(() => validarCompeticionDeportiva(guardada, ahora)).not.toThrow()
   })
 
+  it('los avisos propios de los dos apartados sobreviven a varias pasadas sin repetirse', () => {
+    const anterior = publicada()
+    anterior.agenda.aviso = 'Las sesiones sin hora publicada no se muestran.'
+    anterior.clasificacion.aviso = 'Puntos del PDF oficial de cada carrera.'
+    let copia = anterior
+    for (let pasada = 0; pasada < 3; pasada++) {
+      copia = conservaCompeticionDeportiva(sinTemporadaNueva(), copia)
+      expect(copia.agenda.aviso).toBe('No hemos podido comprobar la temporada 2027. Mostramos la última copia comprobada de la temporada 2026, con su fecha original. Las sesiones sin hora publicada no se muestran.')
+      expect(copia.clasificacion.aviso).toBe('No hemos podido comprobar la temporada 2027. Mostramos la última copia comprobada de la temporada 2026, con su fecha original. Puntos del PDF oficial de cada carrera.')
+      expect(() => validarCompeticionDeportiva(copia, ahora)).not.toThrow()
+    }
+  })
+
+  it('en el límite prefiere acortar el mensaje antes que perder el aviso propio', () => {
+    const largo = 'No hemos podido comprobar la temporada 2027. Mostramos la última copia comprobada de la temporada 2026, con su fecha original.'
+    const breve = 'No hemos podido comprobar la temporada nueva. Mostramos la última copia comprobada, con su fecha original.'
+    const con = (n: number) => { const a = publicada(); a.clasificacion.aviso = 'A'.repeat(n); return conservaCompeticionDeportiva(sinTemporadaNueva(), a).clasificacion.aviso! }
+    const cabe = 500 - largo.length - 1
+    expect(con(cabe)).toBe(largo + ' ' + 'A'.repeat(cabe))
+    expect(con(cabe)).toHaveLength(500)
+    expect(con(cabe + 1)).toBe(breve + ' ' + 'A'.repeat(cabe + 1))
+    const cabeBreve = 500 - breve.length - 1
+    expect(con(cabeBreve)).toHaveLength(500)
+    expect(con(cabeBreve + 1)).toBe(largo)
+  })
+
   it('pasada tras pasada conserva la fecha original y una sola clasificación nueva sustituye la temporada anterior', () => {
     const primera = conservaCompeticionDeportiva(sinTemporadaNueva(), publicada())
     const segunda = conservaCompeticionDeportiva(sinTemporadaNueva(), primera)

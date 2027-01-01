@@ -130,8 +130,11 @@ export function conservaCompeticionDeportiva(actual, anterior) {
     const largo = `No hemos podido comprobar la temporada ${actual.temporada}. Mostramos la última copia comprobada de la temporada ${anterior.temporada}, con su fecha original.`
     for (const k of ['agenda', 'clasificacion']) {
       if (!anterior[k].verificadoEn) { salida[k] = { ...anterior[k], consultado: actual[k].consultado }; continue }
-      const propio = anterior[k].estado === 'actualizado' && anterior[k].aviso ? ' ' + anterior[k].aviso : ''
-      const aviso = [largo + propio, largo, breve + propio, breve].find(a => a.length <= 500)
+      // El aviso propio se separa del mensaje de conservación de pasadas anteriores
+      // para mantenerlo pasada tras pasada sin repetirlo.
+      const resto = (anterior[k].aviso || '').replace(/^No hemos podido (?:comprobar la temporada [\s\S]*?|actualizar este apartado\. Mostramos la última copia comprobada), con su fecha original\.\s*/, '')
+      const propio = resto ? ' ' + resto : ''
+      const aviso = [largo + propio, breve + propio, largo, breve].find(a => a.length <= 500)
       salida[k] = { ...anterior[k], estado: 'conservado', consultado: actual[k].consultado, aviso }
     }
     return salida

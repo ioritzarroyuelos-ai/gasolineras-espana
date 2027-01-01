@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calendarioCapitalUrl, consultaCapitalCordoba, parseCapitalCordoba } from '../scripts/lib/guardias-cordoba-capital.mjs'
+import { cabeceraEsDeFechaCordoba, calendarioCapitalUrl, consultaCapitalCordoba, parseCapitalCordoba } from '../scripts/lib/guardias-cordoba-capital.mjs'
 import { estadoGuardia, parseGuardias } from '../src/lib/guardias'
 import pages from './fixtures/guardias/cordoba-noviembre-posiciones.json'
 
@@ -69,5 +69,22 @@ describe('Córdoba capital: calendario mensual oficial', () => {
     })
     expect(calls).toEqual(['https://www.cofco.org/guardias-2027/', 'https://www.cofco.org/wp-content/uploads/2026/12/Enero-2027.pdf', 'https://www.cofco.org/guardias-2026/', 'https://www.cofco.org/wp-content/uploads/2026/12/Diciembre-2026.pdf'])
     expect(result.rows.slice(0, 2).every(row => row[6] === '2026-12-31 22:00-2027-01-01 09:30')).toBe(true)
+  })
+})
+
+describe('cabecera del buscador diario de COFCO', () => {
+  it('acepta la cabecera real, que escribe el mes sin cero inicial', () => {
+    // Cabeceras literales de imprime2027.php e imprime2026.php (consultadas el 1-ene-2027).
+    expect(cabeceraEsDeFechaCordoba('CORDOBA 01-1-2027', '2027-01-01')).toBe(true)
+    expect(cabeceraEsDeFechaCordoba('IZNAJAR 15-2-2027', '2027-02-15')).toBe(true)
+    expect(cabeceraEsDeFechaCordoba('CORDOBA 31-12-2026', '2026-12-31')).toBe(true)
+    expect(cabeceraEsDeFechaCordoba('CORDOBA 10-10-2027', '2027-10-10')).toBe(true)
+  })
+  it('rechaza otro día, otro mes, otro año o una cabecera sin fecha', () => {
+    expect(cabeceraEsDeFechaCordoba('CORDOBA 31-12-2026', '2027-01-01')).toBe(false)
+    expect(cabeceraEsDeFechaCordoba('CORDOBA 01-1-2026', '2027-01-01')).toBe(false)
+    expect(cabeceraEsDeFechaCordoba('CORDOBA 01-11-2027', '2027-01-01')).toBe(false)
+    expect(cabeceraEsDeFechaCordoba('CORDOBA 11-1-2027', '2027-01-01')).toBe(false)
+    expect(cabeceraEsDeFechaCordoba('CORDOBA', '2027-01-01')).toBe(false)
   })
 })

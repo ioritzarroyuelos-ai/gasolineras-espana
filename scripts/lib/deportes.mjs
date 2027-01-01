@@ -116,7 +116,20 @@ export function validarCompeticionDeportiva(valor, ahora = Date.now()) {
 export function conservaCompeticionDeportiva(actual, anterior) {
   if (!anterior || anterior.id !== actual.id) return actual
   const sinIdentidadTemporal = actual.temporada === 'Por confirmar' && actual.agenda.estado === 'no_disponible' && actual.clasificacion.estado === 'no_disponible'
-  if (!sinIdentidadTemporal && anterior.temporada !== actual.temporada) return actual
+  if (!sinIdentidadTemporal && anterior.temporada !== actual.temporada) {
+    // Cambio de temporada sin nada comprobado todavía (el 1 de enero en motor,
+    // el verano en las ligas): la competición no desaparece. Se conserva entera
+    // la última temporada comprobada, con su nombre y sus fechas originales,
+    // hasta que la fuente publique algo de la nueva. Nunca se mezclan temporadas.
+    const nadaNuevo = actual.agenda.estado === 'no_disponible' && actual.clasificacion.estado === 'no_disponible'
+    if (!nadaNuevo || !(anterior.agenda.verificadoEn || anterior.clasificacion.verificadoEn)) return actual
+    const salida = { ...anterior, comprobadoEn: actual.comprobadoEn }
+    for (const k of ['agenda', 'clasificacion']) salida[k] = anterior[k].verificadoEn ? {
+      ...anterior[k], estado: 'conservado', consultado: actual[k].consultado,
+      aviso: `La fuente todavía no publica la temporada ${actual.temporada}. Mostramos la última copia comprobada de la temporada ${anterior.temporada}, con su fecha original.`,
+    } : { ...anterior[k], consultado: actual[k].consultado }
+    return salida
+  }
   const salida = { ...actual, temporada: sinIdentidadTemporal ? anterior.temporada : actual.temporada }
   for (const k of ['agenda', 'clasificacion']) {
     if (actual[k].estado === 'no_disponible' && anterior[k].verificadoEn) salida[k] = {

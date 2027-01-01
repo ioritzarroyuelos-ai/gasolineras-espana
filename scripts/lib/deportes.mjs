@@ -124,10 +124,16 @@ export function conservaCompeticionDeportiva(actual, anterior) {
     const nadaNuevo = actual.agenda.estado === 'no_disponible' && actual.clasificacion.estado === 'no_disponible'
     if (!nadaNuevo || !(anterior.agenda.verificadoEn || anterior.clasificacion.verificadoEn)) return actual
     const salida = { ...anterior, comprobadoEn: actual.comprobadoEn }
-    for (const k of ['agenda', 'clasificacion']) salida[k] = anterior[k].verificadoEn ? {
-      ...anterior[k], estado: 'conservado', consultado: actual[k].consultado,
-      aviso: `La fuente todavía no publica la temporada ${actual.temporada}. Mostramos la última copia comprobada de la temporada ${anterior.temporada}, con su fecha original.`,
-    } : { ...anterior[k], consultado: actual[k].consultado }
+    // No se afirma por qué falta la temporada nueva: puede no estar publicada o
+    // haber fallado la consulta. El aviso propio de la copia (sus límites) se mantiene.
+    const breve = 'No hemos podido comprobar la temporada nueva. Mostramos la última copia comprobada, con su fecha original.'
+    const largo = `No hemos podido comprobar la temporada ${actual.temporada}. Mostramos la última copia comprobada de la temporada ${anterior.temporada}, con su fecha original.`
+    for (const k of ['agenda', 'clasificacion']) {
+      if (!anterior[k].verificadoEn) { salida[k] = { ...anterior[k], consultado: actual[k].consultado }; continue }
+      const propio = anterior[k].estado === 'actualizado' && anterior[k].aviso ? ' ' + anterior[k].aviso : ''
+      const aviso = [largo + propio, largo, breve + propio, breve].find(a => a.length <= 500)
+      salida[k] = { ...anterior[k], estado: 'conservado', consultado: actual[k].consultado, aviso }
+    }
     return salida
   }
   const salida = { ...actual, temporada: sinIdentidadTemporal ? anterior.temporada : actual.temporada }

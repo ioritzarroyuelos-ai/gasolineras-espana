@@ -32,12 +32,36 @@ describe('deportes: cambio de temporada', () => {
     expect(guardada.comprobadoEn).toBe(sello)
     for (const k of ['agenda', 'clasificacion'] as const) {
       expect(guardada[k]).toMatchObject({ estado: 'conservado', consultado: sello, verificadoEn: antes, fuenteUrl: anterior[k].fuenteUrl })
-      expect(guardada[k].aviso).toBe('La fuente todavía no publica la temporada 2027. Mostramos la última copia comprobada de la temporada 2026, con su fecha original.')
+      expect(guardada[k].aviso).toBe('No hemos podido comprobar la temporada 2027. Mostramos la última copia comprobada de la temporada 2026, con su fecha original.')
     }
     expect(guardada.agenda.eventos).toEqual(anterior.agenda.eventos)
     expect(guardada.clasificacion.tablas).toEqual(anterior.clasificacion.tablas)
     // Sigue siendo publicable: conserva al menos un apartado con fecha real de comprobación.
     expect(() => validarCompeticionDeportiva(guardada, ahora)).not.toThrow()
+  })
+
+  it('mantiene el aviso propio de la copia y nunca supera el límite del aviso', () => {
+    const anterior = publicada()
+    anterior.clasificacion.aviso = 'Puntos del PDF oficial de cada carrera.'
+    expect(conservaCompeticionDeportiva(sinTemporadaNueva(), anterior).clasificacion.aviso)
+      .toBe('No hemos podido comprobar la temporada 2027. Mostramos la última copia comprobada de la temporada 2026, con su fecha original. Puntos del PDF oficial de cada carrera.')
+    const larga = sinTemporadaNueva()
+    larga.temporada = 'T'.repeat(405)
+    const guardada = conservaCompeticionDeportiva(larga, anterior)
+    expect(guardada.clasificacion.aviso).toBe('No hemos podido comprobar la temporada nueva. Mostramos la última copia comprobada, con su fecha original. Puntos del PDF oficial de cada carrera.')
+    expect(() => validarCompeticionDeportiva(guardada, ahora)).not.toThrow()
+  })
+
+  it('pasada tras pasada conserva la fecha original y una sola clasificación nueva sustituye la temporada anterior', () => {
+    const primera = conservaCompeticionDeportiva(sinTemporadaNueva(), publicada())
+    const segunda = conservaCompeticionDeportiva(sinTemporadaNueva(), primera)
+    expect(segunda.temporada).toBe('2026')
+    expect(segunda.agenda.verificadoEn).toBe(antes)
+    expect(segunda.clasificacion.verificadoEn).toBe(antes)
+    expect(segunda.clasificacion.aviso).toBe(primera.clasificacion.aviso)
+    const nueva = sinTemporadaNueva()
+    nueva.clasificacion = { estado: 'actualizado', consultado: sello, verificadoEn: sello, fuenteUrl: 'https://www.formula1.com/en/results/2027/drivers', tablas: [] }
+    expect(conservaCompeticionDeportiva(nueva, segunda)).toBe(nueva)
   })
 
   it('un apartado que nunca se comprobó sigue como no disponible, sin fecha inventada', () => {

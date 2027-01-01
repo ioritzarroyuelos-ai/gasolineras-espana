@@ -3,5 +3,6 @@
 // El mes llega con cero delante de enero a septiembre («01») y sin él en
 // octubre, noviembre y diciembre; se aceptan las dos formas.
 export function patronTurnoZamora(mes, dia, turno) {
-  return new RegExp('^edit-0?' + Number(mes) + '-\\d+-\\d+-' + Number(dia) + '-' + turno + '-detalles(nombre|direccion|telefono)$')
+  const m = Number(mes)
+  return new RegExp('^edit-' + (m < 10 ? '0?' : '') + m + '-\\d+-\\d+-' + Number(dia) + '-' + turno + '-detalles(nombre|direccion|telefono)$')
 }

@@ -14,6 +14,8 @@ describe('Zamora: identificador de cada turno del calendario', () => {
     expect(patronTurnoZamora('01', '01', 'fardiurna').test('edit-11-1-5-1-fardiurna-detallesnombre')).toBe(false)
     expect(patronTurnoZamora('01', '01', 'fardiurna').test('edit-010-1-5-1-fardiurna-detallesnombre')).toBe(false)
     expect(patronTurnoZamora('01', '01', 'fardiurna').test('edit-01-1-5-11-fardiurna-detallesnombre')).toBe(false)
+    expect(patronTurnoZamora('12', '31', 'fardiurna').test('edit-012-5-4-31-fardiurna-detallesdireccion')).toBe(false)
+    expect(patronTurnoZamora('09', '05', 'farnoc').test('edit-09-1-6-5-farnoc-detallesnombre')).toBe(true)
     expect(patronTurnoZamora('01', '01', 'fardiurna').test('edit-01-1-5-1-farnoc-detallesnombre')).toBe(false)
   })
 })

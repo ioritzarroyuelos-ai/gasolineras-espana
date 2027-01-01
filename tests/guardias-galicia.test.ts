@@ -29,7 +29,8 @@ describe('Guardias publicadas por los colegios gallegos', () => {
   it('Pontevedra admite el turno de 24 horas de los festivos y sigue rechazando turnos desconocidos', () => {
     const f = {id:'368',nombre:'Farmacia B',fecha,municipio:'Grove, O',direccion:'C/ Balea',tipo:'24 Horas',observaciones:''}
     expect(parsePontevedra([f],fecha)[0].slice(6)).toEqual(['Turno de 24 horas',''])
-    expect(() => parsePontevedra([{...f,tipo:'12 Horas'}],fecha)).toThrow('Turno desconocido en Pontevedra')
+    for (const tipo of ['12 Horas', 'constructor', '__proto__', 'toString', ['Diurno'], null, undefined, 24])
+      expect(() => parsePontevedra([{...f,tipo}],fecha)).toThrow('Turno desconocido en Pontevedra')
   })
   it('A Coruña comprueba el número publicado y deja las horas habituales fuera de la guardia', () => {
     const f = {nombre:'Farmacia',direccion:'Rúa Nova',nombrePoblacion:'Camariñas',horario:'09:00-13:30',nombreGuardiaTipoTurno:'Diurno y Nocturno'}

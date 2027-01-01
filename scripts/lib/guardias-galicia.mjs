@@ -32,13 +32,15 @@ export function parseOurense(data, fecha, soloArrastre = false) {
   return filas
 }
 
+// En festivos el colegio anuncia también farmacias con turno de «24 Horas».
+const TURNOS_PONTEVEDRA = new Map([['Diurno', 'diurno'], ['Nocturno', 'nocturno'], ['24 Horas', 'de 24 horas']])
+
 export function parsePontevedra(data, fecha) {
   if (!Array.isArray(data) || data.length > 500) throw new Error('Respuesta inesperada del colegio de Pontevedra')
   const farmacias = new Map()
   for (const f of data) {
     if (f.fecha !== fecha) continue
-    // En festivos el colegio anuncia también farmacias con turno de «24 Horas».
-    const turno = { Diurno: 'diurno', Nocturno: 'nocturno', '24 Horas': 'de 24 horas' }[f.tipo]
+    const turno = TURNOS_PONTEVEDRA.get(f.tipo)
     if (!f.id || !f.municipio || !f.direccion || !turno) throw new Error('Turno desconocido en Pontevedra')
     if (!farmacias.has(f.id)) farmacias.set(f.id, { f, tipos: new Set(), notas: new Set() })
     const grupo = farmacias.get(f.id)

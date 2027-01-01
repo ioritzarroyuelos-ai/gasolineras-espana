@@ -25,6 +25,23 @@ describe('verificación diaria de las tarifas',()=>{
     expect(textoTarifas('&#1114112; &#55296;')).toBe('\ufffd \ufffd')
     expect(compruebaTextoTarifa('cantabria',cantabria.replace('35,49 euros','35,49 &#x26;#101;uros'),ahora)).toBe(false)
   })
+  it('no confunde filas, categorías ni importes que sólo terminan igual',async()=>{
+    const ok=async(id:string,texto:string)=>compruebaTextoTarifa(id,texto,ahora)
+    const aragon='ORDEN ECE/1851/2026. 1.2 De turismo con motor de encendido por chispa 39,34 1.3 De remolque. 1.5 De turismo con motor de encendido por compresión 49,05 1.6 De tractocamión.'
+    expect(await ok('aragon',aragon)).toBe(true)
+    expect(await ok('aragon',aragon.replace('39,34','139,34'))).toBe(false)
+    expect(await ok('aragon',aragon.replace('49,05','149,05'))).toBe(false)
+    expect(await ok('cantabria',cantabria.replace('chispa catalizados: 8,87','chispa no catalizados: 8,87 euros. Catalizados: 9,87'))).toBe(false)
+    const cyl='Estas tarifas entrarán en vigor el 1 de enero de 2027. Vehículos de hasta 3500 Kg. 32,47 € Vehículos con control de emisiones catalizados 8,28 € Vehículos diésel de hasta 3500 Kg. 16,36 €'
+    expect(await ok('castilla-y-leon',cyl)).toBe(true)
+    expect(await ok('castilla-y-leon',cyl.replace('emisiones catalizados 8,28 €','emisiones no catalizados 8,28 € Vehículos con control de emisiones catalizados 9,28 €'))).toBe(false)
+    expect(await ok('castilla-y-leon',cyl.replace('32,47','32,475'))).toBe(false)
+    const valencia='ELECTRICO NO CATALIZADO GASOLINA CATALIZADO DIESEL REMOLQUE ELECTRICO NO CATALIZADO GASOLINA CATALIZADO DIESEL REMOLQUE PRIMERAS INSPECCIONES PERIODICA 10,66 + 14,84 ESPECIALES primera inspeccion mecanica, gases y ruido (ruido obligado para 2 ruedas) 14,84 - 36,50 56,15 0 75,64 - - 34,49 fuera de planta REFORMAS +CONTAMINANTES 30,31 + 41,47 39,71 + 50,87 VEHICULO NUEVO 10,66 + 36,50 30,31 + 56,15 39,71 + 75,64 10,66 + 33,07 - - DESDE 01 ENERO 2023 5 TIPO DE INSPECCION TIPO DE SERVICIO TIPO CONTAMINANTE TIPO VEHICULO 1 2 Y 3 4 AGRICOLAS TURISMOS-FURGONETAS VEHICULOS <3500 KGS CICLOMOTORES Incluyen IVA y tasa de Tráfico de 4,18 € (BOE 312 29/12/2021 art-66) 43,89 13,12 43,89 26,09 43,89 33,07 21,82 41,47 50,87 14,84 34,49 REMATRICULACION'
+    expect(await ok('comunitat-valenciana',valencia)).toBe(true)
+    expect(await ok('comunitat-valenciana',valencia.replace('NO CATALIZADO GASOLINA CATALIZADO DIESEL','NO CATALIZADO DIESEL GASOLINA CATALIZADO'))).toBe(false)
+    expect(await ok('comunitat-valenciana',valencia.replace('33,07 21,82 41,47 50,87','33,07 21,82 43,47 50,87'))).toBe(false)
+    expect(await ok('comunitat-valenciana',valencia.replace('36,50 56,15 0','36,50 58,15 0'))).toBe(false)
+  })
   it('todas las cifras comparables tienen comprobación de componentes y total',()=>{
     for(const t of TARIFAS.filter(t=>t.estado==='verificada')) {
       expect(COMPROBACIONES_TARIFAS[t.slug].total).toEqual([desglosa(t,t.gasolina!).total,desglosa(t,t.diesel!).total])
@@ -125,7 +142,11 @@ describe('verificación diaria de las tarifas',()=>{
     expect(tarifaComprobadaHoy('cantabria',null,ahora.getTime())).toBe(false)
     const html=buildItvPreciosPage('n','https://example.com/itv/precios','gasolina',null)
     expect(html).toContain('Comprobación diaria pendiente')
-    expect(html).not.toContain('<b>45,32 €</b>')
+    expect(html).not.toContain('<b>33,28 €</b>')
+    const asturias=TARIFAS.find(t=>t.slug==='asturias')!
+    expect([asturias.estado,asturias.gasolina,asturias.diesel]).toEqual(['pendiente',undefined,undefined])
+    expect(COMPROBACIONES_TARIFAS).not.toHaveProperty('asturias')
+    expect(buildItvPreciosPage('n','https://example.com/itv/precios','gasolina',null)).toContain('Tarifa pendiente de confirmar')
     expect(html).not.toContain('Para 1.600 cc o más, 43,52 €')
   })
 })

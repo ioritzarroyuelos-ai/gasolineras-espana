@@ -158,9 +158,13 @@ describe('un cambio frente a la web actual', () => {
     expect(comparaItv(web(), con(i => i.tarifas.forEach((t: any) => t.fuentes.reverse())))).toEqual({ bloqueos: [], avisos: [] })
   })
   it('el vencimiento de fin de año en Madrid no parece culpa del cambio', () => {
-    const despues = Date.parse('2027-12-31T23:01:00Z')
+    // Revisadas en diciembre: lo único que las retira es el cambio de año.
+    const diciembre = { ...WEB, TARIFAS: tarifas.TARIFAS.map(t => ({ ...t, revisada: '2027-12-01', ...(t.vigenteHasta ? { vigenteHasta: '2027-12-31' } : {}) })) }
     const reciente = (i: any) => { const f = '2027-12-31T22:59:00Z'; i.checkedAt = f; i.fuentes.forEach((x: any) => { x.checkedAt = f }) }
-    const resultado = comparaItv(con(reciente, {}, despues), con(reciente, {}, despues))
+    const en = (ahora: number) => { const w = con(reciente, {}, ahora); w.definiciones = definicionesItv(diciembre, COMPROBACIONES_TARIFAS, w.tarifas, ahora); return w }
+    const antes = Date.parse('2027-12-31T22:59:30Z'), despues = Date.parse('2027-12-31T23:01:00Z')
+    expect(comparaItv(en(antes), en(antes))).toEqual({ bloqueos: [], avisos: [] })
+    const resultado = comparaItv(en(despues), en(despues))
     expect(resultado.bloqueos).toEqual([])
     expect(resultado.avisos).toHaveLength(14)
   })

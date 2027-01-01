@@ -71,12 +71,12 @@ describe('desglosa: fuentes que publican SIN impuesto ni tasa', () => {
   })
 
   it('Castilla-La Mancha añade la tasa autonómica, sin volver a gravarla', () => {
-    const d = desglosa(porSlug('castilla-la-mancha'), 32.46)
-    expect(d.base).toBeCloseTo(32.46, 2)
-    expect(d.impuesto).toBeCloseTo(6.82, 2)
+    const d = desglosa(porSlug('castilla-la-mancha'), 33.76)
+    expect(d.base).toBeCloseTo(33.76, 2)
+    expect(d.impuesto).toBeCloseTo(7.09, 2)
     expect(d.suplementos).toEqual([expect.objectContaining({ concepto: 'Tasa autonómica', importe: 1.04 })])
-    expect(d.total).toBe(44.50)
-    expect(desglosa(porSlug('castilla-la-mancha'), 42.98).total).toBe(57.23)
+    expect(d.total).toBe(46.07)
+    expect(desglosa(porSlug('castilla-la-mancha'), 44.70).total).toBe(59.31)
   })
 
   it('conserva Ceuta y La Rioja como pendientes y evita compararlas con cifras sin confirmar', () => {
@@ -141,9 +141,9 @@ describe('desglosa: territorios donde la ITV es una TASA', () => {
 })
 
 describe('desglosa: fuentes con impuesto pero sin tasa', () => {
-  it('Pais Vasco suma la tasa aparte (55,28 -> 59,46)', () => {
-    const d = desglosa(porSlug('pais-vasco'), 55.28)
-    expect(d.total).toBeCloseTo(59.46, 2)
+  it('Pais Vasco suma la tasa aparte (58,00 -> 62,18)', () => {
+    const d = desglosa(porSlug('pais-vasco'), 58.00)
+    expect(d.total).toBeCloseTo(62.18, 2)
   })
 })
 

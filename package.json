@@ -24,15 +24,15 @@
   "dependencies": {
     "gtfs-realtime-bindings": "3.0.0",
     "hono": "^5.0.6",
-    "node-html-parser": "^9.0.23",
+    "node-html-parser": "^9.0.25",
     "pdf-parse": "^2.4.5",
-    "read-excel-file": "^9.3.32",
+    "read-excel-file": "^9.3.33",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@hono/vite-build": "^1.13.0",
-    "@hono/vite-dev-server": "^0.26.1",
+    "@hono/vite-dev-server": "^0.27.0",
     "@lhci/cli": "^0.18.0",
     "@napi-rs/canvas": "^1.2.1",
     "@playwright/test": "^1.66.1",
